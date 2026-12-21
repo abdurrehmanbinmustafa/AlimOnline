@@ -106,6 +106,16 @@ public class UsersController : ControllerBase
             return BadRequest(new { message = "Latitude must be between -90 and 90 and longitude between -180 and 180." });
         }
 
+        // Optional namaz windows: when present they replace all five
+        // (a null prayer clears it); when absent they stay unchanged.
+        // Validated up front so a bad payload mutates nothing.
+        IReadOnlyList<PrayerRange>? prayerRanges = null;
+        if (request.PrayerTimes != null
+            && !PrayerTimes.TryParse(request.PrayerTimes, out prayerRanges, out var prayerError))
+        {
+            return BadRequest(new { message = prayerError });
+        }
+
         int[]? selectedServiceIds = null;
         if (request.SelectedServiceIds is not null)
         {
@@ -141,6 +151,7 @@ public class UsersController : ControllerBase
                 : request.Qualification.Trim();
         }
         if (normalizedFiqh != null) alim.SelectedFiqh = normalizedFiqh;
+        if (prayerRanges != null) PrayerTimes.Apply(alim, prayerRanges);
         if (request.ServiceRadius.HasValue) alim.ServiceRadius = request.ServiceRadius.Value;
         user.UpdatedAt = DateTime.UtcNow;
 
@@ -173,7 +184,7 @@ public class UsersController : ControllerBase
             .Select(alimService => alimService.ServiceId)
             .ToArray();
 
-        return Ok(new { user, alim, selectedServiceIds });
+        return Ok(new { user, alim, selectedServiceIds, prayerTimes = PrayerTimes.ToDto(alim) });
     }
 
     /// <summary>
@@ -239,4 +250,7 @@ public class UpdateAlimProfileRequest
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public List<int>? SelectedServiceIds { get; set; }
+    // Optional: present = replace all five namaz windows (null prayer =
+    // cleared); absent = leave the saved windows unchanged.
+    public PrayerTimesDto? PrayerTimes { get; set; }
 }

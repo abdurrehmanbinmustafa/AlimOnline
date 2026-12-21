@@ -21,6 +21,7 @@ import {
   requestsApi,
 } from '../../api/api';
 import { resolveServiceId } from '../../utils/serviceMapping';
+import { prayerAtTime, to24HourTime } from '../../utils/prayerTimeRanges';
 
 const calculateDistanceKm = (
   firstLatitude,
@@ -96,6 +97,7 @@ const transformAlim = (
     isAvailable: alim.isAvailable,
     serviceRadius: alim.serviceRadius || 5,
     qualification: alim.qualification || 'Scholar',
+    prayerTimes: alim.prayerTimes || null,
     isFavorite,
   };
 };
@@ -150,7 +152,11 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
         radiusKm,
         customerId,
         false,
-        { fiqh, serviceId: resolveServiceId(service) },
+        {
+          fiqh,
+          serviceId: resolveServiceId(service),
+          time: to24HourTime(time) || undefined,
+        },
       );
       if (response?.alims?.length === 0) {
         radiusKm = 2500;
@@ -160,7 +166,11 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
           radiusKm,
           customerId,
           false,
-          { fiqh, serviceId: resolveServiceId(service) },
+          {
+          fiqh,
+          serviceId: resolveServiceId(service),
+          time: to24HourTime(time) || undefined,
+        },
         );
       }
       setSearchRadius(radiusKm);
@@ -207,7 +217,7 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
     } finally {
       setLoading(false);
     }
-  }, [latitude, longitude, fiqh, service, user?.customerId, user?.userId]);
+  }, [latitude, longitude, fiqh, service, time, user?.customerId, user?.userId]);
 
   useEffect(() => {
     fetchNearbyAlims();
@@ -300,6 +310,14 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
       Alert.alert('Error', 'Please select an Alim');
       return;
     }
+    const selectedNamaz = prayerAtTime(selectedAlim.prayerTimes, time);
+    if (selectedNamaz) {
+      Alert.alert(
+        'Namaz time — not available',
+        `${selectedAlim.name} is not available at the selected time (${selectedNamaz.label} namaz time). Please choose another Alim or time.`,
+      );
+      return;
+    }
     if (sending) {
       return;
     }
@@ -311,29 +329,8 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
     setSending(true);
 
     try {
-      // Format time to HH:mm (24-hour format)
-      let formattedTime = time;
-
-      if (typeof time === 'string') {
-        // Handle "09:00 AM" -> "09:00"
-        const [timePart, modifier] = time.split(' ');
-        let [hours, minutes] = timePart.split(':');
-
-        if (hours === '12') {
-          hours = '00';
-        }
-
-        if (modifier === 'PM') {
-          hours = parseInt(hours, 10) + 12;
-        }
-
-        formattedTime = `${String(hours).padStart(2, '0')}:${minutes}`;
-      } else if (typeof time === 'object' && time?.hours !== undefined) {
-        // Handle time object format
-        formattedTime = `${String(time.hours).padStart(2, '0')}:${String(
-          time.minutes,
-        ).padStart(2, '0')}`;
-      }
+      // Requested time as HH:mm (24-hour), e.g. "01:00 PM" -> "13:00".
+      const formattedTime = to24HourTime(time) || time;
 
       // Create service request instead of direct appointment
       const requestData = {
@@ -361,11 +358,28 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
 
   const renderItem = ({ item, index }) => {
     const isSelected = selectedAlim?.id === item.id;
+    // Favorites are not filtered by the nearby search, so an Alim whose
+    // namaz time covers the selected time is marked and unselectable.
+    const namaz = prayerAtTime(item.prayerTimes, time);
 
     return (
       <TouchableOpacity
-        style={[styles.card, isSelected && styles.activeCard]}
-        onPress={() => setSelectedAlim(item)}
+        style={[
+          styles.card,
+          isSelected && !namaz && styles.activeCard,
+          namaz && styles.namazCard,
+        ]}
+        accessibilityState={{ disabled: Boolean(namaz), selected: isSelected && !namaz }}
+        onPress={() => {
+          if (namaz) {
+            Alert.alert(
+              'Namaz time — not available',
+              `${item.name} is not available at the selected time (${namaz.label} namaz time). Please choose another Alim or time.`,
+            );
+            return;
+          }
+          setSelectedAlim(item);
+        }}
       >
         <View style={styles.number}>
           <Text>{index + 1}</Text>
@@ -384,6 +398,11 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
               : 'New · no ratings'}
           </Text>
           <Text style={styles.meta}>⏰ {item.timeSlot}</Text>
+          {namaz ? (
+            <Text style={styles.namazText}>
+              🕌 Namaz time — not available at selected time ({namaz.label})
+            </Text>
+          ) : null}
           <Text style={styles.location}>{item.area}</Text>
         </View>
 
@@ -903,6 +922,15 @@ const styles = StyleSheet.create({
   activeCard: {
     borderColor: colors.brand,
     backgroundColor: colors.brandSoft,
+  },
+  namazCard: {
+    opacity: 0.65,
+  },
+  namazText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.warning,
+    marginTop: 2,
   },
 
   number: {

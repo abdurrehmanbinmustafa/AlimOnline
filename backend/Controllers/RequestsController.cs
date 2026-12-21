@@ -103,6 +103,13 @@ public class RequestsController : ControllerBase
             return BadRequest(new { message = "Requested date is too far in the future." });
         }
 
+        // Services are unavailable during the Alim's namaz windows.
+        var prayerConflict = PrayerTimes.FindContaining(alim, requestedTime);
+        if (prayerConflict != null)
+        {
+            return BadRequest(new { message = PrayerTimes.UnavailableMessage(requestedTime, prayerConflict) });
+        }
+
         // If the Alim has configured the services they offer, the
         // request must be for one of them. Alims who never saved a
         // service list (legacy accounts) are not blocked.
@@ -243,6 +250,17 @@ public class RequestsController : ControllerBase
         if (nextStatus == "accepted" && existing.RequestedDate.Date < PakistanTime.Today)
         {
             return Conflict(new { message = "This request is for a date that has already passed." });
+        }
+
+        // The Alim may have set namaz windows after this request arrived;
+        // accepting into one would book a service during prayer time.
+        if (nextStatus == "accepted")
+        {
+            var prayerConflict = PrayerTimes.FindContaining(existing.Alim, existing.RequestedTime);
+            if (prayerConflict != null)
+            {
+                return BadRequest(new { message = PrayerTimes.UnavailableMessage(existing.RequestedTime, prayerConflict) });
+            }
         }
 
         // If accepted, create an appointment (unless this exact booking

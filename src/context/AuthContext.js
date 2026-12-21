@@ -168,8 +168,17 @@ export const AuthProvider = ({ children }) => {
               serviceRadius: response.alim.serviceRadius,
               selectedServiceIds:
                 response.selectedServiceIds ?? user.selectedServiceIds,
+              prayerTimes:
+                response.prayerTimes ??
+                response.alim?.prayerTimes ??
+                user.prayerTimes,
             }
-          : response;
+          : response
+            ? {
+                ...response,
+                prayerTimes: response.prayerTimes ?? user.prayerTimes,
+              }
+            : response;
       setUser(updated);
       if (token) {
         persistSession({ token, user: updated });

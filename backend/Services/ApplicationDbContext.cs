@@ -89,6 +89,33 @@ public class ApplicationDbContext : DbContext
                 ALTER TABLE dbo.Appointments ADD AlimFeedbackAt datetime2 NULL;");
     }
 
+    public void EnsureAlimPrayerTimes()
+    {
+        // EnsureCreated never adds columns to an existing database, so the
+        // namaz unavailability windows are added idempotently here.
+        Database.ExecuteSqlRaw(@"
+            IF COL_LENGTH('dbo.Alims', 'FajrStart') IS NULL
+                ALTER TABLE dbo.Alims ADD FajrStart time NULL;
+            IF COL_LENGTH('dbo.Alims', 'FajrEnd') IS NULL
+                ALTER TABLE dbo.Alims ADD FajrEnd time NULL;
+            IF COL_LENGTH('dbo.Alims', 'ZuhrStart') IS NULL
+                ALTER TABLE dbo.Alims ADD ZuhrStart time NULL;
+            IF COL_LENGTH('dbo.Alims', 'ZuhrEnd') IS NULL
+                ALTER TABLE dbo.Alims ADD ZuhrEnd time NULL;
+            IF COL_LENGTH('dbo.Alims', 'AsrStart') IS NULL
+                ALTER TABLE dbo.Alims ADD AsrStart time NULL;
+            IF COL_LENGTH('dbo.Alims', 'AsrEnd') IS NULL
+                ALTER TABLE dbo.Alims ADD AsrEnd time NULL;
+            IF COL_LENGTH('dbo.Alims', 'MaghribStart') IS NULL
+                ALTER TABLE dbo.Alims ADD MaghribStart time NULL;
+            IF COL_LENGTH('dbo.Alims', 'MaghribEnd') IS NULL
+                ALTER TABLE dbo.Alims ADD MaghribEnd time NULL;
+            IF COL_LENGTH('dbo.Alims', 'IshaStart') IS NULL
+                ALTER TABLE dbo.Alims ADD IshaStart time NULL;
+            IF COL_LENGTH('dbo.Alims', 'IshaEnd') IS NULL
+                ALTER TABLE dbo.Alims ADD IshaEnd time NULL;");
+    }
+
     public void EnsureQuranReadingProgress()
     {
         Database.ExecuteSqlRaw(@"

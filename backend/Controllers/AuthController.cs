@@ -217,6 +217,7 @@ public class AuthController : ControllerBase
                 profileDto.SelectedFiqh = alim.SelectedFiqh;
                 profileDto.ServiceRadius = alim.ServiceRadius;
                 profileDto.Qualification = alim.Qualification;
+                profileDto.PrayerTimes = PrayerTimes.ToDto(alim);
                 var selectedServiceIds = _dbContext.AlimServices
                     .Where(alimService => alimService.AlimId == alim.AlimId)
                     .Select(alimService => alimService.ServiceId)
@@ -294,6 +295,8 @@ public class UserDto
     public int ServiceRadius { get; set; } = 5;
     public string? Qualification { get; set; }
     public int[]? SelectedServiceIds { get; set; }
+    // Namaz unavailability windows; null for customers.
+    public PrayerTimesDto? PrayerTimes { get; set; }
     
     // Customer-specific fields
     public int? CustomerId { get; set; }

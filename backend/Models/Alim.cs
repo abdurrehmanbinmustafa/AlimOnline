@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace AlimOnlineBackend.Models;
 
@@ -12,6 +13,21 @@ public class Alim
     public string? SelectedFiqh { get; set; }
     [Range(5, 100)]
     public int ServiceRadius { get; set; } = 5; // Service radius in kilometers
+
+    // Daily namaz (prayer) unavailability windows the Alim sets in their
+    // profile: services are unavailable during [Start, End). Null pair =
+    // that prayer is not blocked. Exposed via the prayerTimes DTO
+    // (Services/PrayerTimes.cs), not as flat fields.
+    [JsonIgnore] public TimeOnly? FajrStart { get; set; }
+    [JsonIgnore] public TimeOnly? FajrEnd { get; set; }
+    [JsonIgnore] public TimeOnly? ZuhrStart { get; set; }
+    [JsonIgnore] public TimeOnly? ZuhrEnd { get; set; }
+    [JsonIgnore] public TimeOnly? AsrStart { get; set; }
+    [JsonIgnore] public TimeOnly? AsrEnd { get; set; }
+    [JsonIgnore] public TimeOnly? MaghribStart { get; set; }
+    [JsonIgnore] public TimeOnly? MaghribEnd { get; set; }
+    [JsonIgnore] public TimeOnly? IshaStart { get; set; }
+    [JsonIgnore] public TimeOnly? IshaEnd { get; set; }
 
     // Navigation properties
     public virtual User User { get; set; } = null!;

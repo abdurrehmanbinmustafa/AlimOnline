@@ -226,8 +226,12 @@ public class AppointmentsController : ControllerBase
                     .ToHashSet()
                 : new HashSet<int>();
 
-            // Calculate distance and filter by radius
+            // Calculate distance and filter by radius. When a time is
+            // given, Aalims whose namaz window contains it are excluded:
+            // services are unavailable during prayer time.
             var nearbyAlims = alims
+                .Where(a => !availabilityTime.HasValue
+                    || PrayerTimes.FindContaining(a, availabilityTime.Value) == null)
                 .Select(a => new
                 {
                     alimId = a.AlimId,
@@ -254,7 +258,8 @@ public class AppointmentsController : ControllerBase
                     averageRating = ratingsByAlim.TryGetValue(a.AlimId, out var rating) ? rating.AverageRating : 0,
                     ratingCount = ratingsByAlim.TryGetValue(a.AlimId, out rating) ? rating.RatingCount : 0,
                     isFavorite = favoriteAlimIds.Contains(a.AlimId),
-                    selectedServiceIds = a.SupportedServices.Select(s => s.ServiceId).ToList()
+                    selectedServiceIds = a.SupportedServices.Select(s => s.ServiceId).ToList(),
+                    prayerTimes = PrayerTimes.ToDto(a)
                 })
                 .Where(a => a.distance <= radiusKm && (outOfRangeOnly
                     ? a.distance > a.serviceRadius
@@ -333,11 +338,11 @@ public class AppointmentsController : ControllerBase
         }
 
         // Check if entities exist
-        var alimExists = _dbContext.Alims.Any(a => a.AlimId == request.AlimId);
+        var alim = _dbContext.Alims.FirstOrDefault(a => a.AlimId == request.AlimId);
         var customerExists = _dbContext.Customers.Any(c => c.CustomerId == request.CustomerId);
         var serviceExists = _dbContext.Services.Any(s => s.ServiceId == request.ServiceId);
 
-        if (!alimExists) return BadRequest(new { message = $"Alim with ID {request.AlimId} not found" });
+        if (alim == null) return BadRequest(new { message = $"Alim with ID {request.AlimId} not found" });
         if (!customerExists) return BadRequest(new { message = $"Customer with ID {request.CustomerId} not found" });
         if (!serviceExists) return BadRequest(new { message = $"Service with ID {request.ServiceId} not found" });
 
@@ -351,6 +356,14 @@ public class AppointmentsController : ControllerBase
         if (appointmentDate < PakistanTime.Today)
         {
             return BadRequest(new { message = "Appointment date cannot be in the past." });
+        }
+
+        // Defense in depth (requests/acceptance already check this):
+        // never create an appointment inside a namaz window.
+        var prayerConflict = PrayerTimes.FindContaining(alim, appointmentTime);
+        if (prayerConflict != null)
+        {
+            return BadRequest(new { message = PrayerTimes.UnavailableMessage(appointmentTime, prayerConflict) });
         }
 
         // Appointments are created when an Alim accepts a request; a

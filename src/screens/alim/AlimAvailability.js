@@ -15,7 +15,6 @@ import { AuthContext } from '../../context/AuthContext';
 import { availabilityApi } from '../../api/api';
 import BottomNavigation from '../../components/BottomNavigation';
 import { useFocusEffect } from '@react-navigation/native';
-import { geocodeCityCoordinates } from '../../utils/serviceArea';
 import {
   AVAILABILITY_TIME_SLOTS,
   createEmptyAvailability,
@@ -24,22 +23,25 @@ import {
   validateAvailabilityRanges,
 } from '../../utils/availabilitySchedule';
 import {
-  getPakistanDate,
-  getPrayerHourSlotsByWeekday,
-} from '../../utils/prayerTimes';
+  hasAnyPrayerTime,
+  normalizePrayerTimes,
+  slotOverlapsPrayer,
+} from '../../utils/prayerTimeRanges';
 
 const AlimAvailability = ({ navigation }) => {
+  const { user } = useContext(AuthContext);
   const [availability, setAvailability] = useState(createEmptyAvailability);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [blockedPrayerHours, setBlockedPrayerHours] = useState(null);
+  // Namaz times the Alim selected in their profile. Seeded from the
+  // signed-in profile so blocks show immediately, then refreshed from
+  // the API on focus (e.g. after editing them in AlimProfile).
+  const [prayerTimes, setPrayerTimes] = useState(() =>
+    normalizePrayerTimes(user?.prayerTimes),
+  );
   const [prayerTimeError, setPrayerTimeError] = useState('');
   const [loadError, setLoadError] = useState('');
   const savingRef = useRef(false);
-  const [prayerCalculationDate, setPrayerCalculationDate] = useState(
-    () => new Date(),
-  );
-  const { user } = useContext(AuthContext);
 
   // Days of the week
   const days = [
@@ -52,60 +54,27 @@ const AlimAvailability = ({ navigation }) => {
     { key: 'sun', label: 'Sun', full: 'Sunday' },
   ];
 
+  const fetchPrayerTimes = useCallback(async () => {
+    const alimId = user?.alimId || user?.userId;
+    if (!alimId) return;
+    try {
+      const data = await availabilityApi.getPrayerTimes(alimId);
+      setPrayerTimes(normalizePrayerTimes(data?.prayerTimes));
+      setPrayerTimeError('');
+    } catch (error) {
+      // Keep the profile-seeded times (if any) blocking; availability
+      // can still be edited and saved, and the server re-checks namaz
+      // overlap on save.
+      setPrayerTimeError(
+        error.message || 'Could not load your namaz times.',
+      );
+    }
+  }, [user?.alimId, user?.userId]);
+
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      const calculationDate = new Date();
-      setPrayerCalculationDate(calculationDate);
-      setBlockedPrayerHours(null);
-      setPrayerTimeError('');
-
-      const calculatePrayerHours = async () => {
-        try {
-          const hasCoordinates =
-            user?.latitude !== null &&
-            user?.latitude !== undefined &&
-            user?.longitude !== null &&
-            user?.longitude !== undefined &&
-            Number.isFinite(Number(user.latitude)) &&
-            Number.isFinite(Number(user.longitude));
-          const coordinates = hasCoordinates
-            ? {
-                latitude: Number(user.latitude),
-                longitude: Number(user.longitude),
-              }
-            : user?.city
-              ? await geocodeCityCoordinates(user.city)
-              : null;
-
-          if (!coordinates) {
-            throw new Error(
-              'Set your service city in your Alim profile to calculate prayer hours.',
-            );
-          }
-
-          const prayerHours = getPrayerHourSlotsByWeekday(
-            coordinates,
-            calculationDate,
-          );
-          if (active) {
-            setBlockedPrayerHours(prayerHours);
-          }
-        } catch (error) {
-          if (active) {
-            setPrayerTimeError(
-              error.message ||
-                'Prayer hours are unavailable for this location.',
-            );
-          }
-        }
-      };
-
-      calculatePrayerHours();
-      return () => {
-        active = false;
-      };
-    }, [user?.city, user?.latitude, user?.longitude]),
+      fetchPrayerTimes();
+    }, [fetchPrayerTimes]),
   );
 
   // Fetch existing availability
@@ -133,14 +102,18 @@ const AlimAvailability = ({ navigation }) => {
     fetchAvailability();
   }, [fetchAvailability]);
 
-  const getBlockedPrayerName = (day, timeSlot) =>
-    Object.entries(blockedPrayerHours?.[day] || {}).find(
-      ([, prayerHour]) => prayerHour === timeSlot,
-    )?.[0];
+  // Hourly slots overlapping a profile namaz range are auto-marked
+  // "Namaz time — not available" on every day and cannot be selected.
+  const blockedPrayerBySlot = {};
+  AVAILABILITY_TIME_SLOTS.forEach(timeSlot => {
+    const prayer = slotOverlapsPrayer(prayerTimes, timeSlot);
+    if (prayer) blockedPrayerBySlot[timeSlot] = prayer;
+  });
+  const hasNamazTimes = hasAnyPrayerTime(prayerTimes);
 
   // Toggle time slot for a specific day
   const toggleTimeSlot = (day, timeSlot) => {
-    if (!blockedPrayerHours || getBlockedPrayerName(day, timeSlot)) return;
+    if (blockedPrayerBySlot[timeSlot]) return;
 
     setAvailability(prev => ({
       ...prev,
@@ -157,14 +130,14 @@ const AlimAvailability = ({ navigation }) => {
   // Check if a time slot is selected for a day
   const isSelected = (day, timeSlot) => {
     return (
-      !getBlockedPrayerName(day, timeSlot) &&
+      !blockedPrayerBySlot[timeSlot] &&
       (availability[day]?.times?.[timeSlot] || false)
     );
   };
 
   // Get today's day key
   const getTodayKey = () => {
-    const today = getPakistanDate(prayerCalculationDate).getDay();
+    const today = new Date().getDay();
     const dayMap = {
       0: 'sun',
       1: 'mon',
@@ -184,18 +157,9 @@ const AlimAvailability = ({ navigation }) => {
       Alert.alert('Error', 'No user ID found. Please log in again.');
       return;
     }
-    if (!blockedPrayerHours) {
-      Alert.alert(
-        'Prayer times unavailable',
-        prayerTimeError ||
-          'Prayer hours must load before availability can be saved.',
-      );
-      return;
-    }
-
     const transformedAvailability = transformGridToApiFormat(
       availability,
-      blockedPrayerHours,
+      new Set(Object.keys(blockedPrayerBySlot)),
     );
 
     if (transformedAvailability.length === 0) {
@@ -276,20 +240,37 @@ const AlimAvailability = ({ navigation }) => {
               Select available 1-hour blocks
             </Text>
             <Text style={styles.prayerNote}>
-              Prayer hours update automatically using Pakistan time and your
-              service location. Marked prayer hours cannot be selected.
+              Namaz times set in your Alim profile are auto-marked as
+              "Namaz time — not available" and cannot be selected.
             </Text>
-            {prayerTimeError ? (
+            {!hasNamazTimes && !prayerTimeError ? (
               <>
-                <Text style={styles.prayerError}>{prayerTimeError}</Text>
+                <Text style={styles.prayerNote}>
+                  No namaz times are set yet. Add them in your Alim profile
+                  so those times are auto-marked unavailable.
+                </Text>
                 <TouchableOpacity
                   style={styles.profileLinkButton}
                   onPress={() => navigation.navigate('AlimProfile')}
                   accessibilityRole="button"
                 >
-                  <Text style={styles.profileLinkText}>Open Alim profile</Text>
+                  <Text style={styles.profileLinkText}>
+                    Set namaz times in profile
+                  </Text>
                 </TouchableOpacity>
               </>
+            ) : null}
+            {prayerTimeError ? (
+              <View style={styles.loadErrorContainer}>
+                <Text style={styles.prayerError}>{prayerTimeError}</Text>
+                <TouchableOpacity
+                  style={styles.profileLinkButton}
+                  onPress={fetchPrayerTimes}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.profileLinkText}>Try again</Text>
+                </TouchableOpacity>
+              </View>
             ) : null}
             {loadError ? (
               <View style={styles.loadErrorContainer}>
@@ -342,13 +323,9 @@ const AlimAvailability = ({ navigation }) => {
                       {timeSlot}
                     </Text>
                     {days.map(day => {
-                      const blockedPrayer = getBlockedPrayerName(
-                        day.key,
-                        timeSlot,
-                      );
+                      const blockedPrayer = blockedPrayerBySlot[timeSlot];
                       const selected = isSelected(day.key, timeSlot);
-                      const disabled =
-                        saving || !blockedPrayerHours || Boolean(blockedPrayer);
+                      const disabled = saving || Boolean(blockedPrayer);
 
                       return (
                         <TouchableOpacity
@@ -363,7 +340,7 @@ const AlimAvailability = ({ navigation }) => {
                           accessibilityRole="button"
                           accessibilityLabel={
                             blockedPrayer
-                              ? `${day.full} ${timeSlot}, unavailable for ${blockedPrayer}`
+                              ? `${day.full} ${timeSlot}, Namaz time — not available (${blockedPrayer.label})`
                               : `${day.full} ${timeSlot}, ${selected ? 'available' : 'not available'}`
                           }
                           accessibilityState={{
@@ -371,15 +348,25 @@ const AlimAvailability = ({ navigation }) => {
                             disabled,
                           }}
                         >
-                          <Text
-                            style={[
-                              styles.slotText,
-                              selected && styles.slotTextSelected,
-                              blockedPrayer && styles.slotTextPrayerBlocked,
-                            ]}
-                          >
-                            {blockedPrayer || (selected ? '✅' : '◻️')}
-                          </Text>
+                          {blockedPrayer ? (
+                            <>
+                              <Text style={styles.slotTextPrayerBlocked}>
+                                {blockedPrayer.label}
+                              </Text>
+                              <Text style={styles.slotTextPrayerSub}>
+                                Namaz
+                              </Text>
+                            </>
+                          ) : (
+                            <Text
+                              style={[
+                                styles.slotText,
+                                selected && styles.slotTextSelected,
+                              ]}
+                            >
+                              {selected ? '✅' : '◻️'}
+                            </Text>
+                          )}
                         </TouchableOpacity>
                       );
                     })}
@@ -399,10 +386,10 @@ const AlimAvailability = ({ navigation }) => {
             <TouchableOpacity
               style={[
                 styles.saveButton,
-                (saving || !blockedPrayerHours) && styles.saveButtonDisabled,
+                saving && styles.saveButtonDisabled,
               ]}
               onPress={saveAvailability}
-              disabled={saving || !blockedPrayerHours}
+              disabled={saving}
             >
               {saving ? (
                 <ActivityIndicator size="small" color={colors.surface} />
@@ -499,7 +486,12 @@ const styles = StyleSheet.create({
   },
   slotTextPrayerBlocked: {
     color: colors.muted,
-    fontSize: 10,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  slotTextPrayerSub: {
+    color: colors.muted,
+    fontSize: 9,
   },
   dateInfo: {
     backgroundColor: colors.brandSoft,

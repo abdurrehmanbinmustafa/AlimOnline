@@ -27,10 +27,26 @@ public class FavoritesController : ControllerBase
             return NotFound(new { message = "Customer not found." });
         }
 
-        var favorites = _dbContext.FavoriteAlims
+        var favoriteRows = _dbContext.FavoriteAlims
             .Where(favorite => favorite.CustomerId == customerId)
             .Include(favorite => favorite.Alim)
             .ThenInclude(alim => alim.User)
+            .ToList();
+
+        var ratingsByAlim = _dbContext.AlimRatings
+            .Where(rating => favoriteRows.Select(favorite => favorite.AlimId).Contains(rating.AlimId))
+            .GroupBy(rating => rating.AlimId)
+            .Select(group => new
+            {
+                AlimId = group.Key,
+                AverageRating = group.Average(rating => (double)rating.Rating),
+                RatingCount = group.Count(),
+            })
+            .ToDictionary(summary => summary.AlimId);
+
+        // PrayerTimes lets the app mark favorites unavailable during
+        // namaz time (favorites bypass the nearby-search exclusion).
+        var favorites = favoriteRows
             .Select(favorite => new FavoriteAlimResponse(
                 favorite.AlimId,
                 favorite.Alim.UserId,
@@ -41,8 +57,9 @@ public class FavoritesController : ControllerBase
                 favorite.Alim.ServiceRadius,
                 favorite.Alim.User.Latitude,
                 favorite.Alim.User.Longitude,
-                _dbContext.AlimRatings.Where(rating => rating.AlimId == favorite.AlimId).Select(rating => (double?)rating.Rating).Average() ?? 0,
-                _dbContext.AlimRatings.Count(rating => rating.AlimId == favorite.AlimId)))
+                ratingsByAlim.TryGetValue(favorite.AlimId, out var rating) ? rating.AverageRating : 0,
+                ratingsByAlim.TryGetValue(favorite.AlimId, out rating) ? rating.RatingCount : 0,
+                PrayerTimes.ToDto(favorite.Alim)))
             .ToList();
 
         return Ok(favorites);
@@ -105,4 +122,5 @@ public sealed record FavoriteAlimResponse(
     double? Latitude,
     double? Longitude,
     double AverageRating,
-    int RatingCount);
+    int RatingCount,
+    PrayerTimesDto PrayerTimes);

@@ -288,6 +288,11 @@ export const availabilityApi = {
   getAvailabilityForAlim: async (alimId) => {
     return request(`/api/availability/alim/${alimId}`);
   },
+  // The Alim's profile-selected namaz times:
+  // { alimId, prayerTimes: { fajr: {start, end}|null, zuhr, asr, maghrib, isha } }
+  getPrayerTimes: async (alimId) => {
+    return request(`/api/availability/alim/${alimId}/prayer-times`);
+  },
   saveAvailability: async (availabilityData) => {
     return request('/api/availability', 'POST', availabilityData);
   },

@@ -107,6 +107,7 @@ using (var scope = app.Services.CreateScope())
     db.EnsureAlimServices();
     db.EnsureServiceRequestDetails();
     db.EnsureAppointmentFeedbackDetails();
+    db.EnsureAlimPrayerTimes();
     db.EnsureQuranReadingProgress();
 }
 

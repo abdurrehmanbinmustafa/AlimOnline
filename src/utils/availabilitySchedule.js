@@ -105,15 +105,29 @@ export const validateAvailabilityRanges = ranges => {
   return '';
 };
 
-export const transformGridToApiFormat = (availability, blockedPrayerHours = {}) => {
+// Blocked slots (e.g. the Alim's namaz times, which apply every day)
+// may be a Set/array of slot strings applied to all days, or an object
+// keyed by day ({ fri: ['13:00'] } / { fri: new Set(['13:00']) }).
+// The legacy { fri: { Zuhr: '13:00' } } shape is still accepted.
+const blockedSlotSetForDay = (blockedSlots, dayKey) => {
+  if (!blockedSlots) return new Set();
+  if (blockedSlots instanceof Set || Array.isArray(blockedSlots)) {
+    return new Set(blockedSlots);
+  }
+  const forDay = blockedSlots[dayKey];
+  if (!forDay) return new Set();
+  if (forDay instanceof Set || Array.isArray(forDay)) return new Set(forDay);
+  return new Set(Object.values(forDay));
+};
+
+export const transformGridToApiFormat = (availability, blockedSlots = {}) => {
   const result = [];
   if (!availability || typeof availability !== 'object') return result;
 
   DAYS.forEach(([dayKey, dayName]) => {
+    const blocked = blockedSlotSetForDay(blockedSlots, dayKey);
     const selectedMinutes = AVAILABILITY_TIME_SLOTS.filter(
-      slot =>
-        availability[dayKey]?.times?.[slot] &&
-        !Object.values(blockedPrayerHours[dayKey] || {}).includes(slot),
+      slot => availability[dayKey]?.times?.[slot] && !blocked.has(slot),
     ).map(toMinutes);
 
     if (selectedMinutes.length === 0) return;

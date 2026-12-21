@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import Geolocation from '@react-native-community/geolocation';
 import Slider from '@react-native-community/slider';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { AuthContext } from '../../context/AuthContext';
 import BottomNavigation from '../../components/BottomNavigation';
 import StreetMap from '../../components/StreetMap';
@@ -30,6 +31,14 @@ import {
   getSelectedServiceIds,
   getSelectedServices,
 } from '../../utils/serviceMapping';
+import {
+  PRAYERS,
+  emptyPrayerTimes,
+  formatTime12Hour,
+  normalizePrayerTimes,
+  parseTimeToMinutes,
+  validatePrayerTimes,
+} from '../../utils/prayerTimeRanges';
 
 const defaultRegion = {
   latitude: 30.3753,
@@ -66,6 +75,8 @@ const ProfileScreen = ({ navigation }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [locatingServiceBase, setLocatingServiceBase] = useState(false);
+  // Which namaz From/To the time picker is editing: { key, field }.
+  const [prayerPicker, setPrayerPicker] = useState(null);
   const [resolvingCity, setResolvingCity] = useState(false);
   const [cityMapError, setCityMapError] = useState('');
   const cityLookupRequestRef = useRef(0);
@@ -86,6 +97,7 @@ const ProfileScreen = ({ navigation }) => {
     latitude: null,
     longitude: null,
     selectedServices: defaultSelectedServices,
+    prayerTimes: emptyPrayerTimes(),
   });
 
   const cities = [
@@ -141,6 +153,7 @@ const ProfileScreen = ({ navigation }) => {
             user.selectedServiceIds,
             defaultSelectedServices,
           ),
+          prayerTimes: normalizePrayerTimes(user.prayerTimes),
         });
 
         setMapMarker({
@@ -302,9 +315,45 @@ const ProfileScreen = ({ navigation }) => {
     }));
   };
 
+  const setPrayerTime = (key, field, date) => {
+    const value = `${String(date.getHours()).padStart(2, '0')}:${String(
+      date.getMinutes(),
+    ).padStart(2, '0')}:00`;
+    setProfile(current => ({
+      ...current,
+      prayerTimes: {
+        ...current.prayerTimes,
+        [key]: { start: null, end: null, ...current.prayerTimes?.[key], [field]: value },
+      },
+    }));
+  };
+
+  const clearPrayerTime = key => {
+    setProfile(current => ({
+      ...current,
+      prayerTimes: { ...current.prayerTimes, [key]: null },
+    }));
+  };
+
+  // Initial picker position only; nothing is saved until the Alim
+  // confirms a time in the picker.
+  const prayerPickerValue = () => {
+    const range = prayerPicker
+      ? profile.prayerTimes?.[prayerPicker.key]
+      : null;
+    const minutes =
+      parseTimeToMinutes(range?.[prayerPicker?.field]) ??
+      parseTimeToMinutes(range?.start) ??
+      12 * 60;
+    const date = new Date();
+    date.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
+    return date;
+  };
+
   const toggleEditing = () => {
     if (savingRef.current) return;
     if (isEditing) {
+      setPrayerPicker(null);
       // Cancel: reload the saved profile so discarded edits are not shown
       // as if they had been saved.
       isEditingRef.current = false;
@@ -331,6 +380,7 @@ const ProfileScreen = ({ navigation }) => {
             user.selectedServiceIds,
             defaultSelectedServices,
           ),
+          prayerTimes: normalizePrayerTimes(user.prayerTimes),
         });
         if (hasSavedLocation) {
           setMapMarker({ latitude: savedLatitude, longitude: savedLongitude });
@@ -388,6 +438,11 @@ const ProfileScreen = ({ navigation }) => {
       );
       return;
     }
+    const prayerTimeError = validatePrayerTimes(profile.prayerTimes);
+    if (prayerTimeError) {
+      Alert.alert('Check namaz times', prayerTimeError);
+      return;
+    }
     const selectedServiceIds = getSelectedServiceIds(profile.selectedServices);
     if (selectedServiceIds.length === 0) {
       Alert.alert(
@@ -412,6 +467,8 @@ const ProfileScreen = ({ navigation }) => {
         latitude: profile.latitude,
         longitude: profile.longitude,
         selectedServiceIds,
+        // Replaces all five namaz ranges; unset prayers are null.
+        prayerTimes: normalizePrayerTimes(profile.prayerTimes),
       };
 
       await updateProfile(updateData);
@@ -632,6 +689,68 @@ const ProfileScreen = ({ navigation }) => {
                 </TouchableOpacity>
               ))}
             </View>
+          </View>
+
+          {/* Namaz Times */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Namaz Times</Text>
+            <Text style={styles.sectionNote}>
+              Select your namaz time for each prayer. These times are
+              auto-marked as "Namaz time — not available" in your
+              availability, and services cannot be booked then.
+            </Text>
+            {PRAYERS.map(({ key, label }) => {
+              const range = profile.prayerTimes?.[key];
+              return (
+                <View key={key} style={styles.prayerRow}>
+                  <Text style={styles.prayerLabel}>{label}</Text>
+                  {['start', 'end'].map(field => (
+                    <TouchableOpacity
+                      key={field}
+                      style={[
+                        styles.prayerTimeButton,
+                        !isEditing && styles.prayerTimeButtonDisabled,
+                      ]}
+                      disabled={!isEditing || saving}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${label} namaz ${field === 'start' ? 'from' : 'to'} time`}
+                      onPress={() => setPrayerPicker({ key, field })}
+                    >
+                      <Text style={styles.prayerTimeButtonText}>
+                        {field === 'start' ? 'From' : 'To'}:{' '}
+                        {formatTime12Hour(range?.[field]) ||
+                          (isEditing ? 'Select' : 'Not set')}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                  {isEditing && range ? (
+                    <TouchableOpacity
+                      style={styles.prayerClearButton}
+                      disabled={saving}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Clear ${label} namaz time`}
+                      onPress={() => clearPrayerTime(key)}
+                    >
+                      <Text style={styles.prayerClearText}>Clear</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              );
+            })}
+            {prayerPicker && isEditing ? (
+              <DateTimePicker
+                value={prayerPickerValue()}
+                mode="time"
+                display="default"
+                onChange={(event, value) => {
+                  const picker = prayerPicker;
+                  setPrayerPicker(null);
+                  if (value && picker) {
+                    setPrayerTime(picker.key, picker.field, value);
+                  }
+                }}
+              />
+            ) : null}
           </View>
 
           {/* Service Area with Map */}
@@ -1087,6 +1206,54 @@ const styles = StyleSheet.create({
   },
   optionTextSelected: {
     color: colors.surface,
+  },
+  sectionNote: {
+    fontSize: 13,
+    color: colors.muted,
+    lineHeight: 18,
+    marginTop: -8,
+    marginBottom: 12,
+  },
+  prayerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  prayerLabel: {
+    width: 64,
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  prayerTimeButton: {
+    flex: 1,
+    minHeight: 42,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSoft,
+  },
+  prayerTimeButtonDisabled: {
+    borderColor: colors.border,
+    backgroundColor: colors.canvas,
+  },
+  prayerTimeButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.brand,
+  },
+  prayerClearButton: {
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+  },
+  prayerClearText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.danger,
   },
   saveButton: {
     backgroundColor: colors.brand,

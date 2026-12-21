@@ -42,6 +42,45 @@ public class AvailabilityController : ControllerBase
         return Ok(availability);
     }
 
+    [HttpGet("alim/{alimId}/prayer-times")]
+    public IActionResult GetPrayerTimes(int alimId)
+    {
+        // Same read access as the schedule itself: the owning Alim, or
+        // any customer deciding when to book.
+        if (!User.OwnsAlim(alimId) && !User.IsCustomer())
+            return StatusCode(403, new { message = "Forbidden" });
+
+        var alim = _dbContext.Alims.FirstOrDefault(a => a.AlimId == alimId);
+        if (alim == null) return NotFound(new { message = "Alim profile not found." });
+
+        return Ok(new { alimId = alim.AlimId, prayerTimes = PrayerTimes.ToDto(alim) });
+    }
+
+    [HttpPut("alim/{alimId}/prayer-times")]
+    public IActionResult UpdatePrayerTimes(int alimId, UpdatePrayerTimesRequest? request)
+    {
+        // Owner only: an Alim sets their own namaz windows.
+        if (!User.OwnsAlim(alimId)) return StatusCode(403, new { message = "Forbidden" });
+        if (request?.PrayerTimes == null)
+        {
+            return BadRequest(new { message = "Prayer times are required. Send { prayerTimes: { fajr, zuhr, asr, maghrib, isha } }." });
+        }
+
+        var alim = _dbContext.Alims.FirstOrDefault(a => a.AlimId == alimId);
+        if (alim == null) return NotFound(new { message = "Alim profile not found." });
+
+        // Replaces all five windows; a null prayer clears that prayer.
+        if (!PrayerTimes.TryParse(request.PrayerTimes, out var ranges, out var error))
+        {
+            return BadRequest(new { message = error });
+        }
+
+        PrayerTimes.Apply(alim, ranges);
+        _dbContext.SaveChanges();
+
+        return Ok(new { alimId = alim.AlimId, prayerTimes = PrayerTimes.ToDto(alim) });
+    }
+
     [HttpPost]
     public IActionResult Create(CreateAvailabilityRequest? request)
     {
@@ -52,7 +91,8 @@ public class AvailabilityController : ControllerBase
 
         if (!User.OwnsAlim(request.AlimId)) return StatusCode(403, new { message = "Forbidden" });
 
-        if (!_dbContext.Alims.Any(a => a.AlimId == request.AlimId))
+        var alim = _dbContext.Alims.FirstOrDefault(a => a.AlimId == request.AlimId);
+        if (alim == null)
         {
             return NotFound(new { message = "Alim profile not found." });
         }
@@ -75,6 +115,16 @@ public class AvailabilityController : ControllerBase
             if (item.StartTime >= item.EndTime)
             {
                 return BadRequest(new { message = $"Availability on {day} must start before it ends." });
+            }
+            // Services are unavailable during namaz: an availability entry
+            // may touch a prayer window but never overlap it.
+            var prayerOverlap = PrayerTimes.FindOverlap(alim, item.StartTime, item.EndTime);
+            if (prayerOverlap != null)
+            {
+                return BadRequest(new
+                {
+                    message = $"Availability on {day} overlaps {prayerOverlap.Name} namaz (prayer) time ({prayerOverlap.Label}). Please choose times outside namaz time."
+                });
             }
             normalized.Add(new Availability
             {
@@ -113,6 +163,18 @@ public class AvailabilityController : ControllerBase
         if (request.StartTime >= request.EndTime)
         {
             return BadRequest(new { message = "Availability must start before it ends." });
+        }
+
+        var alim = _dbContext.Alims.FirstOrDefault(a => a.AlimId == existing.AlimId);
+        var prayerOverlap = alim == null
+            ? null
+            : PrayerTimes.FindOverlap(alim, request.StartTime, request.EndTime);
+        if (prayerOverlap != null)
+        {
+            return BadRequest(new
+            {
+                message = $"Availability on {day} overlaps {prayerOverlap.Name} namaz (prayer) time ({prayerOverlap.Label}). Please choose times outside namaz time."
+            });
         }
 
         var overlaps = _dbContext.Availabilities.Any(a =>
@@ -193,6 +255,11 @@ public class AvailabilityController : ControllerBase
             _ => 8
         };
     }
+}
+
+public class UpdatePrayerTimesRequest
+{
+    public PrayerTimesDto? PrayerTimes { get; set; }
 }
 
 public class CreateAvailabilityRequest
