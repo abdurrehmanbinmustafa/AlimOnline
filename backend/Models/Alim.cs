@@ -1,11 +1,16 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace AlimOnlineBackend.Models;
 
 public class Alim
 {
     public int AlimId { get; set; }
     public int UserId { get; set; }
+    [StringLength(200)]
     public string? Qualification { get; set; }
+    [StringLength(20)]
     public string? SelectedFiqh { get; set; }
+    [Range(5, 100)]
     public int ServiceRadius { get; set; } = 5; // Service radius in kilometers
 
     // Navigation properties

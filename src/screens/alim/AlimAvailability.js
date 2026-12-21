@@ -1,5 +1,5 @@
 import { colors } from '../../theme';
-import React, { useState, useContext, useEffect, useCallback } from 'react';
+import React, { useState, useContext, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -21,6 +21,7 @@ import {
   createEmptyAvailability,
   transformAvailabilityListToGrid,
   transformGridToApiFormat,
+  validateAvailabilityRanges,
 } from '../../utils/availabilitySchedule';
 import {
   getPakistanDate,
@@ -33,6 +34,8 @@ const AlimAvailability = ({ navigation }) => {
   const [saving, setSaving] = useState(false);
   const [blockedPrayerHours, setBlockedPrayerHours] = useState(null);
   const [prayerTimeError, setPrayerTimeError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const savingRef = useRef(false);
   const [prayerCalculationDate, setPrayerCalculationDate] = useState(
     () => new Date(),
   );
@@ -89,7 +92,6 @@ const AlimAvailability = ({ navigation }) => {
             setBlockedPrayerHours(prayerHours);
           }
         } catch (error) {
-          console.error('Could not calculate Pakistan prayer hours:', error);
           if (active) {
             setPrayerTimeError(
               error.message ||
@@ -108,38 +110,28 @@ const AlimAvailability = ({ navigation }) => {
 
   // Fetch existing availability
   const fetchAvailability = useCallback(async () => {
-    if (!user?.userId) {
-      console.warn('⚠️ No user ID available:', user);
+    const alimId = user?.alimId || user?.userId;
+    if (!alimId) {
       setLoading(false);
       return;
     }
 
     try {
       setLoading(true);
-      const data = await availabilityApi.getAvailabilityForAlim(
-        user.alimId || user.userId,
-      );
-
-      if (Array.isArray(data) && data.length > 0) {
-        setAvailability(transformAvailabilityListToGrid(data));
-      } else {
-        setAvailability(createEmptyAvailability());
-      }
+      setLoadError('');
+      const data = await availabilityApi.getAvailabilityForAlim(alimId);
+      setAvailability(transformAvailabilityListToGrid(data));
     } catch (error) {
-      console.error('❌ Error fetching availability:', error);
-      Alert.alert(
-        'Error Loading Availability',
-        error.message || 'Failed to load availability data',
-      );
-      setAvailability(createEmptyAvailability());
+      // Keep whatever is already on screen instead of wiping the grid.
+      setLoadError(error.message || 'Failed to load availability data.');
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user?.alimId, user?.userId]);
 
   useEffect(() => {
     fetchAvailability();
-  }, [user, fetchAvailability]);
+  }, [fetchAvailability]);
 
   const getBlockedPrayerName = (day, timeSlot) =>
     Object.entries(blockedPrayerHours?.[day] || {}).find(
@@ -187,6 +179,7 @@ const AlimAvailability = ({ navigation }) => {
 
   // Save availability
   const saveAvailability = async () => {
+    if (savingRef.current) return;
     if (!user?.userId) {
       Alert.alert('Error', 'No user ID found. Please log in again.');
       return;
@@ -200,21 +193,28 @@ const AlimAvailability = ({ navigation }) => {
       return;
     }
 
-    try {
-      setSaving(true);
-      const transformedAvailability = transformGridToApiFormat(
-        availability,
-        blockedPrayerHours,
-      );
+    const transformedAvailability = transformGridToApiFormat(
+      availability,
+      blockedPrayerHours,
+    );
 
-      if (transformedAvailability.length === 0) {
-        Alert.alert(
-          'Info',
-          'Please select at least one time slot before saving.',
-        );
-        setSaving(false);
-        return;
-      }
+    if (transformedAvailability.length === 0) {
+      Alert.alert(
+        'Info',
+        'Please select at least one time slot before saving.',
+      );
+      return;
+    }
+
+    const rangeError = validateAvailabilityRanges(transformedAvailability);
+    if (rangeError) {
+      Alert.alert('Check your availability', rangeError);
+      return;
+    }
+
+    try {
+      savingRef.current = true;
+      setSaving(true);
 
       const availabilityData = {
         alimId: user.alimId || user.userId,
@@ -226,12 +226,12 @@ const AlimAvailability = ({ navigation }) => {
         { text: 'OK', onPress: () => navigation.goBack() },
       ]);
     } catch (error) {
-      console.error('❌ Error saving availability:', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to save availability. Please try again.',
       );
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -261,7 +261,7 @@ const AlimAvailability = ({ navigation }) => {
             <Text style={styles.backButton}>←</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Set Availability</Text>
-          <View style={{ width: 40 }} />
+          <View style={styles.headerSpacer} />
         </View>
 
         {loading ? (
@@ -280,7 +280,28 @@ const AlimAvailability = ({ navigation }) => {
               service location. Marked prayer hours cannot be selected.
             </Text>
             {prayerTimeError ? (
-              <Text style={styles.prayerError}>{prayerTimeError}</Text>
+              <>
+                <Text style={styles.prayerError}>{prayerTimeError}</Text>
+                <TouchableOpacity
+                  style={styles.profileLinkButton}
+                  onPress={() => navigation.navigate('AlimProfile')}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.profileLinkText}>Open Alim profile</Text>
+                </TouchableOpacity>
+              </>
+            ) : null}
+            {loadError ? (
+              <View style={styles.loadErrorContainer}>
+                <Text style={styles.prayerError}>{loadError}</Text>
+                <TouchableOpacity
+                  style={styles.profileLinkButton}
+                  onPress={fetchAvailability}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.profileLinkText}>Try again</Text>
+                </TouchableOpacity>
+              </View>
             ) : null}
 
             {/* Weekly Schedule View */}
@@ -445,6 +466,26 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginHorizontal: 16,
     marginBottom: 8,
+  },
+  headerSpacer: {
+    width: 40,
+  },
+  loadErrorContainer: {
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  profileLinkButton: {
+    alignSelf: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    marginBottom: 12,
+    borderRadius: 8,
+    backgroundColor: colors.brand,
+  },
+  profileLinkText: {
+    color: colors.surface,
+    fontSize: 13,
+    fontWeight: '700',
   },
   prayerError: {
     fontSize: 13,

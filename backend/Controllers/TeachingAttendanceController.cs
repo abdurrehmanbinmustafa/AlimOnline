@@ -174,6 +174,14 @@ public class TeachingAttendanceController : ControllerBase
         {
             return Conflict(new { message = "Mark the lesson complete before recording attendance." });
         }
+        // Guards legacy rows completed before the future-completion check
+        // existed: attendance cannot be recorded for a lesson that has
+        // not happened yet. Re-marking (correcting present/absent) stays
+        // allowed; marking the same value again is a harmless no-op.
+        if (PakistanTime.IsFuture(appointment.AppointmentDate, appointment.AppointmentTime))
+        {
+            return Conflict(new { message = "Attendance cannot be recorded for a future lesson." });
+        }
 
         appointment.AttendanceStatus = request.Status.Trim().ToLowerInvariant();
         _dbContext.SaveChanges();
@@ -223,6 +231,6 @@ public sealed record UpdateTeachingAttendanceRequest
     public int AlimId { get; init; }
 
     [Required]
-    [RegularExpression("^(present|absent)$", ErrorMessage = "Status must be present or absent.")]
+    [RegularExpression("(?i)^(present|absent)$", ErrorMessage = "Status must be present or absent.")]
     public string Status { get; init; } = string.Empty;
 }

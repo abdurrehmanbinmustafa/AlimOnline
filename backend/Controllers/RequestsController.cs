@@ -1,3 +1,4 @@
+using System.Globalization;
 using AlimOnlineBackend.Models;
 using AlimOnlineBackend.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -35,89 +36,119 @@ public class RequestsController : ControllerBase
     }
 
     [HttpPost]
-    public IActionResult Create(CreateServiceRequestRequest request)
+    public IActionResult Create(CreateServiceRequestRequest? request)
     {
+        if (request == null) return BadRequest(new { message = "Request body is required." });
         if (!User.OwnsCustomer(request.CustomerId)) return StatusCode(403, new { message = "Forbidden" });
 
-        try
+        if (request.ServiceId <= 0)
         {
-            if (request.ServiceId <= 0)
+            return BadRequest(new { message = "A valid service is required before creating a request." });
+        }
+
+        if (request.StudentAge.HasValue && request.StudentAge is < 3 or > 100)
+        {
+            return BadRequest(new { message = "Student age must be between 3 and 100." });
+        }
+        if (request.StudentPhone?.Length > 20 || request.Notes?.Length > 1000)
+        {
+            return BadRequest(new { message = "Contact number or class notes exceed the allowed length." });
+        }
+
+        var customer = _dbContext.Customers.FirstOrDefault(c => c.CustomerId == request.CustomerId);
+        if (customer == null)
+        {
+            return BadRequest(new { message = $"Customer with ID {request.CustomerId} not found. Are you logged in as a Customer?" });
+        }
+
+        var alim = _dbContext.Alims.FirstOrDefault(a => a.AlimId == request.AlimId);
+        if (alim == null)
+        {
+            return BadRequest(new
             {
-                return BadRequest(new { message = "A valid service is required before creating a request." });
+                message = $"Selected Alim with ID {request.AlimId} was not found. Please choose a valid nearby Alim.",
+                type = "invalid_alim"
+            });
+        }
+
+        var service = _dbContext.Services.FirstOrDefault(s => s.ServiceId == request.ServiceId);
+        if (service == null)
+        {
+            var fallbackName = GetServiceNameFromLegacyId(request.ServiceId);
+            if (fallbackName == null)
+            {
+                return BadRequest(new { message = $"Service with ID {request.ServiceId} is not supported." });
             }
 
-            if (request.StudentAge.HasValue && request.StudentAge is < 3 or > 100)
-            {
-                return BadRequest(new { message = "Student age must be between 3 and 100." });
-            }
-            if (request.StudentPhone?.Length > 20 || request.Notes?.Length > 1000)
-            {
-                return BadRequest(new { message = "Contact number or class notes exceed the allowed length." });
-            }
-
-            var customer = _dbContext.Customers.FirstOrDefault(c => c.CustomerId == request.CustomerId);
-            if (customer == null)
-            {
-                return BadRequest(new { message = $"Customer with ID {request.CustomerId} not found. Are you logged in as a Customer?" });
-            }
-
-            var alim = _dbContext.Alims.FirstOrDefault(a => a.AlimId == request.AlimId);
-            if (alim == null)
-            {
-                return BadRequest(new
-                {
-                    message = $"Selected Alim with ID {request.AlimId} was not found. Please choose a valid nearby Alim.",
-                    type = "invalid_alim"
-                });
-            }
-
-            var service = _dbContext.Services.FirstOrDefault(s => s.ServiceId == request.ServiceId);
+            service = _dbContext.Services.FirstOrDefault(s => s.ServiceName == fallbackName);
             if (service == null)
             {
-                var fallbackName = GetServiceNameFromLegacyId(request.ServiceId);
-                if (fallbackName == null)
-                {
-                    return BadRequest(new { message = $"Service with ID {request.ServiceId} is not supported." });
-                }
-
-                service = _dbContext.Services.FirstOrDefault(s => s.ServiceName == fallbackName);
-                if (service == null)
-                {
-                    return BadRequest(new { message = $"Service '{fallbackName}' is not available in the service catalog." });
-                }
+                return BadRequest(new { message = $"Service '{fallbackName}' is not available in the service catalog." });
             }
-
-            var requestedTime = TimeOnly.TryParse(request.RequestedTime, out var parsedTime)
-                ? parsedTime
-                : TimeOnly.MinValue;
-
-            var serviceRequest = new ServiceRequest
-            {
-                CustomerId = request.CustomerId,
-                ServiceId = service.ServiceId,
-                AlimId = request.AlimId,
-                Status = "pending",
-                RequestedDate = request.RequestedDate,
-                RequestedTime = requestedTime,
-                StudentAge = request.StudentAge,
-                StudentPhone = request.StudentPhone?.Trim(),
-                PreferredDays = string.Join(", ", request.PreferredDays
-                    .Where(day => SupportedDays.Contains(day, StringComparer.OrdinalIgnoreCase))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)),
-                IncludeOtherTimes = request.IncludeOtherTimes,
-                SearchArea = request.SearchArea is "in-range" or "out-of-range" ? request.SearchArea : null,
-                Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim()
-            };
-
-            _dbContext.ServiceRequests.Add(serviceRequest);
-            _dbContext.SaveChanges();
-
-            return CreatedAtAction(nameof(GetById), new { id = serviceRequest.RequestId }, serviceRequest);
         }
-        catch (Exception ex)
+
+        // Never silently turn an unparseable time into midnight.
+        if (!TimeOnly.TryParse(request.RequestedTime, CultureInfo.InvariantCulture, out var requestedTime))
         {
-            return BadRequest(new { message = "Error creating request", error = ex.Message, details = ex.InnerException?.Message });
+            return BadRequest(new { message = "A valid requested time (HH:mm) is required." });
         }
+
+        var requestedDate = request.RequestedDate.Date;
+        if (requestedDate < PakistanTime.Today)
+        {
+            return BadRequest(new { message = "Requested date cannot be in the past." });
+        }
+        if (requestedDate > PakistanTime.Today.AddDays(366))
+        {
+            return BadRequest(new { message = "Requested date is too far in the future." });
+        }
+
+        // If the Alim has configured the services they offer, the
+        // request must be for one of them. Alims who never saved a
+        // service list (legacy accounts) are not blocked.
+        var offeredServiceIds = _dbContext.AlimServices
+            .Where(alimService => alimService.AlimId == request.AlimId)
+            .Select(alimService => alimService.ServiceId)
+            .ToList();
+        if (offeredServiceIds.Count > 0 && !offeredServiceIds.Contains(service.ServiceId))
+        {
+            return BadRequest(new { message = "This Alim does not offer the selected service." });
+        }
+
+        var duplicatePending = _dbContext.ServiceRequests.Any(existing =>
+            existing.CustomerId == request.CustomerId
+            && existing.AlimId == request.AlimId
+            && existing.ServiceId == service.ServiceId
+            && existing.RequestedDate == requestedDate
+            && existing.RequestedTime == requestedTime
+            && existing.Status.ToLower() == "pending");
+        if (duplicatePending)
+        {
+            return Conflict(new { message = "You already have a pending request for this Alim at that date and time." });
+        }
+
+        var serviceRequest = new ServiceRequest
+        {
+            CustomerId = request.CustomerId,
+            ServiceId = service.ServiceId,
+            AlimId = request.AlimId,
+            Status = "pending",
+            RequestedDate = requestedDate,
+            RequestedTime = requestedTime,
+            StudentAge = request.StudentAge,
+            StudentPhone = request.StudentPhone?.Trim(),
+            PreferredDays = string.Join(", ", (request.PreferredDays ?? new List<string>())
+                .Where(day => SupportedDays.Contains(day, StringComparer.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)),
+            IncludeOtherTimes = request.IncludeOtherTimes,
+            SearchArea = request.SearchArea is "in-range" or "out-of-range" ? request.SearchArea : null,
+            Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim()
+        };
+
+        _dbContext.ServiceRequests.Add(serviceRequest);
+        _dbContext.SaveChanges();
+
+        return CreatedAtAction(nameof(GetById), new { id = serviceRequest.RequestId }, serviceRequest);
     }
 
     private static string? GetServiceNameFromLegacyId(int serviceId)
@@ -179,8 +210,13 @@ public class RequestsController : ControllerBase
     }
 
     [HttpPut("{id}/status")]
-    public IActionResult UpdateStatus(int id, UpdateServiceRequestStatusRequest request)
+    public IActionResult UpdateStatus(int id, UpdateServiceRequestStatusRequest? request)
     {
+        if (request?.Status == null)
+        {
+            return BadRequest(new { message = "Status must be accepted or rejected." });
+        }
+
         var existing = _dbContext.ServiceRequests
             .Include(r => r.Customer)
             .Include(r => r.Service)
@@ -204,17 +240,33 @@ public class RequestsController : ControllerBase
                 : Conflict(new { message = "This request has already been processed." });
         }
 
-        existing.Status = nextStatus;
+        if (nextStatus == "accepted" && existing.RequestedDate.Date < PakistanTime.Today)
+        {
+            return Conflict(new { message = "This request is for a date that has already passed." });
+        }
 
-        // If accepted, create an appointment
+        // If accepted, create an appointment (unless this exact booking
+        // already exists). A cancelled appointment at the same slot must
+        // not block re-booking, and the Alim must not be double-booked
+        // with someone else at the same date/time.
         if (nextStatus == "accepted")
         {
-            var appointmentExists = _dbContext.Appointments.Any(appointment =>
-                appointment.AlimId == existing.AlimId
-                && appointment.CustomerId == existing.CustomerId
-                && appointment.ServiceId == existing.ServiceId
-                && appointment.AppointmentDate == existing.RequestedDate
-                && appointment.AppointmentTime == existing.RequestedTime);
+            var slotAppointments = _dbContext.Appointments
+                .Where(appointment =>
+                    appointment.AlimId == existing.AlimId
+                    && appointment.AppointmentDate == existing.RequestedDate
+                    && appointment.AppointmentTime == existing.RequestedTime
+                    && appointment.Status.ToLower() != "cancelled")
+                .ToList();
+
+            var appointmentExists = slotAppointments.Any(appointment =>
+                appointment.CustomerId == existing.CustomerId
+                && appointment.ServiceId == existing.ServiceId);
+
+            if (!appointmentExists && slotAppointments.Count > 0)
+            {
+                return Conflict(new { message = "You already have an appointment at that date and time." });
+            }
 
             if (!appointmentExists)
             {
@@ -231,6 +283,7 @@ public class RequestsController : ControllerBase
             }
         }
 
+        existing.Status = nextStatus;
         _dbContext.SaveChanges();
 
         return Ok(existing);
@@ -246,7 +299,7 @@ public class CreateServiceRequestRequest
     public string RequestedTime { get; set; } = string.Empty;
     public int? StudentAge { get; set; }
     public string? StudentPhone { get; set; }
-    public List<string> PreferredDays { get; set; } = new();
+    public List<string>? PreferredDays { get; set; } = new();
     public bool IncludeOtherTimes { get; set; }
     public string? SearchArea { get; set; }
     public string? Notes { get; set; }

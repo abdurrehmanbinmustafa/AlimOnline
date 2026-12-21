@@ -1,6 +1,10 @@
 import {
+  appointmentsApi,
   authApi,
+  availabilityApi,
   requestsApi,
+  setApiBaseUrl,
+  getApiBaseUrl,
   teachingApi,
   setAuthToken,
   getAuthToken,
@@ -160,5 +164,87 @@ describe('JWT auth header handling', () => {
 
     await expect(authApi.login('a@b.com', 'wrong')).rejects.toThrow('Invalid credentials.');
     expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('alim api route matching', () => {
+  beforeEach(() => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        text: () => Promise.resolve(JSON.stringify({ success: true })),
+      })
+    );
+  });
+
+  it('passes nearby fiqh/service/availability filters as query params', async () => {
+    await appointmentsApi.getNearbyAlims(33.7, 73.1, 2500, 12, true, {
+      fiqh: 'Hanafi',
+      serviceId: 1001,
+      day: 'Monday',
+      time: '09:00',
+    });
+    const url = global.fetch.mock.calls.at(-1)[0];
+    expect(url).toContain('/api/appointments/nearby?');
+    expect(url).toContain('radiusKm=2500');
+    expect(url).toContain('customerId=12');
+    expect(url).toContain('outOfRangeOnly=true');
+    expect(url).toContain('fiqh=Hanafi');
+    expect(url).toContain('serviceId=1001');
+    expect(url).toContain('day=Monday');
+    expect(url).toContain('time=09%3A00');
+  });
+
+  it('cancels an appointment through the status endpoint', async () => {
+    await appointmentsApi.cancelAppointment(42);
+    const lastCall = global.fetch.mock.calls.at(-1);
+    expect(lastCall[0]).toContain('/api/appointments/42/status');
+    expect(lastCall[1]).toEqual(
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({ status: 'cancelled' }),
+      }),
+    );
+  });
+
+  it('deletes an availability entry by id', async () => {
+    await availabilityApi.deleteAvailability(7);
+    const lastCall = global.fetch.mock.calls.at(-1);
+    expect(lastCall[0]).toContain('/api/availability/7');
+    expect(lastCall[1]).toEqual(expect.objectContaining({ method: 'DELETE' }));
+  });
+
+  it('surfaces ASP.NET validation problem-details messages', async () => {
+    global.fetch.mockImplementationOnce(() =>
+      Promise.resolve({
+        ok: false,
+        status: 400,
+        text: () =>
+          Promise.resolve(
+            JSON.stringify({
+              title: 'One or more validation errors occurred.',
+              errors: { ServiceRadius: ['The field ServiceRadius must be between 5 and 100.'] },
+            }),
+          ),
+      })
+    );
+    await expect(
+      authApi.updateAlimProfile(3, { serviceRadius: 500 }),
+    ).rejects.toThrow('must be between 5 and 100');
+  });
+
+  it('honours setApiBaseUrl for subsequent requests', async () => {
+    setApiBaseUrl('http://192.168.1.50:9999/');
+    try {
+      expect(getApiBaseUrl()).toBe('http://192.168.1.50:9999');
+      await requestsApi.getRequestsForAlim(5);
+      expect(global.fetch.mock.calls.at(-1)[0]).toBe(
+        'http://192.168.1.50:9999/api/requests/alim/5',
+      );
+    } finally {
+      setApiBaseUrl('http://localhost:9999');
+    }
   });
 });

@@ -149,6 +149,8 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
         customerLon,
         radiusKm,
         customerId,
+        false,
+        { fiqh, serviceId: resolveServiceId(service) },
       );
       if (response?.alims?.length === 0) {
         radiusKm = 2500;
@@ -157,6 +159,8 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
           customerLon,
           radiusKm,
           customerId,
+          false,
+          { fiqh, serviceId: resolveServiceId(service) },
         );
       }
       setSearchRadius(radiusKm);
@@ -203,7 +207,7 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
     } finally {
       setLoading(false);
     }
-  }, [latitude, longitude, user?.customerId, user?.userId]);
+  }, [latitude, longitude, fiqh, service, user?.customerId, user?.userId]);
 
   useEffect(() => {
     fetchNearbyAlims();

@@ -11,7 +11,7 @@ const DEFAULT_IOS_URLS = [
 ];
 
 const runtimeBaseUrl = global?.__API_BASE_URL__ || '';
-const candidateUrls = runtimeBaseUrl
+let candidateUrls = runtimeBaseUrl
   ? [runtimeBaseUrl]
   : (Platform.OS === 'android'
     ? DEFAULT_ANDROID_URLS
@@ -23,9 +23,16 @@ let BASE_URL = candidateUrls[0];
 
 // Allow overriding BASE_URL via runtime config or app settings
 export const setApiBaseUrl = (url) => {
-  BASE_URL = url;
+  const normalized = String(url || '').replace(/\/+$/, '');
+  if (!normalized) {
+    return;
+  }
+  BASE_URL = normalized;
+  // request() iterates the candidate list, so replacing BASE_URL alone
+  // was silently ignored; the override must replace the candidates too.
+  candidateUrls = [normalized];
   if (global) {
-    global.__API_BASE_URL__ = url;
+    global.__API_BASE_URL__ = normalized;
   }
 };
 
@@ -71,7 +78,7 @@ async function request(path, method = 'GET', body, timeoutMs = 45000) {
         headers: authToken
           ? { ...defaultHeaders, Authorization: `Bearer ${authToken}` }
           : defaultHeaders,
-        body: body ? JSON.stringify(body) : undefined,
+        body: body !== undefined && body !== null ? JSON.stringify(body) : undefined,
       };
 
 
@@ -80,7 +87,9 @@ async function request(path, method = 'GET', body, timeoutMs = 45000) {
         const timeoutPromise = new Promise((_, reject) => {
           timeoutId = setTimeout(() => {
             console.error('❌ Request timeout after', timeoutMs / 1000, 'seconds');
-            reject(new Error(`Network timeout after ${timeoutMs / 1000}s - Backend at ${BASE_URL} is not responding. Please check:\n1. Backend is running\n2. Network connection\n3. Machine IP address`));
+            const timeoutError = new Error(`Network timeout after ${timeoutMs / 1000}s - Backend at ${BASE_URL} is not responding. Please check:\n1. Backend is running\n2. Network connection\n3. Machine IP address`);
+            timeoutError.isTimeout = true;
+            reject(timeoutError);
           }, timeoutMs);
         });
 
@@ -105,7 +114,13 @@ async function request(path, method = 'GET', body, timeoutMs = 45000) {
               unauthorizedHandler();
             }
           }
-          const errorMsg = data?.message || data?.error || `Request failed with status ${response.status}`;
+          // Backend errors are { message }; ASP.NET model-validation
+          // failures are problem-details { title, errors: {field: [..]} }.
+          const validationMsg = data?.errors
+            ? Object.values(data.errors).flat().find(Boolean)
+            : null;
+          const errorMsg = data?.message || data?.error || validationMsg
+            || `Request failed with status ${response.status}`;
           console.error(`❌ API Error: ${errorMsg}`);
           const apiError = new Error(errorMsg);
           apiError.status = response.status;
@@ -120,6 +135,13 @@ async function request(path, method = 'GET', body, timeoutMs = 45000) {
       }
     } catch (error) {
       if (error.status) {
+        throw error;
+      }
+      // A timeout is ambiguous: the server may already have processed a
+      // POST (create request/rating/...). Retrying it on the next
+      // candidate URL could duplicate it, so only idempotent methods
+      // fall through to the next candidate after a timeout.
+      if (error.isTimeout && method !== 'GET' && method !== 'PUT' && method !== 'DELETE') {
         throw error;
       }
 
@@ -187,16 +209,33 @@ export const appointmentsApi = {
   getAlimHistory: async (alimId) => {
     return request(`/api/appointments/history/alim/${alimId}`);
   },
-  getNearbyAlims: async (customerLatitude, customerLongitude, radiusKm = 50, customerId, outOfRangeOnly = false) => {
-    const customerQuery = customerId ? `&customerId=${customerId}` : '';
-    const rangeQuery = outOfRangeOnly ? '&outOfRangeOnly=true' : '';
-    return request(`/api/appointments/nearby?customerLatitude=${customerLatitude}&customerLongitude=${customerLongitude}&radiusKm=${radiusKm}${customerQuery}${rangeQuery}`);
+  // options: { fiqh, serviceId, day, time } - optional server-side
+  // filters (fiqh match, offered service, availability day/time slot).
+  getNearbyAlims: async (customerLatitude, customerLongitude, radiusKm = 50, customerId, outOfRangeOnly = false, options = {}) => {
+    const params = [
+      `customerLatitude=${encodeURIComponent(customerLatitude)}`,
+      `customerLongitude=${encodeURIComponent(customerLongitude)}`,
+      `radiusKm=${encodeURIComponent(radiusKm)}`,
+    ];
+    if (customerId) params.push(`customerId=${encodeURIComponent(customerId)}`);
+    if (outOfRangeOnly) params.push('outOfRangeOnly=true');
+    if (options.fiqh) params.push(`fiqh=${encodeURIComponent(options.fiqh)}`);
+    if (options.serviceId) params.push(`serviceId=${encodeURIComponent(options.serviceId)}`);
+    if (options.day) params.push(`day=${encodeURIComponent(options.day)}`);
+    if (options.time) params.push(`time=${encodeURIComponent(options.time)}`);
+    return request(`/api/appointments/nearby?${params.join('&')}`);
   },
   createAppointment: async (appointmentData) => {
     return request('/api/appointments', 'POST', appointmentData);
   },
   markComplete: async (id) => {
     return request(`/api/appointments/${id}/complete`, 'PUT');
+  },
+  updateStatus: async (id, status) => {
+    return request(`/api/appointments/${id}/status`, 'PUT', { status });
+  },
+  cancelAppointment: async (id) => {
+    return request(`/api/appointments/${id}/status`, 'PUT', { status: 'cancelled' });
   },
 };
 
@@ -254,5 +293,8 @@ export const availabilityApi = {
   },
   updateAvailability: async (id, availabilityData) => {
     return request(`/api/availability/${id}`, 'PUT', availabilityData);
+  },
+  deleteAvailability: async (id) => {
+    return request(`/api/availability/${id}`, 'DELETE');
   },
 };

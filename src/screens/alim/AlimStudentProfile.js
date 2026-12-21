@@ -22,10 +22,16 @@ const formatDate = (value) => {
 const getInitials = (name) => (name || 'Student')
   .trim()
   .split(/\s+/)
+  .filter(Boolean)
   .slice(0, 2)
   .map((part) => part[0])
   .join('')
-  .toUpperCase();
+  .toUpperCase() || 'S';
+
+const formatTime = (value) => {
+  const time = String(value || '').slice(0, 5);
+  return /^\d{2}:\d{2}$/.test(time) ? time : '';
+};
 
 const AlimStudentProfile = ({ navigation, route }) => {
   const { user } = useContext(AuthContext);
@@ -46,7 +52,7 @@ const AlimStudentProfile = ({ navigation, route }) => {
       setLoading(true);
       setError('');
       const result = await teachingApi.getStudentProfile(alimId, customerId);
-      setProfile(result);
+      setProfile(result && typeof result === 'object' ? result : {});
     } catch (requestError) {
       setError(requestError.message || 'Could not load this student profile.');
     } finally {
@@ -61,7 +67,7 @@ const AlimStudentProfile = ({ navigation, route }) => {
     }, [loadProfile])
   );
 
-  const recentLessons = profile?.recentLessons || [];
+  const recentLessons = Array.isArray(profile?.recentLessons) ? profile.recentLessons : [];
   const lastCompletedLesson = recentLessons.find(
     (lesson) => lesson.status?.toLowerCase() === 'completed',
   );
@@ -87,9 +93,15 @@ const AlimStudentProfile = ({ navigation, route }) => {
       ) : error ? (
         <View style={styles.messageContainer}>
           <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={loadProfile}>
-            <Text style={styles.retryText}>Try again</Text>
-          </TouchableOpacity>
+          {customerId ? (
+            <TouchableOpacity style={styles.retryButton} onPress={loadProfile} accessibilityRole="button">
+              <Text style={styles.retryText}>Try again</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity style={styles.retryButton} onPress={() => navigation.goBack()} accessibilityRole="button">
+              <Text style={styles.retryText}>Go back</Text>
+            </TouchableOpacity>
+          )}
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
@@ -120,12 +132,17 @@ const AlimStudentProfile = ({ navigation, route }) => {
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Latest saved Quran progress</Text>
-            {progress ? (
+            {progress && progress.surahName ? (
               <>
                 <Text style={styles.detailValue}>{progress.surahName}</Text>
-                <Text style={styles.ayahValue}>
-                  Ayah {progress.startAyah}–{progress.lastAyah} of {progress.totalAyahs}
-                </Text>
+                {Number.isFinite(Number(progress.lastAyah)) && progress.lastAyah !== null ? (
+                  <Text style={styles.ayahValue}>
+                    Ayah {Math.max(1, Number(progress.startAyah) || 1)}–{Math.max(1, Number(progress.lastAyah))}
+                    {Number.isFinite(Number(progress.totalAyahs)) && Number(progress.totalAyahs) > 0
+                      ? ` of ${Number(progress.totalAyahs)}`
+                      : ''}
+                  </Text>
+                ) : null}
                 <Text style={styles.detailCaption}>Updated {formatDate(progress.updatedAt)}</Text>
               </>
             ) : (
@@ -135,16 +152,16 @@ const AlimStudentProfile = ({ navigation, route }) => {
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Recent lessons</Text>
-            {recentLessons.length > 0 ? recentLessons.map((lesson) => (
-              <View key={lesson.appointmentId} style={styles.lessonRow}>
+            {recentLessons.length > 0 ? recentLessons.map((lesson, index) => (
+              <View key={lesson.appointmentId ?? index} style={styles.lessonRow}>
                 <View style={styles.lessonCopy}>
                   <Text style={styles.detailValue}>{formatDate(lesson.appointmentDate)}</Text>
                   <Text style={styles.detailCaption}>
-                    {String(lesson.appointmentTime || '').slice(0, 5)}
+                    {formatTime(lesson.appointmentTime)}
                     {lesson.attendanceStatus ? ` · ${lesson.attendanceStatus}` : ''}
                   </Text>
                 </View>
-                <Text style={styles.lessonStatus}>{lesson.status}</Text>
+                <Text style={styles.lessonStatus}>{lesson.status || 'Scheduled'}</Text>
               </View>
             )) : (
               <Text style={styles.emptyText}>No Quran Teaching sessions found.</Text>

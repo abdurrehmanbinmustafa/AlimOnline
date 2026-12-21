@@ -46,6 +46,13 @@ const defaultSelectedServices = {
   'Quran Teaching': false,
 };
 
+const fiqhOptions = ['Hanafi', 'Shafi', 'Maliki', 'Hanbali'];
+
+const normalizeFiqh = (value) =>
+  fiqhOptions.find(
+    (option) => option.toLowerCase() === String(value || '').trim().toLowerCase(),
+  ) || '';
+
 const serviceOptions = [
   'Nikah',
   'Dua',
@@ -62,6 +69,8 @@ const ProfileScreen = ({ navigation }) => {
   const [resolvingCity, setResolvingCity] = useState(false);
   const [cityMapError, setCityMapError] = useState('');
   const cityLookupRequestRef = useRef(0);
+  const isEditingRef = useRef(false);
+  const savingRef = useRef(false);
 
   // Map state
   const [mapMarker, setMapMarker] = useState(defaultRegion);
@@ -92,11 +101,15 @@ const ProfileScreen = ({ navigation }) => {
     'Sialkot',
   ];
 
-  const fiqhOptions = ['Hanafi', 'Shafi', 'Maliki', 'Hanbali'];
+  // Keep a saved city selectable even if it is not in the preset list.
+  const cityOptions = profile.city && !cities.includes(profile.city)
+    ? [profile.city, ...cities]
+    : cities;
   // Load user data and center the map on the saved pin or selected city.
   useFocusEffect(
     React.useCallback(() => {
-      if (user) {
+      // Returning to this screen mid-edit must not discard unsaved changes.
+      if (user && !isEditingRef.current) {
         const savedLatitude = Number(user.latitude);
         const savedLongitude = Number(user.longitude);
         const hasSavedLocation =
@@ -120,7 +133,7 @@ const ProfileScreen = ({ navigation }) => {
           city: user.city || '',
           qualification: user.qualification || '',
           serviceRadius: normalizeServiceRadius(user.serviceRadius),
-          selectedFiqh: user.fiqh || 'Hanafi',
+          selectedFiqh: normalizeFiqh(user.fiqh),
           latitude: hasSavedLocation ? userLatitude : null,
           longitude: hasSavedLocation ? userLongitude : null,
           selectedServices: getSelectedServices(
@@ -208,6 +221,14 @@ const ProfileScreen = ({ navigation }) => {
 
   // Handle map marker placement
   const handleMapPress = coordinate => {
+    const latitude = Number(coordinate?.latitude);
+    const longitude = Number(coordinate?.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+      || latitude < -90 || latitude > 90
+      || longitude < -180 || longitude > 180) {
+      return;
+    }
+    coordinate = { latitude, longitude };
     setMapMarker(coordinate);
     setCityMapError('');
     setProfile(current => ({
@@ -281,9 +302,64 @@ const ProfileScreen = ({ navigation }) => {
     }));
   };
 
+  const toggleEditing = () => {
+    if (savingRef.current) return;
+    if (isEditing) {
+      // Cancel: reload the saved profile so discarded edits are not shown
+      // as if they had been saved.
+      isEditingRef.current = false;
+      setIsEditing(false);
+      if (user) {
+        const savedLatitude = Number(user.latitude);
+        const savedLongitude = Number(user.longitude);
+        const hasSavedLocation =
+          user.latitude !== null && user.latitude !== undefined
+          && user.longitude !== null && user.longitude !== undefined
+          && Number.isFinite(savedLatitude) && Number.isFinite(savedLongitude);
+        setProfile({
+          fullName: user.fullName || '',
+          email: user.email || '',
+          phone: user.phoneNumber || '',
+          city: user.city || '',
+          qualification: user.qualification || '',
+          serviceRadius: normalizeServiceRadius(user.serviceRadius),
+          selectedFiqh: normalizeFiqh(user.fiqh),
+          latitude: hasSavedLocation ? savedLatitude : null,
+          longitude: hasSavedLocation ? savedLongitude : null,
+          selectedServices: getSelectedServices(
+            serviceOptions,
+            user.selectedServiceIds,
+            defaultSelectedServices,
+          ),
+        });
+        if (hasSavedLocation) {
+          setMapMarker({ latitude: savedLatitude, longitude: savedLongitude });
+        }
+      }
+      return;
+    }
+    isEditingRef.current = true;
+    setIsEditing(true);
+  };
+
   const saveChanges = async () => {
+    if (savingRef.current) return;
     if (!profile.fullName.trim()) {
       Alert.alert('Error', 'Full name is required');
+      return;
+    }
+    const phoneDigits = profile.phone.replace(/[^\d]/g, '');
+    if (!profile.phone.trim() || phoneDigits.length < 7 || phoneDigits.length > 15
+      || !/^[+\d][\d\s-]*$/.test(profile.phone.trim())) {
+      Alert.alert('Phone required', 'Enter a valid phone number (7 to 15 digits).');
+      return;
+    }
+    if (!profile.qualification.trim()) {
+      Alert.alert('Qualification required', 'Add your qualification so students can trust your profile.');
+      return;
+    }
+    if (!fiqhOptions.includes(profile.selectedFiqh)) {
+      Alert.alert('Fiqh required', 'Select your fiqh.');
       return;
     }
     if (!profile.city.trim()) {
@@ -302,7 +378,9 @@ const ProfileScreen = ({ navigation }) => {
     }
     if (
       !Number.isFinite(profile.latitude) ||
-      !Number.isFinite(profile.longitude)
+      !Number.isFinite(profile.longitude) ||
+      profile.latitude < -90 || profile.latitude > 90 ||
+      profile.longitude < -180 || profile.longitude > 180
     ) {
       Alert.alert(
         'Service location required',
@@ -320,14 +398,15 @@ const ProfileScreen = ({ navigation }) => {
     }
 
     try {
+      savingRef.current = true;
       setSaving(true);
       const serviceRadius = normalizeServiceRadius(profile.serviceRadius);
       const updateData = {
-        fullName: profile.fullName,
-        phoneNumber: profile.phone,
-        city: profile.city,
+        fullName: profile.fullName.trim(),
+        phoneNumber: profile.phone.trim(),
+        city: profile.city.trim(),
         profilePicture: user?.profileImageUrl || '',
-        qualification: profile.qualification,
+        qualification: profile.qualification.trim(),
         selectedFiqh: profile.selectedFiqh,
         serviceRadius,
         latitude: profile.latitude,
@@ -337,15 +416,16 @@ const ProfileScreen = ({ navigation }) => {
 
       await updateProfile(updateData);
 
+      isEditingRef.current = false;
       setIsEditing(false);
       Alert.alert(
         'Success',
         `Profile updated! Service radius set to ${serviceRadius} km.`,
       );
     } catch (error) {
-      console.error('❌ Error saving profile:', error);
       Alert.alert('Error', error.message || 'Failed to save profile');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -374,7 +454,8 @@ const ProfileScreen = ({ navigation }) => {
               <TouchableOpacity
                 style={styles.editButton}
                 accessibilityRole="button"
-                onPress={() => setIsEditing(!isEditing)}
+                disabled={saving}
+                onPress={toggleEditing}
               >
                 <Text style={styles.editButtonText}>
                   {isEditing ? 'Cancel' : 'Edit'}
@@ -387,7 +468,7 @@ const ProfileScreen = ({ navigation }) => {
           <View style={styles.profileCard}>
             <View style={styles.avatarContainer}>
               <Text style={styles.avatarText}>
-                {profile.fullName.charAt(0)}
+                {profile.fullName.trim().charAt(0).toUpperCase() || 'A'}
               </Text>
             </View>
             <Text style={styles.name}>{profile.fullName}</Text>
@@ -406,7 +487,7 @@ const ProfileScreen = ({ navigation }) => {
                     style={styles.input}
                     value={profile.fullName}
                     onChangeText={text =>
-                      setProfile({ ...profile, fullName: text })
+                      setProfile(current => ({ ...current, fullName: text }))
                     }
                   />
                 ) : (
@@ -416,18 +497,10 @@ const ProfileScreen = ({ navigation }) => {
 
               <View style={styles.infoBox}>
                 <Text style={styles.label}>Email</Text>
+                <Text style={styles.value}>{profile.email}</Text>
                 {isEditing ? (
-                  <TextInput
-                    style={styles.input}
-                    value={profile.email}
-                    onChangeText={text =>
-                      setProfile({ ...profile, email: text })
-                    }
-                    keyboardType="email-address"
-                  />
-                ) : (
-                  <Text style={styles.value}>{profile.email}</Text>
-                )}
+                  <Text style={styles.fieldHint}>Email cannot be changed here.</Text>
+                ) : null}
               </View>
 
               <View style={styles.infoBox}>
@@ -437,9 +510,10 @@ const ProfileScreen = ({ navigation }) => {
                     style={styles.input}
                     value={profile.phone}
                     onChangeText={text =>
-                      setProfile({ ...profile, phone: text })
+                      setProfile(current => ({ ...current, phone: text }))
                     }
                     keyboardType="phone-pad"
+                    maxLength={20}
                   />
                 ) : (
                   <Text style={styles.value}>{profile.phone}</Text>
@@ -455,7 +529,7 @@ const ProfileScreen = ({ navigation }) => {
                       horizontal
                       showsHorizontalScrollIndicator={false}
                     >
-                      {cities.map(city => (
+                      {cityOptions.map(city => (
                         <TouchableOpacity
                           key={city}
                           style={[
@@ -489,10 +563,11 @@ const ProfileScreen = ({ navigation }) => {
                     style={[styles.input, styles.textArea]}
                     value={profile.qualification}
                     onChangeText={text =>
-                      setProfile({ ...profile, qualification: text })
+                      setProfile(current => ({ ...current, qualification: text }))
                     }
                     multiline
                     numberOfLines={2}
+                    maxLength={500}
                   />
                 ) : (
                   <Text style={styles.value}>{profile.qualification}</Text>
@@ -513,7 +588,7 @@ const ProfileScreen = ({ navigation }) => {
                     profile.selectedFiqh === fiqh && styles.optionSelected,
                   ]}
                   onPress={() =>
-                    isEditing && setProfile({ ...profile, selectedFiqh: fiqh })
+                    isEditing && setProfile(current => ({ ...current, selectedFiqh: fiqh }))
                   }
                   disabled={!isEditing}
                 >
@@ -576,7 +651,7 @@ const ProfileScreen = ({ navigation }) => {
                     step={1}
                     value={normalizeServiceRadius(profile.serviceRadius)}
                     onValueChange={value =>
-                      setProfile({ ...profile, serviceRadius: value })
+                      setProfile(current => ({ ...current, serviceRadius: normalizeServiceRadius(value) }))
                     }
                     minimumTrackTintColor={colors.brand}
                     maximumTrackTintColor={colors.brandSoft}
@@ -658,11 +733,11 @@ const ProfileScreen = ({ navigation }) => {
                 ? `Map is centered on ${profile.city}. Tap the exact service location, set the coverage radius, then save.`
                 : `Service coverage near ${profile.city}`}
             </Text>
-            {profile.latitude !== null && profile.longitude !== null && (
+            {Number.isFinite(profile.latitude) && Number.isFinite(profile.longitude) && (
               <View style={styles.coordinatesBox}>
                 <Text style={styles.coordinatesText}>
-                  📍 Location: {profile.latitude.toFixed(4)},{' '}
-                  {profile.longitude.toFixed(4)}
+                  📍 Location: {Number(profile.latitude).toFixed(4)},{' '}
+                  {Number(profile.longitude).toFixed(4)}
                 </Text>
                 <Text style={styles.coordinatesSubtext}>
                   Customers within {profile.serviceRadius} km will find you
@@ -693,6 +768,7 @@ const ProfileScreen = ({ navigation }) => {
           <View style={styles.actionButtons}>
             <TouchableOpacity
               style={styles.availabilityButton}
+              disabled={saving}
               onPress={() => navigation.navigate('AlimAvailability')}
             >
               <Text style={styles.availabilityButtonText}>
@@ -702,6 +778,7 @@ const ProfileScreen = ({ navigation }) => {
 
             <TouchableOpacity
               style={styles.logoutButton}
+              disabled={saving}
               onPress={() => {
                 Alert.alert('Logout', 'Are you sure you want to logout?', [
                   { text: 'Cancel', style: 'cancel' },
@@ -828,6 +905,11 @@ const styles = StyleSheet.create({
     width: '48%',
     borderWidth: 1,
     borderColor: colors.border,
+  },
+  fieldHint: {
+    fontSize: 11,
+    color: colors.muted,
+    marginTop: 4,
   },
   label: {
     fontSize: 12,

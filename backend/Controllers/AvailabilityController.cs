@@ -12,6 +12,12 @@ namespace AlimOnlineBackend.Controllers;
 [Route("api/[controller]")]
 public class AvailabilityController : ControllerBase
 {
+    private static readonly string[] CanonicalDays =
+        { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
+
+    // Hourly slots for a full week is 168; anything beyond that is junk input.
+    private const int MaxEntries = 200;
+
     private readonly ApplicationDbContext _dbContext;
 
     public AvailabilityController(ApplicationDbContext dbContext)
@@ -22,69 +28,105 @@ public class AvailabilityController : ControllerBase
     [HttpGet("alim/{alimId}")]
     public IActionResult GetForAlim(int alimId)
     {
+        // The owning Alim manages it; customers may view it to book.
+        // Other Alims have no need to read a colleague's schedule.
+        if (!User.OwnsAlim(alimId) && !User.IsCustomer())
+            return StatusCode(403, new { message = "Forbidden" });
+
         var availability = _dbContext.Availabilities
             .Where(a => a.AlimId == alimId)
             .ToList()  // Load to memory first
             .OrderBy(a => GetDayOrder(a.AvailableDay))
+            .ThenBy(a => a.StartTime)
             .ToList();
         return Ok(availability);
     }
 
     [HttpPost]
-    public IActionResult Create(CreateAvailabilityRequest request)
+    public IActionResult Create(CreateAvailabilityRequest? request)
     {
-        try
+        if (request?.Availability == null)
         {
-            if (request != null && !User.OwnsAlim(request.AlimId)) return StatusCode(403, new { message = "Forbidden" });
-
-            if (request == null || request.Availability == null || request.Availability.Count == 0)
-            {
-                return BadRequest(new { error = "No availability data provided" });
-            }
-
-            // Validate the request
-            foreach (var item in request.Availability)
-            {
-                if (string.IsNullOrEmpty(item.Day))
-                {
-                    return BadRequest(new { error = "Day name is required for each availability" });
-                }
-            }
-
-            // Remove existing availability for this alim
-            var existingEntries = _dbContext.Availabilities.Where(a => a.AlimId == request.AlimId).ToList();
-            _dbContext.Availabilities.RemoveRange(existingEntries);
-
-            // Add new availability entries
-            foreach (var dayEntry in request.Availability)
-            {
-                var entry = new Availability
-                {
-                    AlimId = request.AlimId,
-                    AvailableDay = dayEntry.Day,
-                    StartTime = dayEntry.StartTime,
-                    EndTime = dayEntry.EndTime
-                };
-                _dbContext.Availabilities.Add(entry);
-            }
-
-            _dbContext.SaveChanges();
-            return Ok(new { success = true, message = "Availability saved successfully" });
+            return BadRequest(new { message = "No availability data provided" });
         }
-        catch (Exception ex)
+
+        if (!User.OwnsAlim(request.AlimId)) return StatusCode(403, new { message = "Forbidden" });
+
+        if (!_dbContext.Alims.Any(a => a.AlimId == request.AlimId))
         {
-            return BadRequest(new { error = ex.Message, details = ex.InnerException?.Message });
+            return NotFound(new { message = "Alim profile not found." });
         }
+
+        if (request.Availability.Count > MaxEntries)
+        {
+            return BadRequest(new { message = "Too many availability entries." });
+        }
+
+        // Validate everything before touching existing rows, so a bad
+        // payload never wipes a previously saved schedule. An empty list
+        // is valid and simply clears the schedule.
+        var normalized = new List<Availability>();
+        foreach (var item in request.Availability)
+        {
+            if (item == null || !TryNormalizeDay(item.Day, out var day))
+            {
+                return BadRequest(new { message = "Each availability entry needs a valid day (Monday to Sunday)." });
+            }
+            if (item.StartTime >= item.EndTime)
+            {
+                return BadRequest(new { message = $"Availability on {day} must start before it ends." });
+            }
+            normalized.Add(new Availability
+            {
+                AlimId = request.AlimId,
+                AvailableDay = day,
+                StartTime = item.StartTime,
+                EndTime = item.EndTime,
+            });
+        }
+
+        if (HasOverlap(normalized))
+        {
+            return BadRequest(new { message = "Availability entries for the same day must not overlap." });
+        }
+
+        // Replace existing availability for this alim.
+        var existingEntries = _dbContext.Availabilities.Where(a => a.AlimId == request.AlimId).ToList();
+        _dbContext.Availabilities.RemoveRange(existingEntries);
+        _dbContext.Availabilities.AddRange(normalized);
+        _dbContext.SaveChanges();
+
+        return Ok(new { success = true, message = "Availability saved successfully" });
     }
 
     [HttpPut("{id}")]
-    public IActionResult Update(int id, UpdateAvailabilityRequest request)
+    public IActionResult Update(int id, UpdateAvailabilityRequest? request)
     {
         var existing = _dbContext.Availabilities.FirstOrDefault(a => a.AvailabilityId == id);
         if (existing == null) return NotFound();
         if (!User.OwnsAlim(existing.AlimId)) return StatusCode(403, new { message = "Forbidden" });
 
-        existing.AvailableDay = request.AvailableDay;
+        if (request == null || !TryNormalizeDay(request.AvailableDay, out var day))
+        {
+            return BadRequest(new { message = "A valid day (Monday to Sunday) is required." });
+        }
+        if (request.StartTime >= request.EndTime)
+        {
+            return BadRequest(new { message = "Availability must start before it ends." });
+        }
+
+        var overlaps = _dbContext.Availabilities.Any(a =>
+            a.AlimId == existing.AlimId
+            && a.AvailabilityId != id
+            && a.AvailableDay == day
+            && a.StartTime < request.EndTime
+            && request.StartTime < a.EndTime);
+        if (overlaps)
+        {
+            return BadRequest(new { message = "Availability entries for the same day must not overlap." });
+        }
+
+        existing.AvailableDay = day;
         existing.StartTime = request.StartTime;
         existing.EndTime = request.EndTime;
         _dbContext.SaveChanges();
@@ -102,6 +144,39 @@ public class AvailabilityController : ControllerBase
         _dbContext.Availabilities.Remove(existing);
         _dbContext.SaveChanges();
         return Ok(new { success = true });
+    }
+
+    /// <summary>Accepts full day names (any case) and 3-letter abbreviations.</summary>
+    internal static bool TryNormalizeDay(string? value, out string day)
+    {
+        day = string.Empty;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+
+        var trimmed = value.Trim();
+        foreach (var canonical in CanonicalDays)
+        {
+            if (string.Equals(trimmed, canonical, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, canonical[..3], StringComparison.OrdinalIgnoreCase))
+            {
+                day = canonical;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasOverlap(List<Availability> entries)
+    {
+        foreach (var dayGroup in entries.GroupBy(e => e.AvailableDay))
+        {
+            var ordered = dayGroup.OrderBy(e => e.StartTime).ToList();
+            for (var i = 1; i < ordered.Count; i++)
+            {
+                // Adjacent slots (end == next start) are fine.
+                if (ordered[i].StartTime < ordered[i - 1].EndTime) return true;
+            }
+        }
+        return false;
     }
 
     private int GetDayOrder(string day)

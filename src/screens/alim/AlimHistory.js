@@ -1,5 +1,5 @@
 import { colors } from '../../theme';
-import React, { useCallback, useContext, useState } from 'react';
+import React, { useCallback, useContext, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -19,31 +19,59 @@ import { AuthContext } from '../../context/AuthContext';
 import { appointmentsApi, ratingsApi } from '../../api/api';
 import BottomNavigation from '../../components/BottomNavigation';
 
+// Ratings arrive as numbers but clamp/round defensively before repeating.
+const clampRating = (value) => {
+  const rating = Number(value);
+  return Number.isFinite(rating)
+    ? Math.max(0, Math.min(5, Math.round(rating)))
+    : 0;
+};
+
+const starsFor = (value) => {
+  const rating = clampRating(value);
+  return rating ? '★'.repeat(rating) + '☆'.repeat(5 - rating) : '';
+};
+
+const formatDate = (value) => {
+  const date = new Date(`${String(value || '').slice(0, 10)}T12:00:00`);
+  return Number.isNaN(date.getTime()) ? 'Date to be confirmed' : date.toLocaleDateString();
+};
+
+const formatTime = (value) => {
+  const time = String(value || '').slice(0, 5);
+  return /^\d{2}:\d{2}$/.test(time) ? time : 'Time to be confirmed';
+};
+
+const serviceNameOf = (item) =>
+  (typeof item?.service === 'string' ? item.service : null)
+  || item?.service?.serviceName
+  || 'Service';
+
 const AppointmentCard = ({ item, onOpenFeedback, onGiveFeedback }) => (
   <View style={styles.card}>
     <View style={styles.cardHeader}>
       <View style={styles.initialsContainer}>
         <Text style={styles.initialsText}>
-          {(item.customerName || 'Customer').split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()}
+          {(item.customerName || 'Customer').trim().split(/\s+/).filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase() || 'C'}
         </Text>
       </View>
       <View style={styles.infoContainer}>
         <Text style={styles.name}>{item.customerName || 'Customer'}</Text>
-        <Text style={styles.service}>{item.service}</Text>
+        <Text style={styles.service}>{serviceNameOf(item)}</Text>
       </View>
       <Text style={styles.rating}>
-        {item.customerRating ? '★'.repeat(Math.max(0, Math.min(5, item.customerRating || 0))) : 'Not rated'}
+        {clampRating(item.customerRating) ? starsFor(item.customerRating) : 'Not rated'}
       </Text>
     </View>
 
     <View style={styles.detailsContainer}>
       <View style={styles.detailRow}>
         <Text style={styles.detailIcon}>📅</Text>
-        <Text style={styles.detailText}>{new Date(item.appointmentDate).toLocaleDateString()}</Text>
+        <Text style={styles.detailText}>{formatDate(item.appointmentDate)}</Text>
       </View>
       <View style={styles.detailRow}>
         <Text style={styles.detailIcon}>⏰</Text>
-        <Text style={styles.detailText}>{String(item.appointmentTime).slice(0, 5)}</Text>
+        <Text style={styles.detailText}>{formatTime(item.appointmentTime)}</Text>
       </View>
     </View>
 
@@ -74,6 +102,8 @@ const CompletedAppointments = ({ navigation }) => {
   const [selectedRating, setSelectedRating] = useState(5);
   const [reviewText, setReviewText] = useState('');
   const [savingFeedback, setSavingFeedback] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const savingFeedbackRef = useRef(false);
 
   const fetchHistory = useCallback(async () => {
     const alimId = user?.alimId || user?.userId;
@@ -85,10 +115,11 @@ const CompletedAppointments = ({ navigation }) => {
 
     try {
       setLoading(true);
+      setLoadError('');
       const history = await appointmentsApi.getAlimHistory(alimId);
-      setAppointments(history || []);
+      setAppointments(Array.isArray(history) ? history : []);
     } catch (error) {
-      Alert.alert('History unavailable', error.message || 'Could not load completed appointments.');
+      setLoadError(error.message || 'Could not load completed appointments.');
     } finally {
       setLoading(false);
     }
@@ -108,14 +139,15 @@ const CompletedAppointments = ({ navigation }) => {
 
   const submitFeedback = async () => {
     const alimId = user?.alimId || user?.userId;
-    if (!ratingAppointment || !alimId) return;
+    if (!ratingAppointment || !alimId || savingFeedbackRef.current) return;
 
     try {
+      savingFeedbackRef.current = true;
       setSavingFeedback(true);
       await ratingsApi.createAlimFeedback({
         appointmentId: ratingAppointment.appointmentId,
         alimId,
-        rating: selectedRating,
+        rating: Math.max(1, Math.min(5, Math.round(selectedRating) || 5)),
         review: reviewText.trim() || null,
       });
       setRatingAppointment(null);
@@ -124,6 +156,7 @@ const CompletedAppointments = ({ navigation }) => {
     } catch (error) {
       Alert.alert('Feedback unavailable', error.message || 'Could not submit feedback.');
     } finally {
+      savingFeedbackRef.current = false;
       setSavingFeedback(false);
     }
   };
@@ -160,10 +193,18 @@ const CompletedAppointments = ({ navigation }) => {
       </View>
 
       {/* List */}
-      {loading ? (
+      {loading && appointments.length === 0 ? (
         <View style={styles.loadingState}>
           <ActivityIndicator size="large" color={colors.brand} />
           <Text style={styles.emptyText}>Loading completed appointments...</Text>
+        </View>
+      ) : loadError && appointments.length === 0 ? (
+        <View style={styles.loadingState}>
+          <Text style={styles.emptyTitle}>History unavailable</Text>
+          <Text style={styles.emptyText}>{loadError}</Text>
+          <TouchableOpacity style={styles.retryButton} onPress={fetchHistory} accessibilityRole="button">
+            <Text style={styles.retryButtonText}>Try again</Text>
+          </TouchableOpacity>
         </View>
       ) : (
         <FlatList
@@ -179,7 +220,7 @@ const CompletedAppointments = ({ navigation }) => {
               }}
             />
           )}
-          keyExtractor={(item) => String(item.appointmentId)}
+          keyExtractor={(item, index) => String(item.appointmentId ?? index)}
           contentContainerStyle={styles.listContainer}
           showsVerticalScrollIndicator={false}
           onRefresh={fetchHistory}
@@ -204,11 +245,11 @@ const CompletedAppointments = ({ navigation }) => {
             <Text style={styles.modalTitle}>{selectedFeedback ? 'Appointment feedback' : 'All feedback'}</Text>
             {selectedFeedback ? (
               <>
-                <Text style={styles.modalService}>{selectedFeedback.service}</Text>
+                <Text style={styles.modalService}>{serviceNameOf(selectedFeedback)}</Text>
                 <Text style={styles.modalSectionTitle}>Feedback from customer</Text>
                 <Text style={styles.modalRating}>
-                  {selectedFeedback.customerRating
-                    ? `${'★'.repeat(Math.max(0, Math.min(5, selectedFeedback.customerRating || 0)))}${'☆'.repeat(Math.max(0, 5 - Math.min(5, selectedFeedback.customerRating || 0)))}`
+                  {clampRating(selectedFeedback.customerRating)
+                    ? starsFor(selectedFeedback.customerRating)
                     : 'No rating submitted'}
                 </Text>
                 <Text style={styles.modalFeedback}>
@@ -217,8 +258,8 @@ const CompletedAppointments = ({ navigation }) => {
                 <View style={styles.modalDivider} />
                 <Text style={styles.modalSectionTitle}>Your feedback for student</Text>
                 <Text style={styles.modalRating}>
-                  {selectedFeedback.alimFeedbackRating
-                    ? `${'★'.repeat(Math.max(0, Math.min(5, selectedFeedback.alimFeedbackRating || 0)))}${'☆'.repeat(Math.max(0, 5 - Math.min(5, selectedFeedback.alimFeedbackRating || 0)))}`
+                  {clampRating(selectedFeedback.alimFeedbackRating)
+                    ? starsFor(selectedFeedback.alimFeedbackRating)
                     : 'Not submitted yet'}
                 </Text>
                 <Text style={styles.modalFeedback}>
@@ -237,10 +278,10 @@ const CompletedAppointments = ({ navigation }) => {
                         onPress={() => setSelectedFeedback(item)}
                       >
                         <Text style={styles.feedbackListName}>{item.customerName || 'Customer'}</Text>
-                        <Text style={styles.feedbackListService}>{item.service}</Text>
+                        <Text style={styles.feedbackListService}>{serviceNameOf(item)}</Text>
                         <Text style={styles.feedbackListRating}>
-                          {item.customerRating ? `Customer ${'★'.repeat(Math.max(0, Math.min(5, item.customerRating || 0)))}` : 'Customer review'}
-                          {item.alimFeedbackRating ? ` · You ${'★'.repeat(Math.max(0, Math.min(5, item.alimFeedbackRating || 0)))}` : ''}
+                          {clampRating(item.customerRating) ? `Customer ${starsFor(item.customerRating)}` : 'Customer review'}
+                          {clampRating(item.alimFeedbackRating) ? ` · You ${starsFor(item.alimFeedbackRating)}` : ''}
                         </Text>
                       </TouchableOpacity>
                     ))
@@ -262,7 +303,7 @@ const CompletedAppointments = ({ navigation }) => {
         visible={Boolean(ratingAppointment)}
         transparent
         animationType="fade"
-        onRequestClose={() => setRatingAppointment(null)}
+        onRequestClose={() => { if (!savingFeedback) setRatingAppointment(null); }}
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.feedbackModal}>
@@ -305,6 +346,14 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.canvas,
   },
+  retryButton: {
+    marginTop: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: colors.brand,
+  },
+  retryButtonText: { color: colors.surface, fontWeight: '700' },
   loadingState: {
     flex: 1,
     alignItems: 'center',

@@ -18,23 +18,42 @@ export const geocodeCityCoordinates = async (city) => {
   }
 
   const query = encodeURIComponent(`${cityName}, Pakistan`);
-  const response = await fetch(
-    `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=pk&q=${query}`,
-    {
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': 'AlimOnline/1.0',
-      },
+  // Bound the lookup so a hung connection cannot spin the map forever.
+  const controller = typeof AbortController !== 'undefined'
+    ? new AbortController()
+    : null;
+  const timeoutId = controller
+    ? setTimeout(() => controller.abort(), 10000)
+    : null;
+  let response;
+  try {
+    response = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=pk&q=${query}`,
+      {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'AlimOnline/1.0',
+        },
+        ...(controller ? { signal: controller.signal } : {}),
+      }
+    );
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      throw new Error('City map lookup timed out. Check your internet connection and try again.');
     }
-  );
+    throw error;
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
 
   if (!response.ok) {
     throw new Error('City map lookup is unavailable. Check your internet connection and try again.');
   }
 
   const results = await response.json();
-  const latitude = Number(results?.[0]?.lat);
-  const longitude = Number(results?.[0]?.lon);
+  const first = Array.isArray(results) ? results[0] : null;
+  const latitude = Number(first?.lat);
+  const longitude = Number(first?.lon);
 
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
     || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {

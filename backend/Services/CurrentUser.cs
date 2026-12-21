@@ -48,3 +48,23 @@ public static class CurrentUser
         return int.TryParse(value, out var parsed) ? parsed : null;
     }
 }
+
+/// <summary>
+/// Appointment/request dates and times are Pakistan wall-clock values
+/// (the app's users are in PKT, UTC+5 year-round, no DST). Comparing them
+/// against the server clock directly would be wrong on a UTC host, so all
+/// "is this in the future/past" checks go through here.
+/// </summary>
+public static class PakistanTime
+{
+    public static readonly TimeSpan Offset = TimeSpan.FromHours(5);
+
+    /// <summary>Current Pakistan wall-clock time (Kind=Unspecified).</summary>
+    public static DateTime Now => DateTime.UtcNow.Add(Offset);
+
+    public static DateTime Today => Now.Date;
+
+    /// <summary>True when the given PKT date+time is still in the future.</summary>
+    public static bool IsFuture(DateTime date, TimeOnly time) =>
+        date.Date.Add(time.ToTimeSpan()) > Now;
+}

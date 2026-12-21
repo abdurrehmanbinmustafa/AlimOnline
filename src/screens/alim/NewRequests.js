@@ -1,5 +1,5 @@
 import { colors } from '../../theme';
-import React, { useState, useEffect, useContext, useCallback } from 'react';
+import React, { useState, useContext, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,15 +9,33 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
+  RefreshControl,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { requestsApi } from '../../api/api';
 import { AuthContext } from '../../context/AuthContext';
 import BottomNavigation from '../../components/BottomNavigation';
 
-const RequestCard = ({ request, onAccept, onReject }) => {
-  const customerName = request.customer?.user?.fullName || 'Unknown Customer';
-  const serviceName = request.service?.serviceName || 'General Service';
-  const initials = customerName.split(' ').map(n => n[0]).join('').toUpperCase();
+const formatDate = (value) => {
+  const date = new Date(`${String(value || '').slice(0, 10)}T12:00:00`);
+  return Number.isNaN(date.getTime()) ? 'Date to be confirmed' : date.toLocaleDateString();
+};
+
+const formatTime = (value) => {
+  const time = String(value || '').slice(0, 5);
+  return /^\d{2}:\d{2}$/.test(time) ? time : 'Time to be confirmed';
+};
+
+const RequestCard = ({ request, onAccept, onReject, processing }) => {
+  const customerName = request.customer?.user?.fullName
+    || request.customer?.fullName
+    || request.customerName
+    || 'Unknown Customer';
+  const serviceName = (typeof request.service === 'string' ? request.service : null)
+    || request.service?.serviceName
+    || 'General Service';
+  const initials = customerName.trim().split(/\s+/).filter(Boolean)
+    .slice(0, 2).map(n => n[0]).join('').toUpperCase() || '?';
 
   return (
     <View style={styles.card}>
@@ -42,18 +60,18 @@ const RequestCard = ({ request, onAccept, onReject }) => {
       <View style={styles.detailRow}>
         <Text style={styles.detailIcon}>📅</Text>
         <Text style={styles.detailText}>
-          {new Date(request.requestedDate).toLocaleDateString()}
+          {formatDate(request.requestedDate)}
         </Text>
       </View>
 
       <View style={styles.detailRow}>
         <Text style={styles.detailIcon}>⏰</Text>
         <Text style={styles.detailText}>
-          {request.requestedTime}
+          {formatTime(request.requestedTime)}
         </Text>
       </View>
 
-      {request.studentAge && (
+      {request.studentAge !== null && request.studentAge !== undefined && (
         <View style={styles.detailRow}>
           <Text style={styles.detailIcon}>Age</Text>
           <Text style={styles.detailText}>{request.studentAge} years</Text>
@@ -90,17 +108,29 @@ const RequestCard = ({ request, onAccept, onReject }) => {
 
       {/* Buttons */}
       <View style={styles.buttonRow}>
-        <TouchableOpacity 
-          style={styles.acceptBtn}
+        <TouchableOpacity
+          style={[styles.acceptBtn, processing && styles.buttonDisabled]}
           onPress={() => onAccept(request.requestId)}
+          disabled={processing}
+          accessibilityRole="button"
+          accessibilityLabel={`Accept request from ${customerName}`}
         >
-          <Text style={styles.buttonIcon}>✓</Text>
-          <Text style={styles.acceptText}>Accept</Text>
+          {processing ? (
+            <ActivityIndicator size="small" color={colors.surface} />
+          ) : (
+            <>
+              <Text style={styles.buttonIcon}>✓</Text>
+              <Text style={styles.acceptText}>Accept</Text>
+            </>
+          )}
         </TouchableOpacity>
 
-        <TouchableOpacity 
-          style={styles.rejectBtn}
+        <TouchableOpacity
+          style={[styles.rejectBtn, processing && styles.buttonDisabled]}
           onPress={() => onReject(request.requestId)}
+          disabled={processing}
+          accessibilityRole="button"
+          accessibilityLabel={`Reject request from ${customerName}`}
         >
           <Text style={styles.rejectIcon}>✗</Text>
           <Text style={styles.rejectText}>Reject</Text>
@@ -113,6 +143,9 @@ const RequestCard = ({ request, onAccept, onReject }) => {
 const NewRequestsScreen = ({ navigation }) => {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [processingId, setProcessingId] = useState(null);
+  const processingRef = useRef(null);
   const { user } = useContext(AuthContext);
 
   const fetchRequests = useCallback(async () => {
@@ -123,42 +156,59 @@ const NewRequestsScreen = ({ navigation }) => {
     
     try {
       setLoading(true);
+      setLoadError('');
       const data = await requestsApi.getRequestsForAlim(user.alimId || user.userId);
       // Filter only pending requests
-      const pending = (data || []).filter(r => r.status?.toLowerCase() === 'pending');
+      const pending = (Array.isArray(data) ? data : [])
+        .filter(r => String(r.status || '').trim().toLowerCase() === 'pending');
       setRequests(pending);
     } catch (error) {
-      console.error('❌ Error fetching requests:', error);
-      Alert.alert('Error', 'Failed to load requests');
+      setLoadError(error.message || 'Failed to load requests.');
     } finally {
       setLoading(false);
     }
   }, [user?.alimId, user?.userId]);
 
-  useEffect(() => {
-    fetchRequests();
-  }, [fetchRequests]);
+  useFocusEffect(
+    useCallback(() => {
+      fetchRequests();
+      return () => {};
+    }, [fetchRequests])
+  );
 
-  const handleAccept = async (requestId) => {
+  const handleDecision = async (requestId, status) => {
+    if (!requestId || processingRef.current) return;
+    processingRef.current = requestId;
+    setProcessingId(requestId);
     try {
-      await requestsApi.updateStatus(requestId, 'Accepted');
-      Alert.alert('Success', 'Request accepted');
-      fetchRequests(); // Refresh the list
+      await requestsApi.updateStatus(requestId, status);
+      // Remove locally right away; a refetch confirms the server state.
+      setRequests((current) => current.filter((r) => r.requestId !== requestId));
+      Alert.alert('Success', status === 'Accepted' ? 'Request accepted' : 'Request rejected');
+      fetchRequests();
     } catch (error) {
-      console.error('❌ Error accepting request:', error);
-      Alert.alert('Error', 'Failed to accept request');
+      Alert.alert(
+        status === 'Accepted' ? 'Could not accept request' : 'Could not reject request',
+        error.message || 'Please try again.',
+      );
+    } finally {
+      processingRef.current = null;
+      setProcessingId(null);
     }
   };
 
-  const handleReject = async (requestId) => {
-    try {
-      await requestsApi.updateStatus(requestId, 'Rejected');
-      Alert.alert('Success', 'Request rejected');
-      fetchRequests(); // Refresh the list
-    } catch (error) {
-      console.error('❌ Error rejecting request:', error);
-      Alert.alert('Error', 'Failed to reject request');
-    }
+  const handleAccept = (requestId) => handleDecision(requestId, 'Accepted');
+
+  const handleReject = (requestId) => {
+    if (!requestId || processingRef.current) return;
+    Alert.alert('Reject request?', 'The customer will see this request as rejected.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Reject',
+        style: 'destructive',
+        onPress: () => handleDecision(requestId, 'Rejected'),
+      },
+    ]);
   };
 
   return (
@@ -178,13 +228,26 @@ const NewRequestsScreen = ({ navigation }) => {
       </View>
 
       {/* List */}
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {loading ? (
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={(
+          <RefreshControl refreshing={loading} onRefresh={fetchRequests} tintColor={colors.brand} />
+        )}
+      >
+        {loadError && !loading ? (
+          <View style={styles.errorContainer}>
+            <Text style={styles.errorText}>{loadError}</Text>
+            <TouchableOpacity style={styles.retryBtn} onPress={fetchRequests} accessibilityRole="button">
+              <Text style={styles.retryText}>Try again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+        {loading && requests.length === 0 ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={colors.brand} />
             <Text style={styles.loadingText}>Loading requests...</Text>
           </View>
-        ) : requests.length === 0 ? (
+        ) : requests.length === 0 && !loadError ? (
           <View style={styles.emptyContainer}>
             <Text style={styles.emptyEmoji}>📬</Text>
             <Text style={styles.emptyTitle}>No Pending Requests</Text>
@@ -199,6 +262,7 @@ const NewRequestsScreen = ({ navigation }) => {
               request={request}
               onAccept={handleAccept}
               onReject={handleReject}
+              processing={processingId === request.requestId}
             />
           ))
         )}
@@ -369,6 +433,34 @@ const styles = StyleSheet.create({
     color: colors.danger,
     marginLeft: 5,
     fontWeight: '500',
+  },
+
+  buttonDisabled: {
+    opacity: 0.6,
+  },
+
+  errorContainer: {
+    alignItems: 'center',
+    paddingVertical: 16,
+  },
+
+  errorText: {
+    color: colors.danger,
+    fontSize: 14,
+    textAlign: 'center',
+  },
+
+  retryBtn: {
+    marginTop: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: colors.brand,
+  },
+
+  retryText: {
+    color: colors.surface,
+    fontWeight: '700',
   },
 
   loadingContainer: {

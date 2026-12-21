@@ -58,10 +58,11 @@ const formatDay = (value) => {
 const getInitials = (name) => (name || 'Alim')
   .trim()
   .split(/\s+/)
+  .filter(Boolean)
   .slice(0, 2)
   .map((part) => part[0])
   .join('')
-  .toUpperCase();
+  .toUpperCase() || 'A';
 
 const AlimDashboardScreen = ({ navigation }) => {
   const { user } = useContext(AuthContext);
@@ -69,6 +70,7 @@ const AlimDashboardScreen = ({ navigation }) => {
   const [upcomingAppointment, setUpcomingAppointment] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   const fetchDashboardData = useCallback(async () => {
     if (!user?.userId) {
@@ -80,24 +82,36 @@ const AlimDashboardScreen = ({ navigation }) => {
       setLoading(true);
       setLoadError('');
       const targetId = user.alimId || user.userId;
-      const requests = await requestsApi.getRequestsForAlim(targetId);
-      const appointments = await appointmentsApi.getAppointmentsForAlim(targetId);
+      const [requestsData, appointmentsData] = await Promise.all([
+        requestsApi.getRequestsForAlim(targetId),
+        appointmentsApi.getAppointmentsForAlim(targetId),
+      ]);
+      const requests = Array.isArray(requestsData) ? requestsData : [];
+      const appointments = Array.isArray(appointmentsData) ? appointmentsData : [];
       const today = new Date();
       const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-      const pendingRequests = (requests || []).filter((request) => request.status?.toLowerCase() === 'pending').length;
-      const scheduled = (appointments || []).filter((appointment) => (
+      const pendingRequests = requests.filter((request) => request.status?.toLowerCase() === 'pending').length;
+      const scheduled = appointments.filter((appointment) => (
         ['scheduled', 'accepted'].includes(appointment.status?.toLowerCase())
       ));
-      const completedToday = (appointments || []).filter((appointment) => (
+      const completedToday = appointments.filter((appointment) => (
         appointment.status?.toLowerCase() === 'completed'
         && String(appointment.appointmentDate).slice(0, 10) === todayKey
       )).length;
+      const nowTimeKey = `${String(today.getHours()).padStart(2, '0')}:${String(today.getMinutes()).padStart(2, '0')}`;
       const nextAppointment = scheduled
-        .filter((appointment) => String(appointment.appointmentDate).slice(0, 10) >= todayKey)
+        .filter((appointment) => {
+          const dateKey = String(appointment.appointmentDate || '').slice(0, 10);
+          // Exclude today's sessions whose start time has already passed.
+          return dateKey > todayKey
+            || (dateKey === todayKey
+              && String(appointment.appointmentTime || '').slice(0, 5) >= nowTimeKey);
+        })
         .sort((first, second) => String(first.appointmentDate).localeCompare(String(second.appointmentDate))
           || String(first.appointmentTime).localeCompare(String(second.appointmentTime)))[0] || null;
 
       setStats({ pendingRequests, scheduledAppointments: scheduled.length, completedToday });
+      setHasLoaded(true);
       setUpcomingAppointment(nextAppointment);
     } catch (error) {
       setLoadError(error.message || 'Could not load your dashboard.');
@@ -116,10 +130,13 @@ const AlimDashboardScreen = ({ navigation }) => {
   const now = new Date();
   const greeting = now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening';
   const firstName = user?.fullName?.trim().split(/\s+/)[0] || 'Teacher';
-  const upcomingCustomer = upcomingAppointment?.customer?.user?.fullName
+  const upcomingCustomer = upcomingAppointment?.customerName
+    || upcomingAppointment?.customer?.user?.fullName
     || upcomingAppointment?.customer?.fullName
     || 'Student';
-  const upcomingService = upcomingAppointment?.service?.serviceName || 'Teaching session';
+  const upcomingService = (typeof upcomingAppointment?.service === 'string'
+    ? upcomingAppointment.service
+    : upcomingAppointment?.service?.serviceName) || 'Teaching session';
 
   return (
     <SafeAreaView style={styles.container}>
@@ -175,9 +192,9 @@ const AlimDashboardScreen = ({ navigation }) => {
           {loading && <ActivityIndicator size="small" color={colors.brand} />}
         </View>
         <View style={styles.metricsRow}>
-          <Metric label="Requests" value={loading ? '–' : stats.pendingRequests} icon="inbox-arrow-down-outline" accent={colors.warning} />
-          <Metric label="Scheduled" value={loading ? '–' : stats.scheduledAppointments} icon="calendar-clock-outline" accent={colors.brand} />
-          <Metric label="Completed" value={loading ? '–' : stats.completedToday} icon="check-circle-outline" accent={colors.success} />
+          <Metric label="Requests" value={!hasLoaded ? '–' : stats.pendingRequests} icon="inbox-arrow-down-outline" accent={colors.warning} />
+          <Metric label="Scheduled" value={!hasLoaded ? '–' : stats.scheduledAppointments} icon="calendar-clock-outline" accent={colors.brand} />
+          <Metric label="Completed" value={!hasLoaded ? '–' : stats.completedToday} icon="check-circle-outline" accent={colors.success} />
         </View>
 
         {loadError ? (
@@ -197,7 +214,12 @@ const AlimDashboardScreen = ({ navigation }) => {
           </TouchableOpacity>
         </View>
         {upcomingAppointment ? (
-          <View style={styles.sessionPanel}>
+          <TouchableOpacity
+            style={styles.sessionPanel}
+            accessibilityRole="button"
+            accessibilityLabel="Open appointments"
+            onPress={() => navigation.navigate('AlimAppointments')}
+          >
             <View style={styles.sessionDateBlock}>
               <MaterialCommunityIcons name="calendar-month-outline" size={21} color={colors.brand} />
             </View>
@@ -207,7 +229,7 @@ const AlimDashboardScreen = ({ navigation }) => {
               <Text style={styles.sessionDate}>{formatDay(upcomingAppointment.appointmentDate)} · {String(upcomingAppointment.appointmentTime || '').slice(0, 5)}</Text>
             </View>
             <MaterialCommunityIcons name="chevron-right" size={20} color={colors.muted} />
-          </View>
+          </TouchableOpacity>
         ) : (
           <View style={styles.emptySession}>
             <View style={styles.emptySessionIcon}>
@@ -233,14 +255,14 @@ const AlimDashboardScreen = ({ navigation }) => {
             title="New requests"
             description="Review student requests"
             icon="inbox-arrow-down-outline"
-            count={loading ? 0 : stats.pendingRequests}
+            count={!hasLoaded ? 0 : stats.pendingRequests}
             onPress={() => navigation.navigate('NewRequests')}
           />
           <ActionTile
             title="Appointments"
             description="View your schedule"
             icon="calendar-month-outline"
-            count={loading ? 0 : stats.scheduledAppointments}
+            count={!hasLoaded ? 0 : stats.scheduledAppointments}
             onPress={() => navigation.navigate('AlimAppointments')}
           />
           <ActionTile

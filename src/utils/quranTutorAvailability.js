@@ -32,11 +32,16 @@ const toMinutes = (value) => {
 };
 
 export const normalizeAvailability = (slots = []) =>
-  slots.map((slot) => ({
-    day: normalizeDay(slot.day || slot.availableDay),
-    startTime: normalizeTime(slot.startTime),
-    endTime: normalizeTime(slot.endTime),
-  })).filter((slot) => slot.day && slot.startTime && slot.endTime);
+  (Array.isArray(slots) ? slots : [])
+    .filter((slot) => slot && typeof slot === 'object')
+    .map((slot) => ({
+      day: normalizeDay(slot.day || slot.availableDay),
+      startTime: normalizeTime(slot.startTime),
+      endTime: normalizeTime(slot.endTime),
+    }))
+    // Drop empty/invalid ranges (end at or before start can never match).
+    .filter((slot) => slot.day && slot.startTime && slot.endTime
+      && toMinutes(slot.endTime) > toMinutes(slot.startTime));
 
 export const findBookingSlots = (
   availability,
@@ -44,19 +49,25 @@ export const findBookingSlots = (
   preferredMinutes,
   includeOtherTimes,
 ) => {
-  const daySet = new Set(requestedDays.map(normalizeDay));
-  const matchingSlot = availability.find((slot) => {
+  const safeAvailability = Array.isArray(availability) ? availability : [];
+  const daySet = new Set(
+    (Array.isArray(requestedDays) ? requestedDays : []).map(normalizeDay),
+  );
+  const preferred = Number(preferredMinutes);
+  const matchingSlot = safeAvailability.find((slot) => {
     const start = toMinutes(slot.startTime);
     const end = toMinutes(slot.endTime);
     return daySet.has(slot.day)
       && start !== null
       && end !== null
-      && preferredMinutes >= start
-      && preferredMinutes < end;
+      && end > start
+      && Number.isFinite(preferred)
+      && preferred >= start
+      && preferred < end;
   }) || null;
 
-  const alternateSlot = availability.find((slot) => daySet.has(slot.day))
-    || availability[0]
+  const alternateSlot = safeAvailability.find((slot) => daySet.has(slot.day))
+    || safeAvailability[0]
     || null;
 
   return {

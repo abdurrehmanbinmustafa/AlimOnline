@@ -11,6 +11,7 @@ import HomeScreen from '../screens/HomeScreen';
 import MyAppointments from '../screens/MyAppointments';
 import ProfileScreen from '../screens/ProfileScreen';
 import AlimDashboard from '../screens/alim/AlimDashboard';
+import AlimAppointments from '../screens/alim/AlimAppointments';
 import NewRequests from '../screens/alim/NewRequests';
 import AlimAvailability from '../screens/alim/AlimAvailability';
 import AlimHistory from '../screens/alim/AlimHistory';
@@ -67,10 +68,10 @@ const AppNavigator = () => {
               component={QuranTutorSearchScreen}
             />
 
-            {/* Alim Screens ddddd*/}
+            {/* Alim Screens */}
             <Stack.Screen name="AlimDashboard" component={AlimDashboard} />
             <Stack.Screen name="NewRequests" component={NewRequests} />
-            <Stack.Screen name="AlimAppointments" component={MyAppointments} />
+            <Stack.Screen name="AlimAppointments" component={AlimAppointments} />
             <Stack.Screen
               name="AlimAvailability"
               component={AlimAvailability}
@@ -87,7 +88,7 @@ const AppNavigator = () => {
             />
             <Stack.Screen
               name="CompletedAppointments"
-              component={MyAppointments}
+              component={AlimHistory}
             />
             <Stack.Screen name="RequestsScreen" component={RequestsScreen} />
 

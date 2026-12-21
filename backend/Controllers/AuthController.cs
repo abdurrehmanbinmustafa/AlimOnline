@@ -53,25 +53,35 @@ public class AuthController : ControllerBase
     {
         try
         {
-            var normalizedEmail = request.Email.ToLower();
+            var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+            var normalizedRole = request.Role.Trim().ToLowerInvariant();
+            string? normalizedFiqh = null;
+            if (normalizedRole == "alim")
+            {
+                normalizedFiqh = UsersController.NormalizeFiqh(request.Fiqh);
+                if (normalizedFiqh == null)
+                {
+                    return BadRequest(new { message = "Select a valid fiqh (Hanafi, Shafi, Maliki or Hanbali)." });
+                }
+            }
             if (_dbContext.Users.Any(u => u.Email.ToLower() == normalizedEmail))
             {
                 return BadRequest(new { message = "Email already in use." });
             }
 
-            if (_dbContext.Users.Any(u => u.PhoneNumber == request.PhoneNumber))
+            if (_dbContext.Users.Any(u => u.PhoneNumber == request.PhoneNumber.Trim()))
             {
                 return BadRequest(new { message = "Phone number already registered." });
             }
 
             var user = new User
             {
-                FullName = request.FullName,
-                Email = request.Email,
+                FullName = request.FullName.Trim(),
+                Email = normalizedEmail,
                 PasswordHash = PasswordHasher.Hash(request.Password),
-                PhoneNumber = request.PhoneNumber,
-                City = request.City,
-                Role = request.Role,
+                PhoneNumber = request.PhoneNumber.Trim(),
+                City = string.IsNullOrWhiteSpace(request.City) ? null : request.City.Trim(),
+                Role = normalizedRole,
                 IsActive = true
             };
 
@@ -79,17 +89,17 @@ public class AuthController : ControllerBase
             _dbContext.SaveChanges();
 
             // Create Customer or Alim record based on role
-            if (request.Role.ToLower() == "customer")
+            if (normalizedRole == "customer")
             {
                 var customer = new Customer { UserId = user.UserId };
                 _dbContext.Customers.Add(customer);
             }
-            else if (request.Role.ToLower() == "alim")
+            else if (normalizedRole == "alim")
             {
-                var alim = new Alim 
-                { 
+                var alim = new Alim
+                {
                     UserId = user.UserId,
-                    SelectedFiqh = request.Fiqh,
+                    SelectedFiqh = normalizedFiqh,
                     ServiceRadius = 5
                 };
                 _dbContext.Alims.Add(alim);
@@ -128,11 +138,11 @@ public class AuthController : ControllerBase
                 return BadRequest(new { message = "Email already in use." });
             }
             
-            return StatusCode(500, new { message = "Database error occurred during registration.", error = ex.InnerException?.Message });
+            return StatusCode(500, new { message = "Database error occurred during registration." });
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return StatusCode(500, new { message = "An error occurred during registration.", error = ex.Message });
+            return StatusCode(500, new { message = "An error occurred during registration." });
         }
     }
 
@@ -140,7 +150,7 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     public IActionResult Login(LoginRequest request)
     {
-        var normalizedEmail = request.Email.ToLower();
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
         var user = _dbContext.Users.FirstOrDefault(u => u.Email.ToLower() == normalizedEmail);
         if (user == null || !user.IsActive || !PasswordHasher.Verify(request.Password, user.PasswordHash))
         {
@@ -187,6 +197,9 @@ public class AuthController : ControllerBase
             Email = user.Email,
             PhoneNumber = user.PhoneNumber,
             City = user.City,
+            ProfilePicture = user.ProfilePicture,
+            // Alias the profile screens read.
+            ProfileImageUrl = user.ProfilePicture,
             Latitude = user.Latitude,
             Longitude = user.Longitude,
             Role = user.Role,
@@ -228,9 +241,16 @@ public class AuthController : ControllerBase
 
     [Authorize]
     [HttpPost("update-location/{id}")]
-    public IActionResult UpdateLocation(int id, UpdateLocationRequest request)
+    public IActionResult UpdateLocation(int id, UpdateLocationRequest? request)
     {
         if (!User.OwnsUser(id)) return StatusCode(403, new { message = "Forbidden" });
+
+        if (request == null
+            || !double.IsFinite(request.Latitude) || request.Latitude is < -90 or > 90
+            || !double.IsFinite(request.Longitude) || request.Longitude is < -180 or > 180)
+        {
+            return BadRequest(new { message = "Latitude must be between -90 and 90 and longitude between -180 and 180." });
+        }
 
         try
         {
@@ -246,9 +266,9 @@ public class AuthController : ControllerBase
 
             return Ok(new { message = "Location updated successfully", userId = id });
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return StatusCode(500, new { message = "Error updating location", error = ex.Message });
+            return StatusCode(500, new { message = "Error updating location" });
         }
     }
 }
@@ -260,6 +280,8 @@ public class UserDto
     public string Email { get; set; } = string.Empty;
     public string PhoneNumber { get; set; } = string.Empty;
     public string? City { get; set; }
+    public string? ProfilePicture { get; set; }
+    public string? ProfileImageUrl { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public string Role { get; set; } = string.Empty;

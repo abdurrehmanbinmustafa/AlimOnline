@@ -7,7 +7,7 @@ import { colors } from '../theme';
 const BottomNavigation = ({ navigation }) => {
   const route = useRoute();
   const { user } = useContext(AuthContext);
-  const isAlim = user?.role?.toLowerCase() === 'alim';
+  const isAlim = String(user?.role || '').trim().toLowerCase() === 'alim';
 
   const tabs = [
     {
@@ -15,7 +15,9 @@ const BottomNavigation = ({ navigation }) => {
       label: 'Home',
       icon: '🏠',
       routeName: isAlim ? 'AlimDashboard' : 'Home',
-      activeRoutes: isAlim ? ['AlimDashboard'] : ['Home'],
+      activeRoutes: isAlim
+        ? ['AlimDashboard', 'AlimAppointments', 'AlimAvailability', 'AlimTeachingAttendance', 'AlimStudentProfile']
+        : ['Home'],
     },
     ...(isAlim ? [{
       key: 'requests',
@@ -50,7 +52,14 @@ const BottomNavigation = ({ navigation }) => {
           <TouchableOpacity
             key={tab.key}
             style={[styles.navItem, active && styles.navItemActive]}
-            onPress={() => navigation.navigate(tab.routeName)}
+            accessibilityRole="tab"
+            accessibilityLabel={tab.label}
+            accessibilityState={{ selected: active }}
+            onPress={() => {
+              if (currentRouteName !== tab.routeName) {
+                navigation.navigate(tab.routeName);
+              }
+            }}
           >
             <Text style={[styles.navEmoji, active && styles.activeEmoji]}>{tab.icon}</Text>
             <Text style={[styles.navText, active && styles.navTextActive]}>{tab.label}</Text>

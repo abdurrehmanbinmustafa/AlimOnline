@@ -1,3 +1,4 @@
+using System.Globalization;
 using AlimOnlineBackend.Models;
 using AlimOnlineBackend.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -27,8 +28,8 @@ public class AppointmentsController : ControllerBase
         var appointments = _dbContext.Appointments
             .Where(a => (customerId.HasValue && a.CustomerId == customerId.Value)
                 || (alimId.HasValue && a.AlimId == alimId.Value))
-            .Include(a => a.Alim)
-            .Include(a => a.Customer)
+            .Include(a => a.Alim).ThenInclude(a => a.User)
+            .Include(a => a.Customer).ThenInclude(c => c.User)
             .Include(a => a.Service)
             .ToList();
         return Ok(appointments);
@@ -41,7 +42,7 @@ public class AppointmentsController : ControllerBase
 
         var appointments = _dbContext.Appointments
             .Where(a => a.AlimId == alimId)
-            .Include(a => a.Customer)
+            .Include(a => a.Customer).ThenInclude(c => c.User)
             .Include(a => a.Service)
             .ToList();
         return Ok(appointments);
@@ -54,7 +55,7 @@ public class AppointmentsController : ControllerBase
 
         var appointments = _dbContext.Appointments
             .Where(a => a.CustomerId == customerId)
-            .Include(a => a.Alim)
+            .Include(a => a.Alim).ThenInclude(a => a.User)
             .Include(a => a.Service)
             .ToList();
         return Ok(appointments);
@@ -99,9 +100,9 @@ public class AppointmentsController : ControllerBase
 
             return Ok(history);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return StatusCode(500, new { message = "Error fetching customer history", error = ex.Message });
+            return StatusCode(500, new { message = "Error fetching customer history" });
         }
     }
 
@@ -143,26 +144,68 @@ public class AppointmentsController : ControllerBase
 
             return Ok(history);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return StatusCode(500, new { message = "Error fetching alim history", error = ex.Message });
+            return StatusCode(500, new { message = "Error fetching alim history" });
         }
     }
 
     [HttpGet("nearby")]
-    public IActionResult GetNearbyAlims(double customerLatitude, double customerLongitude, double radiusKm = 50.0, int? customerId = null, bool outOfRangeOnly = false)
+    public IActionResult GetNearbyAlims(
+        double customerLatitude,
+        double customerLongitude,
+        double radiusKm = 50.0,
+        int? customerId = null,
+        bool outOfRangeOnly = false,
+        string? fiqh = null,
+        int? serviceId = null,
+        string? day = null,
+        string? time = null)
     {
         // Authenticated search; a supplied customerId may only be the caller's own
         // (it drives the isFavorite flag).
         if (customerId.HasValue && !User.OwnsCustomer(customerId.Value)) return StatusCode(403, new { message = "Forbidden" });
 
-        radiusKm = Math.Clamp(radiusKm, 0, 100);
+        if (!double.IsFinite(customerLatitude) || customerLatitude is < -90 or > 90
+            || !double.IsFinite(customerLongitude) || customerLongitude is < -180 or > 180)
+        {
+            return BadRequest(new { message = "Valid customer latitude and longitude are required." });
+        }
+        if (!double.IsFinite(radiusKm) || radiusKm < 0)
+        {
+            return BadRequest(new { message = "Search radius must be a non-negative number of kilometres." });
+        }
+        // Search radius is not the Alim's service radius: the app searches
+        // up to 2500 km for out-of-range Quran teachers, so do not clamp
+        // this to the 100 km service-area maximum.
+        radiusKm = Math.Clamp(radiusKm, 0, 5000);
+
+        string? availabilityDay = null;
+        if (!string.IsNullOrWhiteSpace(day)
+            && !AvailabilityController.TryNormalizeDay(day, out availabilityDay))
+        {
+            return BadRequest(new { message = "Day must be a weekday name (Monday to Sunday)." });
+        }
+        TimeOnly? availabilityTime = null;
+        if (!string.IsNullOrWhiteSpace(time))
+        {
+            if (!TimeOnly.TryParse(time, CultureInfo.InvariantCulture, out var parsedTime))
+            {
+                return BadRequest(new { message = "Time must be in HH:mm format." });
+            }
+            availabilityTime = parsedTime;
+        }
+        if (serviceId.HasValue && serviceId.Value <= 0)
+        {
+            return BadRequest(new { message = "Service id must be positive." });
+        }
         try
         {
             // Get all active Alims with their user and availability data
             var alims = _dbContext.Alims
                 .Include(a => a.User)
                 .Include(a => a.Availabilities)
+                .Include(a => a.SupportedServices)
                 .Where(a => a.User.IsActive && a.User.Latitude.HasValue && a.User.Longitude.HasValue)
                 .ToList();
 
@@ -210,11 +253,29 @@ public class AppointmentsController : ControllerBase
                     isAvailable = a.Availabilities.Any(),
                     averageRating = ratingsByAlim.TryGetValue(a.AlimId, out var rating) ? rating.AverageRating : 0,
                     ratingCount = ratingsByAlim.TryGetValue(a.AlimId, out rating) ? rating.RatingCount : 0,
-                    isFavorite = favoriteAlimIds.Contains(a.AlimId)
+                    isFavorite = favoriteAlimIds.Contains(a.AlimId),
+                    selectedServiceIds = a.SupportedServices.Select(s => s.ServiceId).ToList()
                 })
                 .Where(a => a.distance <= radiusKm && (outOfRangeOnly
                     ? a.distance > a.serviceRadius
                     : a.distance <= a.serviceRadius))
+                // Fiqh: exact match, but keep Alims with no fiqh recorded
+                // (mirrors the app's deliberate data-gap behaviour).
+                .Where(a => string.IsNullOrWhiteSpace(fiqh)
+                    || string.IsNullOrWhiteSpace(a.fiqh)
+                    || string.Equals(a.fiqh, fiqh.Trim(), StringComparison.OrdinalIgnoreCase))
+                // Service: Alims who configured their services must offer
+                // it; legacy Alims with no service list are kept.
+                .Where(a => !serviceId.HasValue
+                    || a.selectedServiceIds.Count == 0
+                    || a.selectedServiceIds.Contains(serviceId.Value))
+                // Availability: a slot on the requested day, covering the
+                // requested time when one is given.
+                .Where(a => availabilityDay == null || a.availability.Any(slot =>
+                    string.Equals(slot.day, availabilityDay, StringComparison.OrdinalIgnoreCase)
+                    && (!availabilityTime.HasValue
+                        || (slot.startTime <= availabilityTime.Value
+                            && availabilityTime.Value < slot.endTime))))
                 .OrderBy(a => a.distance)
                 .ToList();
 
@@ -225,9 +286,9 @@ public class AppointmentsController : ControllerBase
                 alims = nearbyAlims
             });
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return StatusCode(500, new { message = "Error fetching nearby alims", error = ex.Message });
+            return StatusCode(500, new { message = "Error fetching nearby alims" });
         }
     }
 
@@ -256,62 +317,83 @@ public class AppointmentsController : ControllerBase
     }
 
     [HttpPost]
-    public IActionResult Create([FromBody] CreateAppointmentRequest request)
+    public IActionResult Create([FromBody] CreateAppointmentRequest? request)
     {
-        try
+        // Validate request
+        if (request == null)
         {
-            // Validate request
-            if (request == null)
-            {
-                return BadRequest(new { message = "Request body is null" });
-            }
-
-            if (!User.OwnsCustomer(request.CustomerId)) return StatusCode(403, new { message = "Forbidden" });
-
-            if (request.AlimId <= 0 || request.CustomerId <= 0 || request.ServiceId <= 0)
-            {
-                return BadRequest(new { message = $"Invalid IDs: AlimId={request.AlimId}, CustomerId={request.CustomerId}, ServiceId={request.ServiceId}" });
-            }
-
-            // Check if entities exist
-            var alimExists = _dbContext.Alims.Any(a => a.AlimId == request.AlimId);
-            var customerExists = _dbContext.Customers.Any(c => c.CustomerId == request.CustomerId);
-            var serviceExists = _dbContext.Services.Any(s => s.ServiceId == request.ServiceId);
-
-            if (!alimExists) return BadRequest(new { message = $"Alim with ID {request.AlimId} not found" });
-            if (!customerExists) return BadRequest(new { message = $"Customer with ID {request.CustomerId} not found" });
-            if (!serviceExists) return BadRequest(new { message = $"Service with ID {request.ServiceId} not found" });
-
-            // Parse time string to TimeOnly
-            TimeOnly appointmentTime;
-            try
-            {
-                appointmentTime = TimeOnly.Parse(request.AppointmentTime);
-            }
-            catch
-            {
-                return BadRequest(new { message = $"Invalid time format: {request.AppointmentTime}. Use HH:mm or HH:mm:ss format" });
-            }
-
-            var appointment = new Appointment
-            {
-                AlimId = request.AlimId,
-                CustomerId = request.CustomerId,
-                ServiceId = request.ServiceId,
-                Status = "scheduled",
-                AppointmentDate = request.AppointmentDate,
-                AppointmentTime = appointmentTime
-            };
-
-            _dbContext.Appointments.Add(appointment);
-            _dbContext.SaveChanges();
-
-            return CreatedAtAction(nameof(GetById), new { id = appointment.AppointmentId }, appointment);
+            return BadRequest(new { message = "Request body is null" });
         }
-        catch (Exception ex)
+
+        if (!User.OwnsCustomer(request.CustomerId)) return StatusCode(403, new { message = "Forbidden" });
+
+        if (request.AlimId <= 0 || request.CustomerId <= 0 || request.ServiceId <= 0)
         {
-            return StatusCode(500, new { message = "Error creating appointment", error = ex.Message });
+            return BadRequest(new { message = $"Invalid IDs: AlimId={request.AlimId}, CustomerId={request.CustomerId}, ServiceId={request.ServiceId}" });
         }
+
+        // Check if entities exist
+        var alimExists = _dbContext.Alims.Any(a => a.AlimId == request.AlimId);
+        var customerExists = _dbContext.Customers.Any(c => c.CustomerId == request.CustomerId);
+        var serviceExists = _dbContext.Services.Any(s => s.ServiceId == request.ServiceId);
+
+        if (!alimExists) return BadRequest(new { message = $"Alim with ID {request.AlimId} not found" });
+        if (!customerExists) return BadRequest(new { message = $"Customer with ID {request.CustomerId} not found" });
+        if (!serviceExists) return BadRequest(new { message = $"Service with ID {request.ServiceId} not found" });
+
+        // Parse time string to TimeOnly
+        if (!TimeOnly.TryParse(request.AppointmentTime, CultureInfo.InvariantCulture, out var appointmentTime))
+        {
+            return BadRequest(new { message = "Invalid time format. Use HH:mm or HH:mm:ss format" });
+        }
+
+        var appointmentDate = request.AppointmentDate.Date;
+        if (appointmentDate < PakistanTime.Today)
+        {
+            return BadRequest(new { message = "Appointment date cannot be in the past." });
+        }
+
+        // Appointments are created when an Alim accepts a request; a
+        // customer must not be able to book an Alim directly without
+        // that acceptance.
+        var hasAcceptedRequest = _dbContext.ServiceRequests.Any(serviceRequest =>
+            serviceRequest.CustomerId == request.CustomerId
+            && serviceRequest.AlimId == request.AlimId
+            && serviceRequest.ServiceId == request.ServiceId
+            && serviceRequest.RequestedDate == appointmentDate
+            && serviceRequest.RequestedTime == appointmentTime
+            && serviceRequest.Status.ToLower() == "accepted");
+        if (!hasAcceptedRequest)
+        {
+            return Conflict(new { message = "An appointment can only be created after the Alim accepts your request." });
+        }
+
+        var alreadyBooked = _dbContext.Appointments.Any(appointment =>
+            appointment.CustomerId == request.CustomerId
+            && appointment.AlimId == request.AlimId
+            && appointment.ServiceId == request.ServiceId
+            && appointment.AppointmentDate == appointmentDate
+            && appointment.AppointmentTime == appointmentTime
+            && appointment.Status.ToLower() != "cancelled");
+        if (alreadyBooked)
+        {
+            return Conflict(new { message = "This appointment already exists." });
+        }
+
+        var appointment = new Appointment
+        {
+            AlimId = request.AlimId,
+            CustomerId = request.CustomerId,
+            ServiceId = request.ServiceId,
+            Status = "scheduled",
+            AppointmentDate = appointmentDate,
+            AppointmentTime = appointmentTime
+        };
+
+        _dbContext.Appointments.Add(appointment);
+        _dbContext.SaveChanges();
+
+        return CreatedAtAction(nameof(GetById), new { id = appointment.AppointmentId }, appointment);
     }
 
     [HttpGet("{id}")]
@@ -334,9 +416,19 @@ public class AppointmentsController : ControllerBase
         var appointment = _dbContext.Appointments.FirstOrDefault(item => item.AppointmentId == id);
         if (appointment is null) return NotFound(new { message = "Appointment not found." });
         if (!User.OwnsCustomer(appointment.CustomerId) && !User.OwnsAlim(appointment.AlimId)) return StatusCode(403, new { message = "Forbidden" });
-        if (string.Equals(appointment.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(appointment.Status, "completed", StringComparison.OrdinalIgnoreCase))
         {
-            return Conflict(new { message = "Cancelled appointments cannot be completed." });
+            // Idempotent: completing twice is not an error.
+            return Ok(new { appointment.AppointmentId, appointment.Status });
+        }
+        if (!string.Equals(appointment.Status, "scheduled", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(appointment.Status, "accepted", StringComparison.OrdinalIgnoreCase))
+        {
+            return Conflict(new { message = "Only a scheduled appointment can be completed." });
+        }
+        if (PakistanTime.IsFuture(appointment.AppointmentDate, appointment.AppointmentTime))
+        {
+            return Conflict(new { message = "A future appointment cannot be marked complete yet." });
         }
 
         appointment.Status = "completed";
@@ -345,16 +437,41 @@ public class AppointmentsController : ControllerBase
     }
 
     [HttpPut("{id}/status")]
-    public IActionResult UpdateStatus(int id, UpdateAppointmentStatusRequest request)
+    public IActionResult UpdateStatus(int id, UpdateAppointmentStatusRequest? request)
     {
         var appointment = _dbContext.Appointments.FirstOrDefault(a => a.AppointmentId == id);
         if (appointment == null) return NotFound();
         if (!User.OwnsCustomer(appointment.CustomerId) && !User.OwnsAlim(appointment.AlimId)) return StatusCode(403, new { message = "Forbidden" });
 
+        if (request?.Status == null)
+        {
+            return BadRequest(new { message = "Status must be scheduled, completed or cancelled." });
+        }
         var nextStatus = request.Status.Trim().ToLowerInvariant();
         if (nextStatus is not "scheduled" and not "completed" and not "cancelled")
         {
             return BadRequest(new { message = "Status must be scheduled, completed or cancelled." });
+        }
+
+        var currentStatus = appointment.Status.Trim().ToLowerInvariant();
+        if (currentStatus == nextStatus)
+        {
+            return Ok(appointment); // Idempotent no-op.
+        }
+        // completed/cancelled are terminal; only a scheduled (or legacy
+        // "accepted") appointment may move, to completed or cancelled.
+        if (currentStatus is not "scheduled" and not "accepted")
+        {
+            return Conflict(new { message = $"A {currentStatus} appointment cannot be changed to {nextStatus}." });
+        }
+        if (nextStatus == "scheduled")
+        {
+            return Conflict(new { message = "An appointment cannot be moved back to scheduled." });
+        }
+        if (nextStatus == "completed"
+            && PakistanTime.IsFuture(appointment.AppointmentDate, appointment.AppointmentTime))
+        {
+            return Conflict(new { message = "A future appointment cannot be marked complete yet." });
         }
 
         appointment.Status = nextStatus;

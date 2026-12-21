@@ -1,183 +1,288 @@
-﻿import { colors } from '../../theme';
-import React from 'react';
+import { colors } from '../../theme';
+import React, { useCallback, useContext, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
+  ActivityIndicator,
+  Alert,
+  FlatList,
   SafeAreaView,
-  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { appointmentsApi } from '../../api/api';
+import { AuthContext } from '../../context/AuthContext';
 import BottomNavigation from '../../components/BottomNavigation';
 
-const AppointmentCard = ({
-  name,
-  service,
-  date,
-  time,
-  initials,
-  status,
-  timeLeft,
-}) => {
-  return (
-    <View
-      style={[
-        styles.card,
-        status === 'completed' && styles.completedCard,
-      ]}
-    >
-      {/* Header */}
-      <View style={styles.headerRow}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{initials}</Text>
-        </View>
+const ACTIVE_STATUSES = ['scheduled', 'accepted'];
 
-        <View style={{ flex: 1, marginLeft: 10 }}>
-          <Text style={styles.name}>{name}</Text>
-          <View style={styles.tag}>
-            <Text style={styles.tagText}>{service}</Text>
-          </View>
-        </View>
+const statusOf = (appointment) =>
+  String(appointment?.status || '').trim().toLowerCase();
 
-        {/* Status / Timer */}
-        {status === 'active' ? (
-          <View style={styles.timerBox}>
-            <Text style={styles.timerEmoji}>⏰</Text>
-            <Text style={styles.timerText}>{timeLeft}</Text>
-          </View>
-        ) : (
-          <View style={styles.completedBox}>
-            <Text style={styles.completedEmoji}>✓</Text>
-            <Text style={styles.completedText}>Completed</Text>
-          </View>
-        )}
-      </View>
+const customerNameOf = (appointment) =>
+  appointment?.customerName
+  || appointment?.customer?.user?.fullName
+  || appointment?.customer?.fullName
+  || 'Customer';
 
-      {/* Divider */}
-      <View style={styles.divider} />
+const serviceNameOf = (appointment) =>
+  (typeof appointment?.service === 'string' ? appointment.service : null)
+  || appointment?.service?.serviceName
+  || 'Service';
 
-      {/* Details */}
-      <View style={styles.detailRow}>
-        <Text style={styles.detailIcon}>📅</Text>
-        <Text style={styles.detailText}>{date}</Text>
-      </View>
+const initialsOf = (name) =>
+  (name || 'Customer')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase() || 'C';
 
-      <View style={styles.detailRow}>
-        <Text style={styles.detailIcon}>⏰</Text>
-        <Text style={styles.detailText}>{time}</Text>
-      </View>
-
-      {/* Feedback Button */}
-      {status === 'completed' && (
-        <TouchableOpacity style={styles.feedbackBtn}>
-          <Text style={styles.feedbackEmoji}>💬</Text>
-          <Text style={styles.feedbackText}>Give Feedback</Text>
-        </TouchableOpacity>
-      )}
-    </View>
-  );
+const formatDate = (value) => {
+  const date = new Date(`${String(value || '').slice(0, 10)}T12:00:00`);
+  return Number.isNaN(date.getTime())
+    ? 'Date to be confirmed'
+    : date.toLocaleDateString(undefined, {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
 };
 
-const MyAppointmentsScreen = ({ navigation }) => {
+const formatTime = (value) => {
+  const time = String(value || '').slice(0, 5);
+  return /^\d{2}:\d{2}$/.test(time) ? time : 'Time to be confirmed';
+};
+
+// Upcoming first (soonest first), then the rest most-recent first.
+const sortAppointments = (list) =>
+  [...list].sort((a, b) => {
+    const aActive = ACTIVE_STATUSES.includes(statusOf(a));
+    const bActive = ACTIVE_STATUSES.includes(statusOf(b));
+    if (aActive !== bActive) return aActive ? -1 : 1;
+    const aKey = `${String(a.appointmentDate || '')} ${String(a.appointmentTime || '')}`;
+    const bKey = `${String(b.appointmentDate || '')} ${String(b.appointmentTime || '')}`;
+    return aActive ? aKey.localeCompare(bKey) : bKey.localeCompare(aKey);
+  });
+
+const AlimAppointmentsScreen = ({ navigation }) => {
+  const { user } = useContext(AuthContext);
+  const [appointments, setAppointments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [completingId, setCompletingId] = useState(null);
+  const completingRef = useRef(null);
+
+  const fetchAppointments = useCallback(async () => {
+    const alimId = user?.alimId || user?.userId;
+    if (!alimId) {
+      setAppointments([]);
+      setLoading(false);
+      return;
+    }
+    try {
+      setLoading(true);
+      setLoadError('');
+      // History endpoint returns every appointment for the Alim (any status)
+      // with the customer name and service name flattened.
+      const data = await appointmentsApi.getAlimHistory(alimId);
+      setAppointments(sortAppointments(Array.isArray(data) ? data : []));
+    } catch (error) {
+      setLoadError(error.message || 'Could not load your appointments.');
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.alimId, user?.userId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchAppointments();
+      return () => {};
+    }, [fetchAppointments]),
+  );
+
+  const completeAppointment = (appointment) => {
+    const appointmentId = appointment.appointmentId;
+    if (!appointmentId || completingRef.current) return;
+    Alert.alert(
+      'Mark as completed?',
+      `Mark the ${serviceNameOf(appointment)} appointment with ${customerNameOf(appointment)} as completed?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Mark completed',
+          onPress: async () => {
+            if (completingRef.current) return;
+            completingRef.current = appointmentId;
+            setCompletingId(appointmentId);
+            try {
+              await appointmentsApi.markComplete(appointmentId);
+              setAppointments((current) =>
+                sortAppointments(
+                  current.map((item) =>
+                    item.appointmentId === appointmentId
+                      ? { ...item, status: 'completed' }
+                      : item,
+                  ),
+                ),
+              );
+            } catch (error) {
+              Alert.alert(
+                'Could not complete appointment',
+                error.message || 'Please try again.',
+              );
+            } finally {
+              completingRef.current = null;
+              setCompletingId(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const activeCount = appointments.filter((item) =>
+    ACTIVE_STATUSES.includes(statusOf(item)),
+  ).length;
+  const completedCount = appointments.filter(
+    (item) => statusOf(item) === 'completed',
+  ).length;
+
+  const renderAppointment = ({ item }) => {
+    const status = statusOf(item) || 'scheduled';
+    const isActive = ACTIVE_STATUSES.includes(status);
+    const completing = completingId === item.appointmentId;
+    const name = customerNameOf(item);
+    return (
+      <View style={[styles.card, status === 'completed' && styles.completedCard]}>
+        <View style={styles.headerRow}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{initialsOf(name)}</Text>
+          </View>
+          <View style={styles.headerCopy}>
+            <Text style={styles.name}>{name}</Text>
+            <View style={styles.tag}>
+              <Text style={styles.tagText}>{serviceNameOf(item)}</Text>
+            </View>
+          </View>
+          <View
+            style={[
+              styles.statusBadge,
+              status === 'completed' && styles.statusCompleted,
+              (status === 'cancelled' || status === 'rejected') && styles.statusCancelled,
+            ]}
+          >
+            <Text style={styles.statusText}>
+              {status.charAt(0).toUpperCase() + status.slice(1)}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.divider} />
+        <View style={styles.detailRow}>
+          <Text style={styles.detailIcon}>📅</Text>
+          <Text style={styles.detailText}>{formatDate(item.appointmentDate)}</Text>
+        </View>
+        <View style={styles.detailRow}>
+          <Text style={styles.detailIcon}>⏰</Text>
+          <Text style={styles.detailText}>{formatTime(item.appointmentTime)}</Text>
+        </View>
+        {isActive && (
+          <TouchableOpacity
+            style={[styles.completeBtn, completing && styles.completeBtnDisabled]}
+            onPress={() => completeAppointment(item)}
+            disabled={completing}
+            accessibilityRole="button"
+            accessibilityLabel={`Mark appointment with ${name} as completed`}
+          >
+            {completing ? (
+              <ActivityIndicator size="small" color={colors.surface} />
+            ) : (
+              <Text style={styles.completeText}>✓ Mark completed</Text>
+            )}
+          </TouchableOpacity>
+        )}
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container}>
-      
-      {/* Header */}
       <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
           <Text style={styles.back}>←</Text>
         </TouchableOpacity>
-
         <View>
           <Text style={styles.title}>My Appointments</Text>
-          <Text style={styles.subtitle}>2 active · 1 completed</Text>
+          <Text style={styles.subtitle}>
+            {loading && appointments.length === 0
+              ? 'Loading...'
+              : `${activeCount} upcoming · ${completedCount} completed`}
+          </Text>
         </View>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
-        
-        {/* Active */}
-        <Text style={styles.sectionTitle}>Active Appointments</Text>
-
-        <AppointmentCard
-          name="Fatima Khan"
-          service="Dua"
-          date="2024-03-01"
-          time="3:00 PM"
-          initials="FK"
-          status="active"
-          timeLeft="02:34:43"
+      {loading && appointments.length === 0 ? (
+        <View style={styles.centerState}>
+          <ActivityIndicator size="large" color={colors.brand} />
+          <Text style={styles.stateText}>Loading appointments...</Text>
+        </View>
+      ) : loadError && appointments.length === 0 ? (
+        <View style={styles.centerState}>
+          <Text style={styles.stateTitle}>Appointments unavailable</Text>
+          <Text style={styles.stateText}>{loadError}</Text>
+          <TouchableOpacity
+            style={styles.retryBtn}
+            onPress={fetchAppointments}
+            accessibilityRole="button"
+          >
+            <Text style={styles.retryText}>Try again</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <FlatList
+          data={appointments}
+          renderItem={renderAppointment}
+          keyExtractor={(item, index) => String(item.appointmentId ?? index)}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          onRefresh={fetchAppointments}
+          refreshing={loading}
+          ListHeaderComponent={
+            loadError ? <Text style={styles.errorText}>{loadError}</Text> : null
+          }
+          ListEmptyComponent={
+            <View style={styles.centerState}>
+              <Text style={styles.emptyEmoji}>📅</Text>
+              <Text style={styles.stateTitle}>No appointments yet</Text>
+              <Text style={styles.stateText}>
+                Accepted requests will appear here as appointments.
+              </Text>
+            </View>
+          }
         />
-
-        <AppointmentCard
-          name="Ali Raza"
-          service="Janaza"
-          date="2024-02-27"
-          time="11:00 AM"
-          initials="AR"
-          status="active"
-          timeLeft="04:59:43"
-        />
-
-        {/* Completed */}
-        <Text style={styles.sectionTitle}>Completed Today</Text>
-
-        <AppointmentCard
-          name="Ahmed Hassan"
-          service="Nikah"
-          date="2024-02-28"
-          time="10:00 AM"
-          initials="AH"
-          status="completed"
-        />
-      </ScrollView>
-
-      {/* Bottom Navigation */}
+      )}
       <BottomNavigation navigation={navigation} />
-
     </SafeAreaView>
   );
 };
 
-export default MyAppointmentsScreen;
+export default AlimAppointmentsScreen;
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-    paddingHorizontal: 16,
-  },
-
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: 10,
-  },
-
-  back: {
-    fontSize: 26,
-    color: colors.text,
-  },
-
-  title: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginLeft: 10,
-  },
-
-  subtitle: {
-    fontSize: 12,
-    color: colors.muted,
-    marginLeft: 10,
-  },
-
-  sectionTitle: {
-    marginTop: 10,
-    marginBottom: 6,
-    fontWeight: '600',
-    fontSize: 14,
-  },
-
+  container: { flex: 1, backgroundColor: colors.canvas, paddingHorizontal: 16 },
+  topBar: { flexDirection: 'row', alignItems: 'center', marginVertical: 10 },
+  back: { fontSize: 26, color: colors.text },
+  title: { fontSize: 18, fontWeight: 'bold', color: colors.text, marginLeft: 10 },
+  subtitle: { fontSize: 12, color: colors.muted, marginLeft: 10 },
+  listContent: { paddingBottom: 16, flexGrow: 1 },
   card: {
     backgroundColor: colors.surface,
     borderRadius: 10,
@@ -185,18 +290,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     elevation: 2,
   },
-
   completedCard: {
     backgroundColor: colors.brandSoft,
     borderColor: colors.brandSoft,
     borderWidth: 1,
   },
-
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-
+  headerRow: { flexDirection: 'row', alignItems: 'center' },
+  headerCopy: { flex: 1, marginLeft: 10 },
   avatar: {
     width: 45,
     height: 45,
@@ -205,17 +305,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-
-  avatarText: {
-    color: colors.surface,
-    fontWeight: 'bold',
-  },
-
-  name: {
-    fontWeight: '600',
-    fontSize: 14,
-  },
-
+  avatarText: { color: colors.surface, fontWeight: 'bold' },
+  name: { fontWeight: '600', fontSize: 14, color: colors.text },
   tag: {
     backgroundColor: colors.brandSoft,
     paddingHorizontal: 8,
@@ -224,123 +315,54 @@ const styles = StyleSheet.create({
     marginTop: 3,
     alignSelf: 'flex-start',
   },
-
-  tagText: {
-    fontSize: 11,
-    color: colors.brand,
-  },
-
-  timerBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  tagText: { fontSize: 11, color: colors.brand },
+  statusBadge: {
     backgroundColor: colors.brandSoft,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
   },
-
-  timerEmoji: {
-    fontSize: 14,
-    marginRight: 4,
-  },
-
-  timerText: {
-    fontSize: 11,
-    marginLeft: 0,
-    color: colors.brand,
-  },
-
-  completedEmoji: {
-    fontSize: 16,
-    color: colors.brand,
-    marginBottom: 2,
-  },
-
-  completedBox: {
-    alignItems: 'center',
-  },
-
-  completedText: {
-    fontSize: 11,
-    color: colors.brand,
-  },
-
-  divider: {
-    height: 1,
-    backgroundColor: colors.border,
-    marginVertical: 10,
-  },
-
-  detailIcon: {
-    fontSize: 16,
-    marginRight: 8,
-  },
-
-  detailText: {
-    marginLeft: 0,
-    fontSize: 13,
-  },
-
-  feedbackBtn: {
-    flexDirection: 'row',
-    backgroundColor: colors.warning,
+  statusCompleted: { backgroundColor: colors.surfaceAlt },
+  statusCancelled: { backgroundColor: colors.dangerSoft },
+  statusText: { fontSize: 11, color: colors.brand, fontWeight: '600' },
+  divider: { height: 1, backgroundColor: colors.border, marginVertical: 10 },
+  detailRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
+  detailIcon: { fontSize: 16, marginRight: 8 },
+  detailText: { fontSize: 13, color: colors.textSecondary },
+  completeBtn: {
+    backgroundColor: colors.brand,
     padding: 12,
     borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 10,
+    marginTop: 8,
+    minHeight: 44,
   },
-
-  feedbackEmoji: {
-    fontSize: 16,
-    marginRight: 6,
+  completeBtnDisabled: { opacity: 0.6 },
+  completeText: { color: colors.surface, fontWeight: '600' },
+  centerState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 50,
+    paddingHorizontal: 24,
   },
-
-  feedbackText: {
-    color: colors.surface,
-    marginLeft: 0,
+  emptyEmoji: { fontSize: 50, marginBottom: 16 },
+  stateTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: colors.textSecondary,
+    marginBottom: 8,
+    textAlign: 'center',
   },
-
-  bottomNav: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
+  stateText: { fontSize: 14, color: colors.muted, textAlign: 'center', marginTop: 8 },
+  errorText: { color: colors.danger, fontSize: 13, marginBottom: 10 },
+  retryBtn: {
+    marginTop: 16,
+    paddingHorizontal: 20,
     paddingVertical: 10,
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    marginBottom: 10,
+    borderRadius: 8,
+    backgroundColor: colors.brand,
   },
-
-
-  navEmoji: {
-    fontSize: 20,
-    marginBottom: 4,
-    color: colors.muted,
-  },
-
-  activeEmoji: {
-    fontSize: 20,
-    marginBottom: 4,
-    color: colors.brand,
-  },
-
-  navItem: {
-    alignItems: 'center',
-  },
-
-  navItemActive: {
-    alignItems: 'center',
-    backgroundColor: colors.brandSoft,
-    padding: 8,
-    borderRadius: 10,
-  },
-
-  navText: {
-    fontSize: 11,
-    color: colors.muted,
-  },
-
-  activeText: {
-    fontSize: 11,
-    color: colors.brand,
-  },
-}); 
+  retryText: { color: colors.surface, fontWeight: '700' },
+});
