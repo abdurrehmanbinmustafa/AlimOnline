@@ -1,4 +1,15 @@
-import { colors } from '../../theme';
+import { colors, radius, spacing } from '../../theme';
+const HERO = colors.hero || '#0B4D33';
+const GOLD = colors.gold || '#C9A227';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const CARD_SHADOW = {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React from 'react';
 import {
   View,
@@ -25,15 +36,19 @@ const Step4_Review = ({ navigation, route }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+      <StatusBar backgroundColor={HERO} barStyle="light-content" />
 
       {/* HEADER */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => navigation.goBack()}>
           <Text style={styles.back}>‹</Text>
         </TouchableOpacity>
 
-        <View>
+        <View style={styles.headerCopy}>
           <Text style={styles.title}>Service Request</Text>
           <Text style={styles.stepText}>Step 4 of 5</Text>
         </View>
@@ -140,143 +155,55 @@ const Step4_Review = ({ navigation, route }) => {
 export default Step4_Review;
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-  },
-
+  container: { flex: 1, backgroundColor: colors.canvas },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingTop: 18,
-    gap: 10,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.medium,
+    backgroundColor: HERO, paddingHorizontal: spacing.large,
+    paddingTop: spacing.large, paddingBottom: spacing.xlarge,
+    borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
   },
-
-  back: {
-    fontSize: 28,
-    color: colors.text,
+  backButton: {
+    width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
   },
-
-  title: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.text,
-  },
-
+  back: { fontSize: 28, lineHeight: 30, color: colors.surface, fontWeight: '600' },
+  headerCopy: { flex: 1 },
+  title: { fontSize: 19, fontWeight: '800', color: colors.surface },
   stepText: {
-    fontSize: 13,
-    color: colors.muted,
+    fontSize: 12, fontWeight: '700', color: GOLD, marginTop: 2,
+    textTransform: 'uppercase', letterSpacing: 0.6,
   },
-
   progressWrapper: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: 18,
-    marginTop: 15,
+    flexDirection: 'row', gap: 6, paddingHorizontal: spacing.large, marginTop: spacing.large,
   },
-
-  bar: {
-    flex: 1,
-    height: 5,
-    backgroundColor: colors.border,
-    borderRadius: 10,
-  },
-
-  active: {
-    backgroundColor: colors.brand,
-  },
-
-  content: {
-    padding: 18,
-  },
-
-  heading: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: colors.text,
-    marginTop: 10,
-  },
-
-  subheading: {
-    fontSize: 14,
-    color: colors.muted,
-    marginBottom: 20,
-  },
-
+  bar: { flex: 1, height: 6, backgroundColor: colors.brandSoft, borderRadius: radius.pill },
+  active: { backgroundColor: colors.brand },
+  content: { padding: spacing.large },
+  heading: { fontSize: 22, fontWeight: '800', color: colors.text, marginTop: spacing.small },
+  subheading: { fontSize: 14, color: colors.muted, marginTop: 4, marginBottom: spacing.large, lineHeight: 20 },
   reviewCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    padding: 15,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: colors.surface, borderRadius: radius.surface,
+    paddingHorizontal: spacing.large, paddingVertical: spacing.small,
+    borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW,
   },
-
-  reviewItem: {
-    paddingVertical: 10,
-  },
-
+  reviewItem: { paddingVertical: 13 },
   reviewLabel: {
-    fontSize: 13,
-    color: colors.muted,
-    marginBottom: 4,
+    fontSize: 11, fontWeight: '800', color: colors.brand, marginBottom: 5,
+    textTransform: 'uppercase', letterSpacing: 0.6,
   },
-
-  reviewValue: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.text,
-  },
-
-  subText: {
-    fontSize: 12,
-    color: colors.muted,
-    marginTop: 2,
-  },
-
-  divider: {
-    height: 1,
-    backgroundColor: colors.border,
-    marginVertical: 6,
-  },
-
+  reviewValue: { fontSize: 16, fontWeight: '700', color: colors.text, lineHeight: 22 },
+  subText: { fontSize: 12, color: colors.muted, marginTop: 3 },
+  divider: { height: 1, backgroundColor: BORDER_SOFT },
   infoBox: {
-    marginTop: 20,
-    backgroundColor: colors.warningSoft,
-    borderRadius: 10,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.warningSoft,
+    marginTop: spacing.large, backgroundColor: colors.brandSoft, borderRadius: radius.surface,
+    padding: spacing.large, borderWidth: 1, borderColor: BORDER_SOFT,
   },
-
-  infoText: {
-    fontSize: 13,
-    color: colors.warning,
-    lineHeight: 18,
-  },
-
-  footer: {
-    padding: 18,
-  },
-
+  infoText: { fontSize: 13, color: HERO, lineHeight: 19, fontWeight: '600' },
+  footer: { paddingHorizontal: spacing.large, paddingTop: spacing.small, paddingBottom: spacing.large },
   button: {
-    height: 55,
-    backgroundColor: colors.brand,
-    borderRadius: 10,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
+    minHeight: 54, padding: 15, backgroundColor: colors.brand, borderRadius: radius.control,
+    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, ...CARD_SHADOW,
   },
-
-  buttonText: {
-    color: colors.surface,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-
-  arrow: {
-    color: colors.surface,
-    fontSize: 20,
-    marginLeft: 6,
-  },
+  buttonText: { color: colors.surface, fontSize: 16, fontWeight: '700' },
+  arrow: { color: colors.surface, fontSize: 20, fontWeight: '700' },
 });

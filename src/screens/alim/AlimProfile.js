@@ -1,4 +1,21 @@
-import { colors } from '../../theme';
+import { colors, radius, spacing, shadows } from '../../theme';
+
+// Preview-design tokens; fallbacks keep this screen correct until the
+// upgraded theme (hero/gold/borderSoft + shadows) lands.
+const HERO = colors.hero || '#0B4D33';
+const GOLD_SOFT = '#FBF0DC';
+const GOLD_BORDER = '#F0D9AE';
+const GOLD_TEXT = '#7A5210';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const HERO_SOFT_TEXT = '#BFE3CF';
+const CARD_SHADOW = (shadows && shadows.card) || {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useState, useContext, useRef } from 'react';
 import {
   PermissionsAndroid,
@@ -20,6 +37,7 @@ import Slider from '@react-native-community/slider';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { AuthContext } from '../../context/AuthContext';
 import BottomNavigation from '../../components/BottomNavigation';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import StreetMap from '../../components/StreetMap';
 import {
   geocodeCityCoordinates,
@@ -493,7 +511,7 @@ const ProfileScreen = ({ navigation }) => {
       edges={Platform.OS === 'ios' ? ['top'] : []}
     >
       <View style={styles.container}>
-        <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+        <StatusBar backgroundColor={HERO} barStyle="light-content" />
 
         <ScrollView showsVerticalScrollIndicator={false}>
           {/* Header */}
@@ -504,9 +522,12 @@ const ProfileScreen = ({ navigation }) => {
               accessibilityLabel="Go back"
               onPress={() => navigation.goBack()}
             >
-              <Text style={styles.backButton}>←</Text>
+              <MaterialCommunityIcons name="arrow-left" size={20} color={colors.surface} />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Profile</Text>
+            <View style={styles.headerCopy}>
+              <Text style={styles.eyebrow}>ALIM WORKSPACE</Text>
+              <Text style={styles.headerTitle}>Profile</Text>
+            </View>
             <View style={styles.headerActionSlot}>
               <TouchableOpacity
                 style={styles.editButton}
@@ -703,7 +724,10 @@ const ProfileScreen = ({ navigation }) => {
               const range = profile.prayerTimes?.[key];
               return (
                 <View key={key} style={styles.prayerRow}>
-                  <Text style={styles.prayerLabel}>{label}</Text>
+                  <View style={styles.prayerName}>
+                    <MaterialCommunityIcons name="moon-waning-crescent" size={16} color={GOLD_TEXT} />
+                    <Text style={styles.prayerLabel}>{label}</Text>
+                  </View>
                   {['start', 'end'].map(field => (
                     <TouchableOpacity
                       key={field}
@@ -921,427 +945,75 @@ const ProfileScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.brand,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-  },
-  header: {
-    backgroundColor: colors.brand,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    minHeight: 58,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.brandDark,
-  },
-  headerActionSlot: {
-    width: 64,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  backButton: {
-    color: colors.surface,
-    fontSize: 26,
-    fontWeight: '500',
-  },
-  headerTitle: {
-    flex: 1,
-    textAlign: 'center',
-    color: colors.surface,
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  editButton: {
-    minWidth: 58,
-    minHeight: 34,
-    paddingHorizontal: 10,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  editButtonText: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  profileCard: {
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    padding: 20,
-    marginBottom: 16,
-  },
-  avatarContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: colors.brand,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  avatarText: {
-    color: colors.surface,
-    fontSize: 32,
-    fontWeight: 'bold',
-  },
-  name: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: colors.text,
-  },
-  email: {
-    fontSize: 14,
-    color: colors.muted,
-    marginTop: 4,
-  },
-  section: {
-    backgroundColor: colors.surface,
-    marginBottom: 16,
-    padding: 16,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: colors.brand,
-    marginBottom: 16,
-  },
-  infoGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-  },
-  infoBox: {
-    backgroundColor: colors.canvas,
-    borderRadius: 10,
-    padding: 16,
-    marginBottom: 12,
-    width: '48%',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  fieldHint: {
-    fontSize: 11,
-    color: colors.muted,
-    marginTop: 4,
-  },
-  label: {
-    fontSize: 12,
-    color: colors.muted,
-    marginBottom: 6,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  value: {
-    fontSize: 16,
-    color: colors.text,
-    fontWeight: '500',
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 16,
-    backgroundColor: colors.surface,
-    color: colors.text,
-  },
-  textArea: {
-    height: 60,
-    textAlignVertical: 'top',
-  },
-  citySelector: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-  cityOption: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: colors.border,
-    marginRight: 8,
-    marginBottom: 8,
-  },
-  cityOptionSelected: {
-    backgroundColor: colors.brand,
-  },
-  cityText: {
-    fontSize: 14,
-    color: colors.text,
-  },
-  cityTextSelected: {
-    color: colors.surface,
-  },
-  radiusContainer: {
-    marginBottom: 16,
-  },
-  radiusLabel: {
-    fontSize: 14,
-    color: colors.text,
-    marginBottom: 8,
-  },
-  slider: {
-    width: '100%',
-    height: 40,
-  },
-  radiusRangeLabels: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: -4,
-  },
-  radiusRangeText: {
-    color: colors.muted,
-    fontSize: 12,
-  },
-  radiusHint: {
-    backgroundColor: colors.brandSoft,
-    padding: 10,
-    borderRadius: 8,
-    marginTop: 8,
-  },
-  radiusHintText: {
-    fontSize: 12,
-    color: colors.brand,
-  },
-  radiusDisplay: {
-    backgroundColor: colors.brandSoft,
-    padding: 12,
-    borderRadius: 8,
-  },
-  radiusValue: {
-    fontSize: 14,
-    color: colors.brand,
-    fontWeight: '500',
-  },
-  mapPreview: {
-    height: 150,
-    backgroundColor: colors.brandSoft,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.brandSoft,
-    marginTop: 8,
-  },
-  mapPlaceholder: {
-    fontSize: 14,
-    color: colors.brand,
-    textAlign: 'center',
-  },
-  mapSubtext: {
-    fontSize: 12,
-    color: colors.muted,
-    marginTop: 8,
-  },
-  mapContainer: {
-    height: 260,
-    marginTop: 8,
-    overflow: 'hidden',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.brandSoft,
-    position: 'relative',
-  },
-  mapLoadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: colors.canvas,
-  },
-  mapLoadingText: {
-    color: colors.brand,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  map: {
-    flex: 1,
-  },
-  mapHint: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    marginTop: 8,
-    lineHeight: 19,
-  },
-  coordinatesBox: {
-    marginTop: 10,
-    padding: 10,
-    borderRadius: 6,
-    backgroundColor: colors.brandSoft,
-  },
-  coordinatesText: {
-    color: colors.brand,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  coordinatesSubtext: {
-    color: colors.muted,
-    fontSize: 11,
-    marginTop: 4,
-  },
-  optionsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-  optionButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: colors.border,
-    marginRight: 12,
-    marginBottom: 12,
-  },
-  optionSelected: {
-    backgroundColor: colors.brand,
-  },
-  optionText: {
-    fontSize: 14,
-    color: colors.text,
-  },
-  optionTextSelected: {
-    color: colors.surface,
-  },
-  sectionNote: {
-    fontSize: 13,
-    color: colors.muted,
-    lineHeight: 18,
-    marginTop: -8,
-    marginBottom: 12,
-  },
-  prayerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 10,
-  },
-  prayerLabel: {
-    width: 64,
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  prayerTimeButton: {
-    flex: 1,
-    minHeight: 42,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.brand,
-    backgroundColor: colors.brandSoft,
-  },
-  prayerTimeButtonDisabled: {
-    borderColor: colors.border,
-    backgroundColor: colors.canvas,
-  },
-  prayerTimeButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.brand,
-  },
-  prayerClearButton: {
-    paddingHorizontal: 8,
-    paddingVertical: 10,
-  },
-  prayerClearText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.danger,
-  },
-  saveButton: {
-    backgroundColor: colors.brand,
-    marginHorizontal: 16,
-    marginBottom: 16,
-    padding: 14,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  saveButtonDisabled: {
-    backgroundColor: colors.brandSoft,
-    opacity: 0.7,
-  },
-  saveButtonText: {
-    color: colors.surface,
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  currentLocationButton: {
-    minHeight: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 10,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    backgroundColor: colors.brand,
-  },
-  currentLocationButtonText: {
-    color: colors.surface,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  actionButtons: {
-    paddingHorizontal: 16,
-    gap: 12,
-    marginBottom: 20,
-  },
-  availabilityButton: {
-    backgroundColor: colors.brand,
-    padding: 14,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  availabilityButtonText: {
-    color: colors.surface,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  logoutButton: {
-    backgroundColor: colors.danger,
-    padding: 14,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  logoutButtonText: {
-    color: colors.surface,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  bottomNav: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  navItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  navItemActive: {
-    borderTopWidth: 2,
-    borderTopColor: colors.brand,
-    paddingTop: 10,
-    marginTop: -12,
-  },
-  navIcon: {
-    fontSize: 22,
-  },
-  navText: {
-    fontSize: 12,
-    color: colors.muted,
-    marginTop: 2,
-  },
-  navTextActive: {
-    color: colors.brand,
-    fontWeight: 'bold',
-  },
+  safeArea: { flex: 1, backgroundColor: HERO },
+  container: { flex: 1, backgroundColor: colors.canvas },
+  header: { backgroundColor: HERO, flexDirection: 'row', alignItems: 'center', gap: spacing.medium, paddingHorizontal: spacing.large, paddingVertical: spacing.large },
+  headerActionSlot: { minWidth: 64, minHeight: 44, justifyContent: 'center', alignItems: 'flex-start' },
+  backButton: { color: colors.surface, fontSize: 26, fontWeight: '500' },
+  headerCopy: { flex: 1, alignItems: 'center' },
+  eyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
+  headerTitle: { textAlign: 'center', color: colors.surface, fontSize: 20, lineHeight: 25, fontWeight: '800', marginTop: 2 },
+  editButton: { minWidth: 64, minHeight: 44, paddingHorizontal: spacing.medium, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
+  editButtonText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  profileCard: { backgroundColor: colors.surface, alignItems: 'center', padding: spacing.xlarge, margin: spacing.large, marginBottom: spacing.medium, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW },
+  avatarContainer: { width: 84, height: 84, borderRadius: radius.pill, backgroundColor: colors.brand, justifyContent: 'center', alignItems: 'center', marginBottom: spacing.medium },
+  avatarText: { color: colors.surface, fontSize: 34, fontWeight: '800' },
+  name: { fontSize: 21, fontWeight: '800', color: colors.text, textAlign: 'center' },
+  email: { fontSize: 13, fontWeight: '600', color: colors.brand, backgroundColor: colors.brandSoft, marginTop: spacing.small, paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, overflow: 'hidden' },
+  section: { backgroundColor: colors.surface, marginHorizontal: spacing.large, marginBottom: spacing.medium, padding: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW },
+  sectionTitle: { fontSize: 17, fontWeight: '800', color: colors.text, marginBottom: spacing.large },
+  sectionNote: { fontSize: 13, color: colors.textSecondary, lineHeight: 19, marginTop: -spacing.small, marginBottom: spacing.medium, padding: spacing.medium, borderRadius: radius.control, borderWidth: 1, borderColor: GOLD_BORDER, backgroundColor: GOLD_SOFT, overflow: 'hidden' },
+  infoGrid: { flexDirection: 'column' },
+  infoBox: { backgroundColor: colors.successSoft, borderRadius: radius.control, padding: spacing.medium, marginBottom: spacing.medium, borderWidth: 1, borderColor: BORDER_SOFT },
+  fieldHint: { fontSize: 12, color: colors.muted, marginTop: spacing.small },
+  label: { fontSize: 11, color: colors.brand, marginBottom: spacing.small, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 },
+  value: { fontSize: 16, lineHeight: 22, color: colors.text, fontWeight: '600' },
+  input: { borderWidth: 1, borderColor: BORDER_SOFT, borderRadius: radius.control, minHeight: 52, paddingHorizontal: spacing.medium, paddingVertical: 13, fontSize: 16, backgroundColor: colors.surface, color: colors.text },
+  textArea: { minHeight: 76, textAlignVertical: 'top' },
+  citySelector: { flexDirection: 'row', flexWrap: 'wrap' },
+  cityOption: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.large, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: colors.brandSoft, marginRight: spacing.small, marginBottom: spacing.small },
+  cityOptionSelected: { backgroundColor: colors.brand },
+  cityText: { fontSize: 14, fontWeight: '700', color: colors.brand },
+  cityTextSelected: { color: colors.surface },
+  optionsGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  optionButton: { minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.large, paddingVertical: 12, borderRadius: radius.pill, backgroundColor: colors.brandSoft, marginRight: spacing.small, marginBottom: spacing.small },
+  optionSelected: { backgroundColor: colors.brand },
+  optionText: { fontSize: 14, fontWeight: '700', color: colors.brand },
+  optionTextSelected: { color: colors.surface },
+  prayerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.small, marginBottom: spacing.small, padding: spacing.small, borderRadius: radius.control, borderWidth: 1, borderColor: GOLD_BORDER, backgroundColor: GOLD_SOFT },
+  prayerName: { width: 82, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  prayerLabel: { fontSize: 14, fontWeight: '800', color: GOLD_TEXT },
+  prayerTimeButton: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.small, paddingVertical: 12, borderRadius: radius.control, borderWidth: 1, borderColor: GOLD_BORDER, backgroundColor: colors.surface },
+  prayerTimeButtonDisabled: { borderColor: BORDER_SOFT, backgroundColor: colors.surface },
+  prayerTimeButtonText: { fontSize: 13, fontWeight: '800', color: HERO, textAlign: 'center' },
+  prayerClearButton: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.small, borderRadius: radius.control, backgroundColor: colors.dangerSoft },
+  prayerClearText: { fontSize: 13, fontWeight: '800', color: colors.danger },
+  radiusContainer: { marginBottom: spacing.large },
+  radiusLabel: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: spacing.small },
+  slider: { width: '100%', height: 44 },
+  radiusRangeLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -4 },
+  radiusRangeText: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  radiusHint: { backgroundColor: colors.brandSoft, padding: spacing.medium, borderRadius: radius.control, marginTop: spacing.small },
+  radiusHintText: { fontSize: 13, lineHeight: 18, color: HERO, fontWeight: '600' },
+  radiusDisplay: { backgroundColor: colors.brandSoft, padding: spacing.medium, borderRadius: radius.control },
+  radiusValue: { fontSize: 14, color: HERO, fontWeight: '700' },
+  mapContainer: { height: 260, marginTop: spacing.small, overflow: 'hidden', borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, position: 'relative' },
+  mapLoadingOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', gap: spacing.small, backgroundColor: colors.canvas },
+  mapLoadingText: { color: colors.brand, fontSize: 14, fontWeight: '700' },
+  mapHint: { color: colors.textSecondary, fontSize: 13, marginTop: spacing.small, lineHeight: 19 },
+  coordinatesBox: { marginTop: spacing.medium, padding: spacing.medium, borderRadius: radius.control, backgroundColor: colors.brandSoft },
+  coordinatesText: { color: HERO, fontSize: 13, fontWeight: '700' },
+  coordinatesSubtext: { color: colors.muted, fontSize: 12, marginTop: spacing.xsmall },
+  saveButton: { backgroundColor: colors.brand, marginHorizontal: spacing.large, marginBottom: spacing.medium, minHeight: 52, padding: 15, borderRadius: radius.control, flexDirection: 'row', gap: spacing.small, alignItems: 'center', justifyContent: 'center', ...CARD_SHADOW },
+  saveButtonDisabled: { opacity: 0.55 },
+  saveButtonText: { color: colors.surface, fontSize: 16, fontWeight: '800' },
+  currentLocationButton: { minHeight: 48, justifyContent: 'center', alignItems: 'center', marginTop: spacing.medium, paddingHorizontal: spacing.medium, paddingVertical: 13, borderRadius: radius.control, backgroundColor: colors.brand },
+  currentLocationButtonText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  actionButtons: { paddingHorizontal: spacing.large, gap: spacing.medium, marginBottom: spacing.large },
+  availabilityButton: { backgroundColor: colors.brand, minHeight: 52, padding: 15, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', ...CARD_SHADOW },
+  availabilityButtonText: { color: colors.surface, fontSize: 16, fontWeight: '800' },
+  logoutButton: { backgroundColor: colors.dangerSoft, minHeight: 52, padding: 15, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
+  logoutButtonText: { color: colors.danger, fontSize: 16, fontWeight: '800' },
 });
 
 export default ProfileScreen;

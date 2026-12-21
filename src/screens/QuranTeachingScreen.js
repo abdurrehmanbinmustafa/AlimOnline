@@ -1,4 +1,15 @@
-import { colors } from '../theme';
+import { colors, radius, spacing } from '../theme';
+const HERO = colors.hero || '#0B4D33';
+const GOLD = colors.gold || '#C9A227';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const CARD_SHADOW = {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -266,7 +277,15 @@ const QuranTeachingScreen = ({ navigation }) => {
           <Text style={styles.appointmentStatus}>Lesson: {item.status}</Text>
         </View>
         <View style={[styles.attendanceBadge, badgeStyle]}>
-          <Text style={styles.attendanceBadgeText}>{label}</Text>
+          <Text
+            style={[
+              styles.attendanceBadgeText,
+              attendanceStatus === 'present' && styles.presentBadgeText,
+              attendanceStatus === 'absent' && styles.absentBadgeText,
+              !attendanceStatus && styles.unmarkedBadgeText,
+            ]}>
+            {label}
+          </Text>
         </View>
       </View>
     );
@@ -274,9 +293,13 @@ const QuranTeachingScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+      <StatusBar backgroundColor={HERO} barStyle="light-content" />
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => navigation.goBack()}>
           <Text style={styles.backText}>‹</Text>
         </TouchableOpacity>
         <View style={styles.headerCopy}>
@@ -288,12 +311,16 @@ const QuranTeachingScreen = ({ navigation }) => {
       <View style={styles.tabs}>
         <TouchableOpacity
           style={[styles.tab, activeSection === 'lessons' && styles.activeTab]}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeSection === 'lessons' }}
           onPress={() => setActiveSection('lessons')}
         >
           <Text style={[styles.tabText, activeSection === 'lessons' && styles.activeTabText]}>Learn Quran</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tab, activeSection === 'progress' && styles.activeTab]}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeSection === 'progress' }}
           onPress={() => setActiveSection('progress')}
         >
           <Text style={[styles.tabText, activeSection === 'progress' && styles.activeTabText]}>My Progress</Text>
@@ -305,7 +332,7 @@ const QuranTeachingScreen = ({ navigation }) => {
           {selectedSurah ? (
             <>
               <View style={styles.readerHeader}>
-                <TouchableOpacity onPress={() => setSelectedSurah(null)}>
+                <TouchableOpacity style={styles.backToListButton} onPress={() => setSelectedSurah(null)}>
                   <Text style={styles.backToList}>‹ Surahs</Text>
                 </TouchableOpacity>
                 <Text style={styles.readerTitle}>{selectedSurah.englishName} · {selectedSurah.name}</Text>
@@ -314,6 +341,7 @@ const QuranTeachingScreen = ({ navigation }) => {
               {loadingVerses ? (
                 <View style={styles.loading}>
                   <ActivityIndicator size="large" color={colors.brand} />
+                  <Text style={styles.loadingText}>Loading ayahs...</Text>
                 </View>
               ) : currentVerse ? (
                 <View style={styles.lessonReader}>
@@ -408,6 +436,7 @@ const QuranTeachingScreen = ({ navigation }) => {
               {loadingSurahs ? (
                 <View style={styles.loading}>
                   <ActivityIndicator size="large" color={colors.brand} />
+                  <Text style={styles.loadingText}>Loading surahs...</Text>
                 </View>
               ) : (
                 <FlatList
@@ -416,7 +445,12 @@ const QuranTeachingScreen = ({ navigation }) => {
                   renderItem={renderSurah}
                   contentContainerStyle={styles.surahList}
                   keyboardShouldPersistTaps="handled"
-                  ListEmptyComponent={<Text style={styles.emptyText}>No surahs found.</Text>}
+                  ListEmptyComponent={(
+                    <View style={styles.emptyState}>
+                      <Text style={styles.emptyTitle}>No surahs found</Text>
+                      <Text style={styles.emptyText}>Try a different search.</Text>
+                    </View>
+                  )}
                 />
               )}
             </>
@@ -425,6 +459,7 @@ const QuranTeachingScreen = ({ navigation }) => {
       ) : loadingAttendance && attendance.length === 0 ? (
         <View style={styles.loading}>
           <ActivityIndicator size="large" color={colors.brand} />
+          <Text style={styles.loadingText}>Loading your progress...</Text>
         </View>
       ) : (
         <FlatList
@@ -507,7 +542,7 @@ const QuranTeachingScreen = ({ navigation }) => {
                 <Text style={styles.cardDescription}>Choose a Surah to continue learning.</Text>
                 <TouchableOpacity style={styles.surahPicker} onPress={() => setShowSurahPicker(true)}>
                   <Text style={styles.surahPickerText}>{selectedSurah ? `${selectedSurah.englishName} · ${selectedSurah.name}` : 'Select a Surah'}</Text>
-                  <Text style={styles.tutorPickerArrow}>⌄</Text>
+                  <Text style={styles.surahPickerArrow}>⌄</Text>
                 </TouchableOpacity>
               </View>
 
@@ -525,7 +560,7 @@ const QuranTeachingScreen = ({ navigation }) => {
 
               <View style={styles.recentHeader}>
                 <Text style={styles.cardTitle}>Recent Attendance</Text>
-                <TouchableOpacity onPress={loadAttendance}>
+                <TouchableOpacity style={styles.refreshButton} onPress={loadAttendance}>
                   <Text style={styles.refreshText}>Refresh</Text>
                 </TouchableOpacity>
               </View>
@@ -543,9 +578,10 @@ const QuranTeachingScreen = ({ navigation }) => {
       <Modal visible={showTutorPicker} transparent animationType="fade" onRequestClose={() => setShowTutorPicker(false)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.pickerModal}>
+            <View style={styles.sheetHandle} />
             <Text style={styles.cardTitle}>Choose a Quran tutor</Text>
             {tutorNames.length ? tutorNames.map((name) => (
-              <TouchableOpacity key={name} style={styles.pickerOption} onPress={() => { setSelectedTutor(name); setShowTutorPicker(false); }}>
+              <TouchableOpacity key={name} style={[styles.pickerOption, name === activeTutor && styles.pickerOptionSelected]} onPress={() => { setSelectedTutor(name); setShowTutorPicker(false); }}>
                 <Text style={styles.pickerOptionText}>{name}</Text>
                 {name === activeTutor && <Text style={styles.pickerCheck}>✓</Text>}
               </TouchableOpacity>
@@ -558,6 +594,7 @@ const QuranTeachingScreen = ({ navigation }) => {
       <Modal visible={showSurahPicker} transparent animationType="fade" onRequestClose={() => setShowSurahPicker(false)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.pickerModal}>
+            <View style={styles.sheetHandle} />
             <Text style={styles.cardTitle}>Choose a Surah</Text>
             <TextInput style={styles.searchInput} placeholder="Search Surah" placeholderTextColor={colors.muted} value={search} onChangeText={setSearch} />
             <FlatList
@@ -585,171 +622,231 @@ export default QuranTeachingScreen;
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.canvas },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    backgroundColor: colors.brand,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.medium,
+    backgroundColor: HERO, paddingHorizontal: spacing.large,
+    paddingTop: spacing.large, paddingBottom: spacing.xlarge,
+    borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
   },
-  backButton: { width: 36, height: 40, justifyContent: 'center' },
-  backText: { color: colors.surface, fontSize: 30 },
-  headerCopy: { marginLeft: 8 },
-  title: { color: colors.surface, fontSize: 19, fontWeight: '700' },
-  subtitle: { color: colors.brandSoft, fontSize: 12, marginTop: 2 },
-  tabs: { flexDirection: 'row', padding: 12, gap: 8, backgroundColor: colors.surface },
-  tab: { flex: 1, minHeight: 42, justifyContent: 'center', alignItems: 'center', borderRadius: 8, backgroundColor: colors.border },
-  activeTab: { backgroundColor: colors.brandSoft, borderWidth: 1, borderColor: colors.brand },
-  tabText: { color: colors.textSecondary, fontWeight: '600' },
-  activeTabText: { color: colors.brand },
-  content: { flex: 1, paddingHorizontal: 14 },
-  progressList: { paddingTop: 12, paddingBottom: 24 },
-  progressIntro: { padding: 16, marginBottom: 12, backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.border },
-  progressEyebrow: { color: colors.brand, fontSize: 11, fontWeight: '800' },
-  progressTitle: { color: colors.text, fontSize: 21, fontWeight: '700', marginTop: 5 },
-  progressSubtitle: { color: colors.muted, fontSize: 13, marginTop: 5, lineHeight: 19 },
-  tutorPicker: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, marginTop: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 8 },
-  tutorPickerText: { color: colors.text, fontSize: 15, flex: 1 },
-  tutorPickerArrow: { color: colors.textSecondary, fontSize: 20 },
-  dashboardCard: { padding: 15, marginBottom: 12, backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.border },
-  sessionTopline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  upcomingBadge: { color: colors.brand, fontSize: 11, fontWeight: '700', backgroundColor: colors.brandSoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
-  sessionTitle: { color: colors.text, fontSize: 17, fontWeight: '700', marginTop: 7 },
-  sessionDetails: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 13 },
-  sessionDetail: { color: colors.textSecondary, fontSize: 13 },
+  backButton: {
+    width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
+  },
+  backText: { color: colors.surface, fontSize: 28, lineHeight: 30, fontWeight: '600' },
+  headerCopy: { flex: 1 },
+  title: { color: colors.surface, fontSize: 19, fontWeight: '800' },
+  subtitle: { color: colors.brandSoft, fontSize: 12, marginTop: 3 },
+  tabs: {
+    flexDirection: 'row', gap: 6, marginHorizontal: spacing.large, marginTop: spacing.large,
+    padding: 5, backgroundColor: colors.surface, borderRadius: radius.pill,
+    borderWidth: 1, borderColor: BORDER_SOFT,
+  },
+  tab: {
+    flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center',
+    borderRadius: radius.pill, backgroundColor: 'transparent',
+  },
+  activeTab: { backgroundColor: colors.brand },
+  tabText: { color: colors.textSecondary, fontWeight: '700', fontSize: 13 },
+  activeTabText: { color: colors.surface },
+  content: { flex: 1, paddingHorizontal: spacing.large },
+  progressList: { paddingTop: spacing.large, paddingBottom: spacing.xlarge },
+  progressIntro: {
+    padding: spacing.large, marginBottom: spacing.medium, backgroundColor: HERO,
+    borderRadius: radius.surface, ...CARD_SHADOW,
+  },
+  progressEyebrow: { color: GOLD, fontSize: 11, fontWeight: '800', letterSpacing: 0.7 },
+  progressTitle: { color: colors.surface, fontSize: 21, fontWeight: '800', marginTop: 5 },
+  progressSubtitle: { color: colors.brandSoft, fontSize: 13, marginTop: 5, lineHeight: 19 },
+  tutorPicker: {
+    minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 14, marginTop: spacing.large, borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.25)', borderRadius: radius.control,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  tutorPickerText: { color: colors.surface, fontSize: 15, fontWeight: '700', flex: 1 },
+  tutorPickerArrow: { color: colors.brandSoft, fontSize: 20, fontWeight: '700' },
+  dashboardCard: {
+    padding: spacing.large, marginBottom: spacing.medium, backgroundColor: colors.surface,
+    borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW,
+  },
+  sessionTopline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  upcomingBadge: {
+    color: HERO, fontSize: 11, fontWeight: '800', backgroundColor: colors.brandSoft,
+    paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, overflow: 'hidden',
+  },
+  sessionTitle: { color: colors.text, fontSize: 17, fontWeight: '800', marginTop: 7 },
+  sessionDetails: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 13 },
+  sessionDetail: {
+    color: HERO, fontSize: 12, fontWeight: '700', backgroundColor: colors.brandSoft,
+    borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden',
+  },
   noSession: { paddingVertical: 5 },
-  cardTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
-  cardDescription: { color: colors.muted, fontSize: 13, marginTop: 5 },
-  surahPicker: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, marginTop: 13, borderWidth: 1, borderColor: colors.border, borderRadius: 8 },
-  surahPickerText: { color: colors.text, fontSize: 15, flex: 1 },
+  cardTitle: { color: colors.text, fontSize: 17, fontWeight: '800' },
+  cardDescription: { color: colors.muted, fontSize: 13, marginTop: 5, lineHeight: 19 },
+  surahPicker: {
+    minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 14, marginTop: 13, borderWidth: 1, borderColor: BORDER_SOFT,
+    borderRadius: radius.control, backgroundColor: colors.surface,
+  },
+  surahPickerText: { color: colors.text, fontSize: 15, fontWeight: '600', flex: 1 },
+  surahPickerArrow: { color: colors.brand, fontSize: 20, fontWeight: '700' },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
-  statTile: { width: '48%', minHeight: 69, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: colors.canvas },
-  presentTile: { backgroundColor: colors.brandSoft },
-  absentTile: { backgroundColor: colors.dangerSoft },
-  unmarkedTile: { backgroundColor: colors.warningSoft },
+  statTile: {
+    width: '48.5%', minHeight: 72, alignItems: 'center', justifyContent: 'center',
+    borderRadius: radius.control, backgroundColor: colors.canvas,
+    borderWidth: 1, borderColor: BORDER_SOFT,
+  },
+  presentTile: { backgroundColor: colors.brandSoft, borderColor: BORDER_SOFT },
+  absentTile: { backgroundColor: colors.dangerSoft, borderColor: colors.dangerSoft },
+  unmarkedTile: { backgroundColor: colors.warningSoft, borderColor: colors.warningSoft },
   statValue: { color: colors.text, fontSize: 20, fontWeight: '800' },
-  statLabel: { color: colors.muted, fontSize: 11, marginTop: 2 },
-  presentStat: { color: colors.brand },
+  statLabel: { color: colors.muted, fontSize: 11, marginTop: 2, fontWeight: '600' },
+  presentStat: { color: HERO },
   absentStat: { color: colors.danger },
   unmarkedStat: { color: colors.warning },
   rateLabelRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 15 },
-  rateValue: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
-  rateTrack: { height: 7, overflow: 'hidden', marginTop: 7, borderRadius: 6, backgroundColor: colors.border },
-  rateFill: { height: '100%', borderRadius: 6, backgroundColor: colors.brand },
-  recentHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2, paddingTop: 4, paddingBottom: 11 },
-  refreshText: { color: colors.brand, fontSize: 12, fontWeight: '700' },
-  modalBackdrop: { flex: 1, justifyContent: 'center', padding: 20, backgroundColor: 'rgba(15, 23, 42, 0.45)' },
-  pickerModal: { maxHeight: '82%', padding: 16, backgroundColor: colors.surface, borderRadius: 10 },
-  pickerOption: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: colors.border },
-  pickerOptionText: { color: colors.text, fontSize: 14, flex: 1 },
-  pickerCheck: { color: colors.brand, fontSize: 18, fontWeight: '700' },
-  pickerList: { marginTop: 10, maxHeight: 390 },
-  modalClose: { minHeight: 42, justifyContent: 'center', alignItems: 'center', marginTop: 10, borderRadius: 7, backgroundColor: colors.brandSoft },
-  modalCloseText: { color: colors.brand, fontWeight: '700' },
+  rateValue: { color: HERO, fontSize: 12, fontWeight: '800' },
+  rateTrack: {
+    height: 6, overflow: 'hidden', marginTop: 7, borderRadius: radius.pill,
+    backgroundColor: colors.brandSoft,
+  },
+  rateFill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.brand },
+  recentHeader: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingTop: 4, paddingBottom: 11,
+  },
+  refreshButton: {
+    minHeight: 44, justifyContent: 'center', paddingHorizontal: 14,
+    borderRadius: radius.pill, backgroundColor: colors.brandSoft,
+  },
+  refreshText: { color: HERO, fontSize: 12, fontWeight: '800' },
+  modalBackdrop: {
+    flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(11,77,51,0.45)',
+  },
+  pickerModal: {
+    maxHeight: '86%', padding: spacing.large, paddingBottom: spacing.xlarge,
+    backgroundColor: colors.canvas, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+  },
+  sheetHandle: {
+    alignSelf: 'center', width: 44, height: 5, borderRadius: radius.pill,
+    backgroundColor: colors.outline, marginBottom: spacing.medium,
+  },
+  pickerOption: {
+    minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    gap: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: BORDER_SOFT,
+    borderRadius: radius.surface, paddingHorizontal: spacing.large, paddingVertical: 12,
+    marginTop: 10,
+  },
+  pickerOptionSelected: { backgroundColor: colors.brandSoft, borderColor: colors.brand },
+  pickerOptionText: { color: colors.text, fontSize: 14, fontWeight: '600', flex: 1 },
+  pickerCheck: { color: colors.brand, fontSize: 18, fontWeight: '800' },
+  pickerList: { marginTop: 4, maxHeight: 390 },
+  modalClose: {
+    minHeight: 50, justifyContent: 'center', alignItems: 'center', marginTop: spacing.medium,
+    borderRadius: radius.control, padding: 15, backgroundColor: colors.brandSoft,
+  },
+  modalCloseText: { color: HERO, fontWeight: '800' },
   bookButton: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 12,
-    marginBottom: 10,
-    paddingHorizontal: 14,
-    minHeight: 48,
-    borderRadius: 8,
-    backgroundColor: colors.brand,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    marginTop: spacing.medium, marginBottom: spacing.medium, padding: 15, minHeight: 54,
+    borderRadius: radius.control, backgroundColor: colors.brand, ...CARD_SHADOW,
   },
-  bookButtonText: { color: colors.surface, fontSize: 13, fontWeight: '600' },
-  bookButtonArrow: { color: colors.surface, fontSize: 22 },
+  bookButtonText: { color: colors.surface, fontSize: 15, fontWeight: '800' },
+  bookButtonArrow: { color: colors.surface, fontSize: 22, fontWeight: '800' },
   searchInput: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    backgroundColor: colors.surface,
-    color: colors.text,
+    minHeight: 52, paddingHorizontal: 14, borderWidth: 1, borderColor: BORDER_SOFT,
+    borderRadius: radius.control, backgroundColor: colors.surface, color: colors.text,
+    fontSize: 15, marginTop: spacing.medium,
   },
-  surahList: { paddingVertical: 8 },
+  surahList: { paddingVertical: spacing.medium, gap: 8 },
   surahRow: {
-    minHeight: 68,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    backgroundColor: colors.surface,
+    minHeight: 72, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.large,
+    paddingVertical: 12, borderWidth: 1, borderColor: BORDER_SOFT,
+    borderRadius: radius.surface, backgroundColor: colors.surface, ...CARD_SHADOW,
   },
-  surahNumber: { width: 34, height: 34, justifyContent: 'center', alignItems: 'center', borderRadius: 17, backgroundColor: colors.brandSoft },
-  surahNumberText: { color: colors.brand, fontSize: 12, fontWeight: '700' },
-  surahInfo: { flex: 1, paddingHorizontal: 10 },
-  surahEnglish: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  surahNumber: {
+    width: 38, height: 38, justifyContent: 'center', alignItems: 'center',
+    borderRadius: radius.pill, backgroundColor: colors.brandSoft,
+  },
+  surahNumberText: { color: HERO, fontSize: 12, fontWeight: '800' },
+  surahInfo: { flex: 1, paddingHorizontal: 12 },
+  surahEnglish: { color: colors.text, fontSize: 15, fontWeight: '700' },
   surahMeta: { color: colors.muted, fontSize: 11, marginTop: 3 },
-  surahArabic: { color: colors.brand, fontSize: 22 },
-  readerHeader: { paddingTop: 14, paddingBottom: 10 },
-  backToList: { color: colors.brand, fontSize: 14, fontWeight: '600' },
-  readerTitle: { color: colors.text, fontSize: 18, fontWeight: '700', marginTop: 12 },
-  readerMeta: { color: colors.muted, fontSize: 12, marginTop: 3 },
-  lessonReader: { flex: 1, paddingBottom: 20 },
-  todayRange: { color: colors.brand, fontSize: 12, marginTop: 6 },
-  currentVerse: {
-    flex: 1,
-    minHeight: 230,
-    justifyContent: 'center',
-    marginVertical: 14,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    backgroundColor: colors.surface,
+  surahArabic: { color: HERO, fontSize: 22 },
+  readerHeader: { paddingTop: spacing.large, paddingBottom: 10 },
+  backToListButton: {
+    alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center',
+    paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.brandSoft,
   },
-  verseText: { color: colors.brand, fontSize: 25, lineHeight: 52, textAlign: 'right' },
-  verseNumber: { alignSelf: 'flex-start', marginTop: 8, color: colors.muted, fontSize: 12 },
-  readStatus: { color: colors.brand, fontSize: 13, fontWeight: '600', marginBottom: 10 },
+  backToList: { color: HERO, fontSize: 14, fontWeight: '800' },
+  readerTitle: { color: colors.text, fontSize: 20, fontWeight: '800', marginTop: 12 },
+  readerMeta: { color: colors.muted, fontSize: 12, marginTop: 3, fontWeight: '600' },
+  lessonReader: { flex: 1, paddingBottom: 20 },
+  todayRange: {
+    alignSelf: 'flex-start', color: HERO, fontSize: 12, fontWeight: '700', marginTop: 8,
+    backgroundColor: colors.brandSoft, borderRadius: radius.pill,
+    paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden',
+  },
+  currentVerse: {
+    flex: 1, minHeight: 230, justifyContent: 'center', marginVertical: spacing.large,
+    padding: spacing.xlarge, borderWidth: 1, borderColor: BORDER_SOFT,
+    borderRadius: radius.surface, backgroundColor: colors.surface, ...CARD_SHADOW,
+  },
+  verseText: { color: HERO, fontSize: 25, lineHeight: 52, textAlign: 'right' },
+  verseNumber: {
+    alignSelf: 'flex-start', marginTop: 10, color: HERO, fontSize: 11, fontWeight: '800',
+    backgroundColor: colors.brandSoft, borderRadius: radius.pill,
+    paddingHorizontal: 9, paddingVertical: 5, overflow: 'hidden',
+  },
+  readStatus: { color: HERO, fontSize: 13, fontWeight: '700', marginBottom: 10 },
   readHint: { color: colors.muted, fontSize: 13, marginBottom: 10 },
   lessonActions: { flexDirection: 'row', gap: 8 },
   previousAyahButton: {
-    flex: 1,
-    minHeight: 48,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.brand,
-    borderRadius: 8,
+    flex: 1, minHeight: 54, justifyContent: 'center', alignItems: 'center', padding: 15,
+    borderWidth: 1, borderColor: colors.brand, borderRadius: radius.control,
+    backgroundColor: colors.surface,
   },
-  previousAyahText: { color: colors.brand, fontWeight: '700' },
+  previousAyahText: { color: HERO, fontWeight: '800' },
   markAyahButton: {
-    flex: 2,
-    minHeight: 48,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: colors.brand,
+    flex: 2, minHeight: 54, justifyContent: 'center', alignItems: 'center',
+    padding: 15, borderRadius: radius.control, backgroundColor: colors.brand, ...CARD_SHADOW,
   },
-  markAyahText: { color: colors.surface, fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  markAyahText: { color: colors.surface, fontSize: 13, fontWeight: '800', textAlign: 'center' },
   disabledAction: { opacity: 0.45 },
   dailyProgressRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 9,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10,
+    paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: BORDER_SOFT,
   },
-  dailyProgressSurah: { color: colors.text, fontSize: 14, fontWeight: '600' },
-  dailyProgressRange: { color: colors.brand, fontSize: 13, fontWeight: '600' },
+  dailyProgressSurah: { color: colors.text, fontSize: 14, fontWeight: '700', flex: 1 },
+  dailyProgressRange: {
+    color: HERO, fontSize: 12, fontWeight: '800', backgroundColor: colors.brandSoft,
+    borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5, overflow: 'hidden',
+  },
   progressLoading: { marginVertical: 16 },
   attendanceList: { paddingVertical: 12, flexGrow: 1 },
-  attendanceRow: { flexDirection: 'row', alignItems: 'center', padding: 14, marginBottom: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 8 },
+  attendanceRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, padding: spacing.large,
+    marginBottom: 8, backgroundColor: colors.surface, borderWidth: 1,
+    borderColor: BORDER_SOFT, borderRadius: radius.surface, ...CARD_SHADOW,
+  },
   attendanceInfo: { flex: 1 },
-  attendanceAlim: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  attendanceAlim: { color: colors.text, fontSize: 14, fontWeight: '700' },
   attendanceDate: { color: colors.textSecondary, fontSize: 12, marginTop: 4 },
   appointmentStatus: { color: colors.muted, fontSize: 11, marginTop: 3, textTransform: 'capitalize' },
-  attendanceBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 },
+  attendanceBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill },
   presentBadge: { backgroundColor: colors.brandSoft },
   absentBadge: { backgroundColor: colors.dangerSoft },
-  unmarkedBadge: { backgroundColor: colors.border },
-  attendanceBadgeText: { color: colors.textSecondary, fontSize: 11, fontWeight: '700' },
-  loading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
-  emptyTitle: { color: colors.text, fontSize: 16, fontWeight: '700', textAlign: 'center' },
+  unmarkedBadge: { backgroundColor: colors.warningSoft },
+  attendanceBadgeText: { color: colors.textSecondary, fontSize: 11, fontWeight: '800' },
+  presentBadgeText: { color: HERO },
+  absentBadgeText: { color: colors.danger },
+  unmarkedBadgeText: { color: colors.warning },
+  loading: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.xlarge },
+  loadingText: { marginTop: spacing.medium, fontSize: 14, fontWeight: '700', color: colors.muted },
+  emptyState: {
+    backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1,
+    borderColor: BORDER_SOFT, justifyContent: 'center', alignItems: 'center',
+    padding: spacing.xlarge, marginBottom: spacing.large,
+  },
+  emptyTitle: { color: colors.text, fontSize: 16, fontWeight: '800', textAlign: 'center' },
   emptyText: { color: colors.muted, fontSize: 13, textAlign: 'center', marginTop: 8, lineHeight: 19 },
 });

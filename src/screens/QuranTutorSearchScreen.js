@@ -1,4 +1,15 @@
-import { colors } from '../theme';
+import { colors, radius, spacing } from '../theme';
+const HERO = colors.hero || '#0B4D33';
+const GOLD = colors.gold || '#C9A227';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const CARD_SHADOW = {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useContext, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -261,7 +272,11 @@ const QuranTutorSearchScreen = ({ navigation }) => {
           </Text>
           <Text style={styles.teacherScheduleValue}>{slot.day} · {slot.startTime}–{slot.endTime}</Text>
           {Number.isFinite(Number(alim.distance)) && (
-            <Text style={styles.teacherDistance}>{Number(alim.distance).toFixed(1)} km away</Text>
+            <View style={styles.distanceBadge}>
+              <Text style={styles.distanceBadgeText}>
+                📍 {Number(alim.distance).toFixed(1)} km away
+              </Text>
+            </View>
           )}
         </View>
         <TouchableOpacity
@@ -277,9 +292,9 @@ const QuranTutorSearchScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+      <StatusBar backgroundColor={HERO} barStyle="light-content" />
       <View style={styles.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigation.goBack()}>
           <Text style={styles.backText}>‹</Text>
         </TouchableOpacity>
         <View style={styles.headerCopy}>
@@ -293,7 +308,7 @@ const QuranTutorSearchScreen = ({ navigation }) => {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Student details</Text>
           <Text style={styles.fieldLabel}>Student name</Text>
-          <TextInput style={[styles.input, styles.readOnlyInput]} value={user?.fullName || ''} editable={false} placeholder="Name on your account" />
+          <TextInput style={[styles.input, styles.readOnlyInput]} value={user?.fullName || ''} editable={false} placeholder="Name on your account" placeholderTextColor={colors.muted} />
           <View style={styles.inputRow}>
             <View style={styles.ageField}>
               <Text style={styles.fieldLabel}>Age</Text>
@@ -303,7 +318,7 @@ const QuranTutorSearchScreen = ({ navigation }) => {
                 value={studentAge}
                 onChangeText={(value) => setStudentAge(value.replace(/[^0-9]/g, '').slice(0, 3))}
                 keyboardType="number-pad"
-                placeholder="Age"
+                placeholder="Age" placeholderTextColor={colors.muted}
                 maxLength={3}
               />
             </View>
@@ -315,7 +330,7 @@ const QuranTutorSearchScreen = ({ navigation }) => {
                 value={studentPhone}
                 onChangeText={setStudentPhone}
                 keyboardType="phone-pad"
-                placeholder="03xx xxxxxxx"
+                placeholder="03xx xxxxxxx" placeholderTextColor={colors.muted}
                 maxLength={20}
               />
             </View>
@@ -325,14 +340,14 @@ const QuranTutorSearchScreen = ({ navigation }) => {
             style={styles.input}
             value={locationName}
             onChangeText={(value) => { setLocationName(value); setLocationSelected(false); }}
-            placeholder="Area, neighbourhood, or city"
+            placeholder="Area, neighbourhood, or city" placeholderTextColor={colors.muted}
           />
           <View style={styles.locationSearchRow}>
             <TextInput
               style={[styles.input, styles.locationSearchInput]}
               value={locationSearch}
               onChangeText={setLocationSearch}
-              placeholder="Search a place or exact address"
+              placeholder="Search a place or exact address" placeholderTextColor={colors.muted}
               returnKeyType="search"
               onSubmitEditing={searchAddress}
             />
@@ -350,7 +365,7 @@ const QuranTutorSearchScreen = ({ navigation }) => {
             style={[styles.input, styles.notesInput]}
             value={notes}
             onChangeText={setNotes}
-            placeholder="Tell the teacher about the student's level or learning goals"
+            placeholder="Tell the teacher about the student's level or learning goals" placeholderTextColor={colors.muted}
             multiline
             textAlignVertical="top"
             maxLength={1000}
@@ -440,7 +455,14 @@ const QuranTutorSearchScreen = ({ navigation }) => {
 
         {(searchingTeachers || teachers.length > 0) && (
           <View style={styles.resultsSection}>
-            <Text style={styles.sectionTitle}>Available teachers</Text>
+            <View style={styles.resultsHeader}>
+              <Text style={styles.sectionTitle}>Available teachers</Text>
+              {!searchingTeachers && (
+                <View style={styles.countBadge}>
+                  <Text style={styles.countBadgeText}>{teachers.length} found</Text>
+                </View>
+              )}
+            </View>
             {searchingTeachers ? (
               <View style={styles.loadingState}><ActivityIndicator size="large" color={colors.brand} /><Text style={styles.sectionHint}>Checking teacher schedules…</Text></View>
             ) : teachers.map(renderTeacher)}
@@ -455,74 +477,153 @@ export default QuranTutorSearchScreen;
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.canvas },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 16, backgroundColor: colors.brand },
-  backText: { color: colors.surface, fontSize: 32, lineHeight: 36 },
+  header: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.medium,
+    backgroundColor: HERO, paddingHorizontal: spacing.large,
+    paddingTop: spacing.large, paddingBottom: spacing.xlarge,
+    borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
+  },
+  backButton: {
+    width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
+  },
+  backText: { color: colors.surface, fontSize: 28, lineHeight: 30, fontWeight: '600' },
   headerCopy: { flex: 1 },
-  eyebrow: { color: colors.brandSoft, fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
-  headerTitle: { color: colors.surface, fontSize: 21, fontWeight: '700', marginTop: 3 },
-  headerSubtitle: { color: colors.brandSoft, fontSize: 12, marginTop: 4 },
-  content: { padding: 14, paddingBottom: 30 },
-  section: { padding: 16, marginBottom: 14, backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.border },
-  sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '700' },
-  sectionHint: { color: colors.muted, fontSize: 13, marginTop: 5, marginBottom: 14 },
-  fieldLabel: { color: colors.textSecondary, fontSize: 13, fontWeight: '600', marginBottom: 6 },
-  spacedLabel: { marginTop: 15 },
-  input: { minHeight: 46, borderWidth: 1, borderColor: colors.border, borderRadius: 8, backgroundColor: colors.surface, paddingHorizontal: 12, color: colors.text, fontSize: 15 },
+  eyebrow: { color: GOLD, fontSize: 11, fontWeight: '800', letterSpacing: 0.7 },
+  headerTitle: { color: colors.surface, fontSize: 21, fontWeight: '800', marginTop: 3 },
+  headerSubtitle: { color: colors.brandSoft, fontSize: 12, marginTop: 4, lineHeight: 17 },
+  content: { padding: spacing.large, paddingBottom: 30 },
+  section: {
+    padding: spacing.large, marginBottom: spacing.large, backgroundColor: colors.surface,
+    borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW,
+  },
+  sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  sectionHint: { color: colors.muted, fontSize: 13, marginTop: 5, marginBottom: 14, lineHeight: 19 },
+  fieldLabel: { color: colors.textSecondary, fontSize: 13, fontWeight: '700', marginBottom: 7 },
+  spacedLabel: { marginTop: 16 },
+  input: {
+    minHeight: 52, borderWidth: 1, borderColor: BORDER_SOFT, borderRadius: radius.control,
+    backgroundColor: colors.surface, paddingHorizontal: 14, color: colors.text, fontSize: 15,
+  },
   readOnlyInput: { backgroundColor: colors.canvas, color: colors.textSecondary },
-  inputRow: { flexDirection: 'row', gap: 10, marginTop: 13 },
+  inputRow: { flexDirection: 'row', gap: 10, marginTop: 14 },
   ageField: { width: '31%' },
   phoneField: { flex: 1 },
-  locationSearchRow: { flexDirection: 'row', gap: 8, marginTop: 9 },
+  locationSearchRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   locationSearchInput: { flex: 1, minWidth: 0 },
-  locationSearchButton: { minWidth: 78, paddingHorizontal: 12, minHeight: 46, justifyContent: 'center', alignItems: 'center', borderRadius: 8, backgroundColor: colors.brand },
-  locationSearchButtonText: { color: colors.surface, fontWeight: '700', fontSize: 13 },
-  mapHint: { color: colors.muted, fontSize: 12, marginTop: 8, marginBottom: 8 },
-  mapFrame: { height: 210, overflow: 'hidden', borderRadius: 8, borderWidth: 1, borderColor: colors.border },
-  pinConfirmation: { color: colors.brand, fontSize: 12, marginTop: 7 },
-  notesInput: { minHeight: 88, paddingTop: 11 },
+  locationSearchButton: {
+    minWidth: 84, paddingHorizontal: 14, minHeight: 52, justifyContent: 'center',
+    alignItems: 'center', borderRadius: radius.control, backgroundColor: colors.brand,
+  },
+  locationSearchButtonText: { color: colors.surface, fontWeight: '800', fontSize: 13 },
+  mapHint: { color: colors.muted, fontSize: 12, marginTop: 10, marginBottom: 8 },
+  mapFrame: {
+    height: 220, overflow: 'hidden', borderRadius: radius.surface,
+    borderWidth: 1, borderColor: BORDER_SOFT,
+  },
+  pinConfirmation: {
+    alignSelf: 'flex-start', color: HERO, fontSize: 12, fontWeight: '700', marginTop: 10,
+    backgroundColor: colors.brandSoft, borderRadius: radius.pill,
+    paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden',
+  },
+  notesInput: { minHeight: 92, paddingTop: 13, paddingBottom: 13 },
   daysGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  dayOption: { width: '31.5%', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 8, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  selectedDayOption: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
-  checkbox: { width: 19, height: 19, alignItems: 'center', justifyContent: 'center', borderRadius: 4, borderWidth: 1, borderColor: colors.muted, backgroundColor: colors.surface },
-  checkedBox: { borderColor: colors.brand, backgroundColor: colors.brand },
-  checkmark: { color: colors.surface, fontSize: 13, fontWeight: '800', lineHeight: 17 },
-  dayLabel: { color: colors.textSecondary, fontSize: 12, flexShrink: 1 },
-  selectedDayLabel: { color: colors.brand, fontWeight: '700' },
-  timeButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 13, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  timeButtonText: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  dayOption: {
+    width: '31.5%', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7,
+    paddingHorizontal: 10, paddingVertical: 10, borderRadius: radius.pill,
+    borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface,
+  },
+  selectedDayOption: { borderColor: colors.brand, backgroundColor: colors.brand },
+  checkbox: {
+    width: 20, height: 20, alignItems: 'center', justifyContent: 'center',
+    borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.outline,
+    backgroundColor: colors.surface,
+  },
+  checkedBox: { borderColor: colors.surface, backgroundColor: colors.surface },
+  checkmark: { color: colors.brand, fontSize: 13, fontWeight: '800', lineHeight: 16 },
+  dayLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: '600', flexShrink: 1 },
+  selectedDayLabel: { color: colors.surface, fontWeight: '800' },
+  timeButton: {
+    minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 14, borderRadius: radius.control, borderWidth: 1,
+    borderColor: BORDER_SOFT, backgroundColor: colors.surface,
+  },
+  timeButtonText: { color: colors.text, fontSize: 15, fontWeight: '700' },
   timeButtonIcon: { color: colors.brand, fontSize: 22 },
   rangeOptions: { flexDirection: 'row', gap: 8 },
-  rangeOption: { flex: 1, minHeight: 46, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 7, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  selectedRangeOption: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
-  rangeOptionText: { color: colors.muted, fontSize: 13, textAlign: 'center' },
-  selectedRangeOptionText: { color: colors.brand, fontWeight: '700' },
-  otherTimeOption: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 66, padding: 12, marginTop: 12, borderRadius: 8, borderWidth: 1, borderColor: colors.border },
-  selectedOtherTimeOption: { borderColor: colors.brandSoft, backgroundColor: colors.brandSoft },
+  rangeOption: {
+    flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center',
+    paddingHorizontal: 10, paddingVertical: 10, borderRadius: radius.pill,
+    borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface,
+  },
+  selectedRangeOption: { borderColor: colors.brand, backgroundColor: colors.brand },
+  rangeOptionText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  selectedRangeOptionText: { color: colors.surface, fontWeight: '800' },
+  otherTimeOption: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, padding: spacing.large,
+    marginTop: 12, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT,
+    backgroundColor: colors.surface,
+  },
+  selectedOtherTimeOption: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
   otherTimeCopy: { flex: 1 },
-  otherTimeTitle: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
+  otherTimeTitle: { color: colors.text, fontSize: 13, fontWeight: '800' },
   otherTimeHint: { color: colors.muted, fontSize: 11, marginTop: 4, lineHeight: 16 },
-  findButton: { minHeight: 50, justifyContent: 'center', alignItems: 'center', marginTop: 14, borderRadius: 8, backgroundColor: colors.brand },
-  findButtonText: { color: colors.surface, fontSize: 15, fontWeight: '700' },
-  resultsSection: { padding: 16, marginBottom: 12, backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.border },
-  loadingState: { minHeight: 120, alignItems: 'center', justifyContent: 'center', gap: 10 },
-  teacherCard: { padding: 13, marginTop: 12, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  teacherHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  teacherAvatar: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 21, backgroundColor: colors.brandSoft },
-  teacherAvatarText: { color: colors.brand, fontWeight: '800', fontSize: 13 },
+  findButton: {
+    minHeight: 54, justifyContent: 'center', alignItems: 'center', marginTop: spacing.large,
+    borderRadius: radius.control, padding: 15, backgroundColor: colors.brand, ...CARD_SHADOW,
+  },
+  findButtonText: { color: colors.surface, fontSize: 15, fontWeight: '800' },
+  resultsSection: {
+    padding: spacing.large, marginBottom: spacing.medium, backgroundColor: colors.surface,
+    borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW,
+  },
+  resultsHeader: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+  },
+  countBadge: {
+    backgroundColor: colors.brandSoft, borderRadius: radius.pill,
+    paddingHorizontal: 10, paddingVertical: 5,
+  },
+  countBadgeText: { color: HERO, fontSize: 11, fontWeight: '800' },
+  loadingState: { minHeight: 130, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  teacherCard: {
+    padding: spacing.large, marginTop: spacing.medium, borderRadius: radius.surface,
+    borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, ...CARD_SHADOW,
+  },
+  teacherHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  teacherAvatar: {
+    width: 52, height: 52, alignItems: 'center', justifyContent: 'center',
+    borderRadius: radius.pill, backgroundColor: colors.brandSoft,
+    borderWidth: 1, borderColor: BORDER_SOFT,
+  },
+  teacherAvatarText: { color: HERO, fontWeight: '800', fontSize: 15 },
   teacherIdentity: { flex: 1 },
-  teacherName: { color: colors.text, fontSize: 15, fontWeight: '700' },
+  teacherName: { color: colors.text, fontSize: 16, fontWeight: '800' },
   teacherMeta: { color: colors.muted, fontSize: 12, marginTop: 3 },
-  rangeBadge: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6 },
+  rangeBadge: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: radius.pill },
   inRangeBadge: { backgroundColor: colors.brandSoft },
   outRangeBadge: { backgroundColor: colors.warningSoft },
-  rangeBadgeText: { fontSize: 10, fontWeight: '700' },
-  inRangeText: { color: colors.brand },
+  rangeBadgeText: { fontSize: 10, fontWeight: '800' },
+  inRangeText: { color: HERO },
   outRangeText: { color: colors.warning },
-  teacherSchedule: { paddingVertical: 11, marginTop: 10, borderTopWidth: 1, borderTopColor: colors.border },
-  teacherScheduleLabel: { color: colors.muted, fontSize: 11 },
-  teacherScheduleValue: { color: colors.text, fontSize: 14, fontWeight: '600', marginTop: 4 },
+  teacherSchedule: {
+    paddingVertical: 12, marginTop: 12, borderTopWidth: 1, borderTopColor: BORDER_SOFT,
+  },
+  teacherScheduleLabel: {
+    color: colors.brand, fontSize: 11, fontWeight: '800',
+    textTransform: 'uppercase', letterSpacing: 0.5,
+  },
+  teacherScheduleValue: { color: colors.text, fontSize: 14, fontWeight: '700', marginTop: 5 },
   teacherDistance: { color: colors.muted, fontSize: 12, marginTop: 4 },
-  requestButton: { minHeight: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 7, backgroundColor: colors.brand },
-  requestButtonText: { color: colors.surface, fontWeight: '700', fontSize: 13 },
-  disabledButton: { opacity: 0.65 },
+  distanceBadge: {
+    alignSelf: 'flex-start', backgroundColor: colors.brandSoft, borderRadius: radius.pill,
+    paddingHorizontal: 9, paddingVertical: 5, marginTop: 8,
+  },
+  distanceBadgeText: { color: HERO, fontSize: 11, fontWeight: '800' },
+  requestButton: {
+    minHeight: 52, alignItems: 'center', justifyContent: 'center', padding: 15,
+    borderRadius: radius.control, backgroundColor: colors.brand,
+  },
+  requestButtonText: { color: colors.surface, fontWeight: '800', fontSize: 14 },
+  disabledButton: { opacity: 0.6 },
 });

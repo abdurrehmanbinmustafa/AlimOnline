@@ -1,4 +1,15 @@
-import { colors } from '../theme';
+import { colors, radius, spacing } from '../theme';
+const HERO = colors.hero || '#0B4D33';
+const GOLD = colors.gold || '#C9A227';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const CARD_SHADOW = {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useState, useContext, useCallback } from 'react';
 import {
   View,
@@ -100,15 +111,20 @@ const MyAppointments = ({ navigation }) => {
     return status === activeTab.toLowerCase();
   });
 
-  const getStatusColor = (status) => {
+  const getStatusBadgeStyle = (status) => {
     switch (status?.toLowerCase()) {
       case 'scheduled':
-      case 'accepted': return colors.brand;
-      case 'completed': return colors.muted;
-      case 'pending': return colors.warning;
+      case 'accepted':
+        return { backgroundColor: colors.brandSoft, color: HERO };
+      case 'completed':
+        return { backgroundColor: colors.successSoft, color: colors.success };
+      case 'pending':
+        return { backgroundColor: colors.warningSoft, color: colors.warning };
       case 'cancelled':
-      case 'rejected': return colors.danger;
-      default: return colors.muted;
+      case 'rejected':
+        return { backgroundColor: colors.dangerSoft, color: colors.danger };
+      default:
+        return { backgroundColor: colors.canvas, color: colors.muted };
     }
   };
 
@@ -166,17 +182,20 @@ const MyAppointments = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+      <StatusBar backgroundColor={HERO} barStyle="light-content" />
 
       {/* HEADER */}
       <View style={styles.header}>
-        <TouchableOpacity 
+        <TouchableOpacity
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Back to home"
           onPress={() => navigation.navigate('Home', { screen: 'Home' })}
         >
           <Text style={styles.back}>‹</Text>
         </TouchableOpacity>
 
-        <View>
+        <View style={styles.headerCopy}>
           <Text style={styles.title}>My Appointments</Text>
           <Text style={styles.subtitle}>
             Track and manage your bookings
@@ -184,6 +203,7 @@ const MyAppointments = ({ navigation }) => {
         </View>
       </View>
 
+      <View style={styles.body}>
       {/* TABS */}
       <View style={styles.tabs}>
         {tabs.map((tab) => {
@@ -193,6 +213,8 @@ const MyAppointments = ({ navigation }) => {
               key={tab}
               onPress={() => setActiveTab(tab)}
               style={[styles.tab, active && styles.activeTab]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
             >
               <Text style={[styles.tabText, active && styles.activeTabText]}>
                 {tab}
@@ -242,6 +264,19 @@ const MyAppointments = ({ navigation }) => {
             {filteredAppointments.map((appointment, index) => (
               <View key={appointment.appointmentId || index} style={styles.appointmentCard}>
                 <View style={styles.appointmentHeader}>
+                  <View style={styles.avatar}>
+                    <Text style={styles.avatarText}>
+                      {(user?.role?.toLowerCase() === 'alim'
+                        ? appointment.customerName || 'Customer'
+                        : appointment.alimName || 'Alim')
+                        .split(' ')
+                        .filter(part => part)
+                        .map(part => part[0])
+                        .join('')
+                        .toUpperCase()
+                        .slice(0, 2)}
+                    </Text>
+                  </View>
                   <View style={styles.appointmentInfo}>
                     {user?.role?.toLowerCase() === 'alim' ? (
                       <>
@@ -255,13 +290,25 @@ const MyAppointments = ({ navigation }) => {
                       </>
                     )}
                   </View>
-                  <View style={[styles.statusBadge, { backgroundColor: getStatusColor(appointment.status) }]}>
-                    <Text style={styles.statusText}>{appointment.status || 'pending'}</Text>
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      { backgroundColor: getStatusBadgeStyle(appointment.status).backgroundColor },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.statusText,
+                        { color: getStatusBadgeStyle(appointment.status).color },
+                      ]}>
+                      {appointment.status || 'pending'}
+                    </Text>
                   </View>
                 </View>
 
                 <View style={styles.appointmentDetails}>
-                  <Text style={styles.serviceType}>🎯 {appointment.service || 'Service'}</Text>
+                  <View style={styles.serviceBadge}>
+                    <Text style={styles.serviceType}>🎯 {appointment.service || 'Service'}</Text>
+                  </View>
                   <Text style={styles.dateTime}>
                     📅 {appointment.appointmentDate ? new Date(appointment.appointmentDate).toLocaleDateString() : 'N/A'} at {appointment.appointmentTime || 'N/A'}
                   </Text>
@@ -317,6 +364,7 @@ const MyAppointments = ({ navigation }) => {
           </View>
         )}
       </ScrollView>
+      </View>
       <BottomNavigation navigation={navigation} />
       <Modal
         visible={Boolean(ratingAppointment)}
@@ -326,11 +374,18 @@ const MyAppointments = ({ navigation }) => {
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.ratingModal}>
+            <View style={styles.sheetHandle} />
             <Text style={styles.ratingTitle}>Rate {ratingAppointment?.alimName || 'your Alim'}</Text>
             <Text style={styles.ratingSubtitle}>How was your completed service?</Text>
             <View style={styles.ratingStars}>
               {[1, 2, 3, 4, 5].map((rating) => (
-                <TouchableOpacity key={rating} onPress={() => setSelectedRating(rating)}>
+                <TouchableOpacity
+                  key={rating}
+                  style={styles.starButton}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Rate ${rating} stars`}
+                  accessibilityState={{ selected: rating === selectedRating }}
+                  onPress={() => setSelectedRating(rating)}>
                   <Text style={[styles.ratingStar, rating <= selectedRating && styles.ratingStarSelected]}>★</Text>
                 </TouchableOpacity>
               ))}
@@ -345,11 +400,17 @@ const MyAppointments = ({ navigation }) => {
               maxLength={500}
             />
             <View style={styles.ratingModalActions}>
-              <TouchableOpacity onPress={() => setRatingAppointment(null)} disabled={savingRating}>
+              <TouchableOpacity
+                style={styles.cancelRatingButton}
+                onPress={() => setRatingAppointment(null)}
+                disabled={savingRating}>
                 <Text style={styles.cancelRating}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={submitRating} disabled={savingRating}>
-                <Text style={styles.submitRating}>{savingRating ? 'Saving...' : 'Submit rating'}</Text>
+              <TouchableOpacity
+                style={styles.submitRatingButton}
+                onPress={submitRating}
+                disabled={savingRating}>
+                <Text style={styles.submitRatingText}>{savingRating ? 'Saving...' : 'Submit rating'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -363,6 +424,7 @@ const MyAppointments = ({ navigation }) => {
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.feedbackReadModal}>
+            <View style={styles.sheetHandle} />
             <Text style={styles.ratingTitle}>Appointment feedback</Text>
             <Text style={styles.ratingSubtitle}>
               {feedbackAppointment?.service || 'Completed service'} · {feedbackAppointment?.alimName || 'Alim'}
@@ -391,7 +453,7 @@ const MyAppointments = ({ navigation }) => {
               </Text>
             </ScrollView>
             <TouchableOpacity style={styles.closeFeedbackButton} onPress={() => setFeedbackAppointment(null)}>
-              <Text style={styles.submitRating}>Close</Text>
+              <Text style={styles.submitRatingText}>Close</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -403,363 +465,173 @@ const MyAppointments = ({ navigation }) => {
 export default MyAppointments;
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-    paddingTop: 40, // ✅ important (replacement of SafeArea)
-  },
-
+  container: { flex: 1, backgroundColor: HERO, paddingTop: 40 },
+  body: { flex: 1, backgroundColor: colors.canvas },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    gap: 10,
-    backgroundColor: colors.surface,
-    paddingVertical: 10,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.medium,
+    backgroundColor: HERO, paddingHorizontal: spacing.large,
+    paddingTop: spacing.large, paddingBottom: spacing.xlarge,
+    borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
   },
-
-  back: {
-    fontSize: 28,
-    color: colors.text,
+  backButton: {
+    width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
   },
-
-  title: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.text,
-  },
-
-  subtitle: {
-    fontSize: 13,
-    color: colors.muted,
-  },
-
+  back: { fontSize: 28, lineHeight: 30, color: colors.surface, fontWeight: '600' },
+  headerCopy: { flex: 1 },
+  title: { fontSize: 19, fontWeight: '800', color: colors.surface },
+  subtitle: { fontSize: 12, color: colors.brandSoft, marginTop: 3 },
   tabs: {
-    flexDirection: 'row',
-    paddingHorizontal: 15,
-    marginTop: 15,
-    gap: 8,
+    flexDirection: 'row', gap: 6, marginHorizontal: spacing.large, marginTop: spacing.large,
+    padding: 5, backgroundColor: colors.surface, borderRadius: radius.pill,
+    borderWidth: 1, borderColor: BORDER_SOFT,
   },
-
   tab: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 20,
-    backgroundColor: colors.border,
+    flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center',
+    paddingHorizontal: 6, borderRadius: radius.pill, backgroundColor: 'transparent',
   },
-
-  activeTab: {
-    backgroundColor: colors.brand,
-  },
-
-  tabText: {
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
-
-  activeTabText: {
-    color: colors.surface,
-    fontWeight: '600',
-  },
-
-  emptyState: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 120,
-    paddingHorizontal: 40,
-  },
-
-  emptyIcon: {
-    fontSize: 70,
-    marginBottom: 20,
-  },
-
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: 10,
-  },
-
-  emptyText: {
-    fontSize: 14,
-    color: colors.muted,
-    textAlign: 'center',
-    lineHeight: 22,
-    marginBottom: 30,
-  },
-
-  bookButton: {
-    backgroundColor: colors.brand,
-    paddingHorizontal: 30,
-    paddingVertical: 12,
-    borderRadius: 25,
-  },
-
-  bookButtonText: {
-    color: colors.surface,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-
-  appointmentsList: {
-    padding: 20,
-  },
-
+  activeTab: { backgroundColor: colors.brand },
+  tabText: { fontSize: 12, color: colors.textSecondary, fontWeight: '700' },
+  activeTabText: { color: colors.surface },
   loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingTop: 100,
+    margin: spacing.large, padding: spacing.xlarge, alignItems: 'center',
+    backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1,
+    borderColor: BORDER_SOFT, ...CARD_SHADOW,
   },
-
-  loadingText: {
-    marginTop: 10,
-    fontSize: 16,
-    color: colors.muted,
+  loadingText: { marginTop: spacing.medium, fontSize: 14, fontWeight: '700', color: colors.muted },
+  emptyState: {
+    margin: spacing.large, alignItems: 'center', padding: spacing.xlarge,
+    backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1,
+    borderColor: BORDER_SOFT, ...CARD_SHADOW,
   },
-
+  emptyIcon: {
+    fontSize: 30, marginBottom: spacing.medium, backgroundColor: colors.brandSoft,
+    borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 12, overflow: 'hidden',
+  },
+  emptyTitle: { fontSize: 18, fontWeight: '800', color: colors.text, marginBottom: 8, textAlign: 'center' },
+  emptyText: {
+    fontSize: 13, color: colors.muted, textAlign: 'center', lineHeight: 20,
+    marginBottom: spacing.large,
+  },
+  bookButton: {
+    minHeight: 52, justifyContent: 'center', backgroundColor: colors.brand,
+    paddingHorizontal: 24, paddingVertical: 15, borderRadius: radius.control, ...CARD_SHADOW,
+  },
+  bookButtonText: { color: colors.surface, fontSize: 15, fontWeight: '800' },
+  appointmentsList: { padding: spacing.large },
   appointmentCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: colors.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    backgroundColor: colors.surface, borderRadius: radius.surface, padding: spacing.large,
+    marginBottom: spacing.medium, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW,
   },
-
-  appointmentHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 12,
+  appointmentHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+  avatar: {
+    width: 50, height: 50, borderRadius: radius.pill, backgroundColor: colors.brandSoft,
+    borderWidth: 1, borderColor: BORDER_SOFT, alignItems: 'center', justifyContent: 'center',
   },
-
-  appointmentInfo: {
-    flex: 1,
-  },
-
-  customerName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: 4,
-  },
-
-  customerDetail: {
-    fontSize: 13,
-    color: colors.muted,
-  },
-
+  avatarText: { color: HERO, fontSize: 15, fontWeight: '800' },
+  appointmentInfo: { flex: 1 },
+  customerName: { fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 3 },
+  customerDetail: { fontSize: 12, color: colors.muted },
   statusBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
+    paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill,
+    justifyContent: 'center', alignItems: 'center',
   },
-
-  statusText: {
-    color: colors.surface,
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'capitalize',
+  statusText: { fontSize: 11, fontWeight: '800', textTransform: 'capitalize' },
+  appointmentDetails: { marginBottom: 4 },
+  serviceBadge: {
+    alignSelf: 'flex-start', backgroundColor: colors.brandSoft, borderRadius: radius.pill,
+    paddingHorizontal: 10, paddingVertical: 6, marginBottom: 9,
   },
-
-  appointmentDetails: {
-    marginBottom: 12,
-  },
-
-  serviceType: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.brand,
-    marginBottom: 6,
-  },
-
-  dateTime: {
-    fontSize: 13,
-    color: colors.muted,
-    marginBottom: 4,
-  },
-
-  actions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-
+  serviceType: { fontSize: 12, fontWeight: '800', color: HERO },
+  dateTime: { fontSize: 13, color: colors.textSecondary, fontWeight: '600' },
+  actions: { flexDirection: 'row', gap: 8 },
   actionButton: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 6,
-    alignItems: 'center',
+    flex: 1, minHeight: 50, padding: 15, borderRadius: radius.control,
+    alignItems: 'center', justifyContent: 'center', marginTop: spacing.medium,
   },
-
-  acceptButton: {
-    backgroundColor: colors.brand,
-  },
-
-  rejectButton: {
-    backgroundColor: colors.danger,
-  },
-
-  completeButton: {
-    backgroundColor: colors.brand,
-  },
-
-  acceptButtonText: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-
-  rejectButtonText: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-
-  completeButtonText: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-
+  acceptButton: { backgroundColor: colors.brand },
+  rejectButton: { backgroundColor: colors.danger },
+  completeButton: { backgroundColor: colors.brand },
+  acceptButtonText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  rejectButtonText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  completeButtonText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
   customerActions: {
-    gap: 9,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: 12,
+    gap: 9, borderTopWidth: 1, borderTopColor: BORDER_SOFT,
+    paddingTop: spacing.medium, marginTop: spacing.medium,
   },
   feedbackActions: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
-
   favoriteAction: {
-    minHeight: 38,
-    justifyContent: 'center',
+    minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start',
+    paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1,
+    borderColor: colors.dangerSoft, backgroundColor: colors.dangerSoft,
   },
-
-  favoriteActionText: {
-    color: colors.danger,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-
+  favoriteActionText: { color: colors.danger, fontSize: 13, fontWeight: '800' },
   rateAction: {
-    flex: 1,
-    minHeight: 38,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    backgroundColor: colors.brandSoft,
+    flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center',
+    paddingHorizontal: 12, borderRadius: radius.control, backgroundColor: colors.brandSoft,
   },
-
-  rateActionText: {
-    color: colors.brand,
-    fontSize: 13,
-    fontWeight: '600',
+  rateActionText: { color: HERO, fontSize: 13, fontWeight: '800' },
+  viewFeedbackAction: {
+    flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center',
+    paddingHorizontal: 8, borderWidth: 1, borderColor: BORDER_SOFT,
+    borderRadius: radius.control, backgroundColor: colors.surface,
   },
-  viewFeedbackAction: { flex: 1, minHeight: 38, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 6, backgroundColor: colors.surface },
-  viewFeedbackText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
-
-  savedRating: {
-    color: colors.warning,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-
-  savedReview: {
-    flex: 1,
-    alignItems: 'flex-start',
-    gap: 4,
-  },
-
-  savedReviewText: {
-    maxWidth: 220,
-    color: colors.textSecondary,
-    fontSize: 12,
-    textAlign: 'right',
-  },
-
+  viewFeedbackText: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
+  savedRating: { color: colors.warning, fontSize: 13, fontWeight: '800' },
+  savedReview: { flex: 1, alignItems: 'flex-start', gap: 4 },
+  savedReviewText: { maxWidth: 220, color: colors.textSecondary, fontSize: 12 },
   modalBackdrop: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: 24,
-    backgroundColor: 'rgba(17, 24, 39, 0.45)',
+    flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(11,77,51,0.45)',
   },
-
   ratingModal: {
-    backgroundColor: colors.surface,
-    padding: 22,
-    borderRadius: 10,
+    backgroundColor: colors.surface, padding: spacing.large, paddingBottom: spacing.xlarge,
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
   },
-  feedbackReadModal: { maxHeight: '82%', backgroundColor: colors.surface, padding: 22, borderRadius: 10 },
+  feedbackReadModal: {
+    maxHeight: '86%', backgroundColor: colors.surface, padding: spacing.large,
+    paddingBottom: spacing.xlarge, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+  },
+  sheetHandle: {
+    alignSelf: 'center', width: 44, height: 5, borderRadius: radius.pill,
+    backgroundColor: colors.outline, marginBottom: spacing.medium,
+  },
   feedbackReadContent: { maxHeight: 420, marginTop: 12 },
-  feedbackSectionTitle: { color: colors.text, fontSize: 14, fontWeight: '700', marginTop: 12 },
-  feedbackReadStars: { color: colors.warning, fontSize: 20, marginTop: 7 },
+  feedbackSectionTitle: { color: colors.text, fontSize: 14, fontWeight: '800', marginTop: 12 },
+  feedbackReadStars: { color: GOLD, fontSize: 20, marginTop: 7 },
   feedbackReadText: { color: colors.textSecondary, fontSize: 13, lineHeight: 19, marginTop: 7 },
-  feedbackDivider: { height: 1, backgroundColor: colors.border, marginTop: 16 },
-  closeFeedbackButton: { alignSelf: 'flex-end', minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, marginTop: 8 },
-
-  ratingTitle: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: '700',
+  feedbackDivider: { height: 1, backgroundColor: BORDER_SOFT, marginTop: 16 },
+  closeFeedbackButton: {
+    minHeight: 52, justifyContent: 'center', alignItems: 'center', padding: 15,
+    borderRadius: radius.control, backgroundColor: colors.brand, marginTop: spacing.large,
   },
-
-  ratingSubtitle: {
-    color: colors.muted,
-    fontSize: 13,
-    marginTop: 6,
-  },
-
+  ratingTitle: { color: colors.text, fontSize: 19, fontWeight: '800' },
+  ratingSubtitle: { color: colors.muted, fontSize: 13, marginTop: 6 },
   ratingStars: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 12,
-    paddingVertical: 24,
+    flexDirection: 'row', justifyContent: 'center', gap: 6, paddingVertical: spacing.large,
   },
-
-  ratingStar: {
-    color: colors.border,
-    fontSize: 34,
+  starButton: {
+    width: 48, height: 48, borderRadius: radius.pill, alignItems: 'center',
+    justifyContent: 'center', backgroundColor: colors.canvas,
+    borderWidth: 1, borderColor: BORDER_SOFT,
   },
-
-  ratingStarSelected: {
-    color: colors.warning,
-  },
-
+  ratingStar: { color: colors.border, fontSize: 30, lineHeight: 34 },
+  ratingStarSelected: { color: GOLD },
   reviewInput: {
-    minHeight: 82,
-    marginBottom: 16,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 6,
-    color: colors.text,
-    textAlignVertical: 'top',
+    minHeight: 88, marginBottom: spacing.large, padding: 14, borderWidth: 1,
+    borderColor: BORDER_SOFT, borderRadius: radius.control, color: colors.text,
+    textAlignVertical: 'top', fontSize: 14,
   },
-
-  ratingModalActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    gap: 20,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+  ratingModalActions: { flexDirection: 'row', gap: 10 },
+  cancelRatingButton: {
+    flex: 1, minHeight: 52, justifyContent: 'center', alignItems: 'center', padding: 15,
+    borderRadius: radius.control, borderWidth: 1, borderColor: BORDER_SOFT,
+    backgroundColor: colors.surface,
   },
-
-  cancelRating: {
-    color: colors.muted,
-    fontWeight: '600',
+  submitRatingButton: {
+    flex: 1, minHeight: 52, justifyContent: 'center', alignItems: 'center', padding: 15,
+    borderRadius: radius.control, backgroundColor: colors.brand,
   },
-
-  submitRating: {
-    color: colors.brand,
-    fontWeight: '700',
-  },
+  cancelRating: { color: colors.textSecondary, fontWeight: '800' },
+  submitRating: { color: HERO, fontWeight: '800' },
+  submitRatingText: { color: colors.surface, fontWeight: '800', fontSize: 14 },
 });

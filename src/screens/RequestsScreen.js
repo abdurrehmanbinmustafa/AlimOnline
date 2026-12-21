@@ -1,4 +1,15 @@
-import { colors } from '../theme';
+import { colors, radius, spacing } from '../theme';
+const HERO = colors.hero || '#0B4D33';
+const GOLD = colors.gold || '#C9A227';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const CARD_SHADOW = {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useState, useContext } from 'react';
 import {
   View,
@@ -49,11 +60,18 @@ const RequestsScreen = ({ navigation }) => {
     return value.charAt(0).toUpperCase() + value.slice(1);
   };
 
-  const getStatusColor = (status) => {
+  const getStatusBadgeStyle = (status) => {
     const value = (status || 'pending').toString().toLowerCase();
-    if (value === 'rejected') return colors.danger;
-    if (value === 'accepted') return colors.brand;
-    return colors.warning;
+    if (value === 'rejected') {
+      return { backgroundColor: colors.dangerSoft, color: colors.danger };
+    }
+    if (value === 'accepted') {
+      return { backgroundColor: colors.brandSoft, color: HERO };
+    }
+    if (value === 'completed') {
+      return { backgroundColor: colors.successSoft, color: colors.success };
+    }
+    return { backgroundColor: colors.warningSoft, color: colors.warning };
   };
 
   useFocusEffect(
@@ -75,13 +93,20 @@ const RequestsScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+      <StatusBar backgroundColor={HERO} barStyle="light-content" />
       
       <View style={styles.header}>
-        <Text style={styles.title}>New Requests</Text>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={styles.backText}>← Back</Text>
+        <TouchableOpacity
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => navigation.goBack()}>
+          <Text style={styles.backText}>‹</Text>
         </TouchableOpacity>
+        <View style={styles.headerCopy}>
+          <Text style={styles.title}>New Requests</Text>
+          <Text style={styles.subtitle}>Track your service requests</Text>
+        </View>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false}>
@@ -92,6 +117,10 @@ const RequestsScreen = ({ navigation }) => {
           </View>
         ) : requests.length === 0 ? (
           <View style={styles.content}>
+            <View style={styles.emptyIconCircle}>
+              <Text style={styles.emptyIcon}>📬</Text>
+            </View>
+            <Text style={styles.emptyTitle}>No requests yet</Text>
             <Text style={styles.message}>No pending requests at this time.</Text>
           </View>
         ) : (
@@ -107,13 +136,36 @@ const RequestsScreen = ({ navigation }) => {
               return (
                 <View key={requestId} style={styles.requestCard}>
                   <View style={styles.requestHeader}>
+                    <View style={styles.avatar}>
+                      <Text style={styles.avatarText}>
+                        {customerName
+                          .split(' ')
+                          .filter(part => part)
+                          .map(part => part[0])
+                          .join('')
+                          .toUpperCase()
+                          .slice(0, 2)}
+                      </Text>
+                    </View>
                     <Text style={styles.customerName}>{customerName}</Text>
-                    <View style={[styles.statusBadge, { backgroundColor: getStatusColor(request.status) }]}>
-                      <Text style={styles.statusText}>{getStatusLabel(request.status)}</Text>
+                    <View
+                      style={[
+                        styles.statusBadge,
+                        { backgroundColor: getStatusBadgeStyle(request.status).backgroundColor },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.statusText,
+                          { color: getStatusBadgeStyle(request.status).color },
+                        ]}>
+                        {getStatusLabel(request.status)}
+                      </Text>
                     </View>
                   </View>
 
-                  <Text style={styles.serviceType}>{serviceType}</Text>
+                  <View style={styles.serviceBadge}>
+                    <Text style={styles.serviceType}>{serviceType}</Text>
+                  </View>
                   <Text style={styles.dateTime}>
                     {requestedDate ? new Date(requestedDate).toLocaleDateString() : 'Date not set'}
                     {requestedTime ? ` at ${requestedTime}` : ''}
@@ -151,132 +203,72 @@ const RequestsScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-  },
+  container: { flex: 1, backgroundColor: colors.canvas },
   header: {
-    backgroundColor: colors.surface,
-    padding: 20,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.medium,
+    backgroundColor: HERO, paddingHorizontal: spacing.large,
+    paddingTop: spacing.large, paddingBottom: spacing.xlarge,
+    borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
   },
-  title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: colors.brand,
+  backButton: {
+    width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
   },
-  backText: {
-    fontSize: 16,
-    color: colors.brand,
-    fontWeight: '600',
-  },
+  backText: { fontSize: 28, lineHeight: 30, color: colors.surface, fontWeight: '600' },
+  headerCopy: { flex: 1 },
+  title: { fontSize: 19, fontWeight: '800', color: colors.surface },
+  subtitle: { fontSize: 12, color: GOLD, fontWeight: '700', marginTop: 3 },
   content: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+    margin: spacing.large, padding: spacing.xlarge, justifyContent: 'center',
+    alignItems: 'center', backgroundColor: colors.surface, borderRadius: radius.surface,
+    borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW,
   },
-  message: {
-    fontSize: 16,
-    color: colors.muted,
+  emptyIconCircle: {
+    width: 58, height: 58, borderRadius: radius.pill, backgroundColor: colors.brandSoft,
+    alignItems: 'center', justifyContent: 'center', marginBottom: spacing.medium,
   },
+  emptyIcon: { fontSize: 25 },
+  emptyTitle: { fontSize: 17, fontWeight: '800', color: colors.text, marginBottom: 6 },
+  message: { fontSize: 13, color: colors.muted, textAlign: 'center', lineHeight: 19 },
   loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingTop: 100,
+    margin: spacing.large, padding: spacing.xlarge, justifyContent: 'center',
+    alignItems: 'center', backgroundColor: colors.surface, borderRadius: radius.surface,
+    borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW,
   },
-  loadingText: {
-    marginTop: 10,
-    fontSize: 16,
-    color: colors.muted,
-  },
-  requestsList: {
-    padding: 20,
-  },
+  loadingText: { marginTop: spacing.medium, fontSize: 14, fontWeight: '700', color: colors.muted },
+  requestsList: { padding: spacing.large },
   requestCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: colors.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    backgroundColor: colors.surface, borderRadius: radius.surface, padding: spacing.large,
+    marginBottom: spacing.medium, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW,
   },
-  requestHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
+  requestHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+  avatar: {
+    width: 48, height: 48, borderRadius: radius.pill, backgroundColor: colors.brandSoft,
+    borderWidth: 1, borderColor: BORDER_SOFT, alignItems: 'center', justifyContent: 'center',
   },
-  customerName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.text,
+  avatarText: { color: HERO, fontSize: 14, fontWeight: '800' },
+  customerName: { flex: 1, fontSize: 16, fontWeight: '800', color: colors.text },
+  statusBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill },
+  statusText: { fontSize: 11, fontWeight: '800' },
+  serviceBadge: {
+    alignSelf: 'flex-start', backgroundColor: colors.brandSoft, borderRadius: radius.pill,
+    paddingHorizontal: 10, paddingVertical: 6, marginBottom: 9,
   },
-  statusBadge: {
-    backgroundColor: colors.warning,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  statusText: {
-    color: colors.surface,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  serviceType: {
-    fontSize: 14,
-    color: colors.brand,
-    fontWeight: '500',
-    marginBottom: 4,
-  },
-  dateTime: {
-    fontSize: 14,
-    color: colors.muted,
-    marginBottom: 2,
-  },
-  location: {
-    fontSize: 14,
-    color: colors.muted,
-    marginBottom: 8,
-  },
-  description: {
-    fontSize: 14,
-    color: colors.textSecondary,
-    marginBottom: 12,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
+  serviceType: { fontSize: 12, color: HERO, fontWeight: '800' },
+  dateTime: { fontSize: 13, color: colors.textSecondary, fontWeight: '600', marginBottom: 6 },
+  location: { fontSize: 13, color: colors.muted, marginBottom: 8 },
+  description: { fontSize: 13, color: colors.muted, lineHeight: 19, marginBottom: spacing.medium },
+  actions: { flexDirection: 'row', gap: 10 },
   actionButton: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 6,
-    alignItems: 'center',
+    flex: 1, minHeight: 52, padding: 15, borderRadius: radius.control,
+    alignItems: 'center', justifyContent: 'center',
   },
-  acceptButton: {
-    backgroundColor: colors.brand,
-  },
+  acceptButton: { backgroundColor: colors.brand },
   rejectButton: {
-    backgroundColor: colors.danger,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.dangerSoft,
   },
-  acceptButtonText: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  rejectButtonText: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: '600',
-  },
+  acceptButtonText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  rejectButtonText: { color: colors.danger, fontSize: 14, fontWeight: '800' },
 });
 
 export default RequestsScreen;

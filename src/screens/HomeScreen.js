@@ -1,112 +1,130 @@
-import { colors } from '../theme';
-import React, { useState } from 'react';
+import React, {useContext} from 'react';
 import {
-  View,
+  Dimensions,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
   Text,
   TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  SafeAreaView,
-  StatusBar,
-  Dimensions,
+  View,
 } from 'react-native';
 import BottomNavigation from '../components/BottomNavigation';
+import {Badge, Card, EmptyState, SectionTitle} from '../components/ui';
+import {AuthContext} from '../context/AuthContext';
 import Logo from '../assets/images/Logo';
+import {colors, radius, shadows, spacing, typography} from '../theme';
 
-const { width } = Dimensions.get('window');
-const cardWidth = (width - 60) / 2;
+const {width} = Dimensions.get('window');
+const cardWidth = (width - 40 - spacing.medium) / 2;
 
-const HomeScreen = ({ navigation }) => {
-  const [activeTab, setActiveTab] = useState('Home');
+const getInitials = fullName =>
+  String(fullName || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(part => part.charAt(0).toUpperCase())
+    .join('');
+
+const HomeScreen = ({navigation}) => {
+  const {user} = useContext(AuthContext);
+  const firstName = user?.fullName?.trim().split(/\s+/)[0] || '';
+  const initials = getInitials(user?.fullName);
 
   const services = [
-    { id: 4, name: 'Nikah', description: 'Marriage ceremony', icon: '💑' },
-    { id: 5, name: 'Dua', description: 'Prayer service', icon: '🤲' },
-    { id: 6, name: 'Janaza', description: 'Funeral prayer', icon: '🕌' },
-    { id: 7, name: 'Quran Khawani', description: 'Quran recitation', icon: '📖' },
-    { id: 1001, name: 'Quran Teaching', description: 'Lessons & attendance', icon: '📚' },
+    {id: 4, name: 'Nikah', description: 'Marriage ceremony', icon: '💑'},
+    {id: 5, name: 'Dua', description: 'Prayer service', icon: '🤲'},
+    {id: 6, name: 'Janaza', description: 'Funeral prayer', icon: '🕌'},
+    {id: 7, name: 'Quran Khawani', description: 'Quran recitation', icon: '📖'},
+    {id: 1001, name: 'Quran Teaching', description: 'Lessons & attendance', icon: '📚'},
   ];
-
-
-
-  const renderContent = () => {
-    switch (activeTab) {
-      case 'Home':
-        return (
-          <ScrollView showsVerticalScrollIndicator={false}>
-            {/* HEADER */}
-            <View style={styles.header}>
-              <View style={styles.brandRow}>
-                <Logo size={48} />
-                <View style={styles.brandCopy}>
-                  <Text style={styles.appTitle}>Alim Online</Text>
-                  <Text style={styles.appSubtitle}>Islamic Services</Text>
-                </View>
-              </View>
-            </View>
-
-            {/* SERVICES */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Services</Text>
-
-              <View style={styles.servicesGrid}>
-                {services.map((service) => (
-                  <TouchableOpacity
-                    key={String(service.id)}
-                    style={styles.serviceCardGrid}
-                    onPress={() => service.name === 'Quran Teaching'
-                      ? navigation.navigate('QuranTeaching')
-                      : navigation.navigate('Step1_FiqhSelection', { service })
-                    }
-                  >
-                    <View style={styles.serviceIconGrid}>
-                      <Text style={styles.serviceIconTextGrid}>
-                        {service.icon}
-                      </Text>
-                    </View>
-
-                    <Text style={styles.serviceNameGrid}>
-                      {service.name}
-                    </Text>
-
-                    <Text style={styles.serviceDescriptionGrid}>
-                      {service.description}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-
-            {/* RECENT ACTIVITY */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Recent Activity</Text>
-
-              <View style={styles.emptyState}>
-                <Text style={styles.emptyStateText}>
-                  No recent activity
-                </Text>
-              </View>
-            </View>
-          </ScrollView>
-        );
-
-      case 'Profile':
-        // REMOVED - Profile screen is now separate
-        return null;
-
-      default:
-        return null;
-    }
-  };
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+      <StatusBar backgroundColor={colors.hero} barStyle="light-content" />
 
-      {/* MAIN CONTENT */}
-      <View style={styles.content}>
-        {renderContent()}
-      </View>
+      <ScrollView
+        style={styles.content}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}>
+        {/* Greeting hero header */}
+        <View style={styles.header}>
+          <View style={[styles.ring, styles.ringTop]} />
+          <View style={styles.brandRow}>
+            <View style={styles.logoCircle}>
+              <Logo size={34} />
+            </View>
+            <View style={styles.brandCopy}>
+              <Text style={styles.appTitle}>Alim Online</Text>
+              <Text style={styles.appSubtitle}>Islamic Services</Text>
+            </View>
+            <View
+              style={styles.avatar}
+              accessibilityLabel={
+                user?.fullName ? `Signed in as ${user.fullName}` : 'Your profile'
+              }>
+              <Text style={styles.avatarText}>{initials || '👤'}</Text>
+            </View>
+          </View>
+
+          <Text style={styles.greeting}>Assalamu alaikum,</Text>
+          <Text style={styles.greetingName} numberOfLines={1}>
+            {firstName || 'Welcome'}
+          </Text>
+          <Text style={styles.greetingSubtitle}>
+            Connect with a verified Alim for the service you need.
+          </Text>
+          <Badge
+            label="✓ Verified Aalims"
+            style={styles.headerBadge}
+            textStyle={styles.headerBadgeText}
+          />
+        </View>
+
+        {/* Services */}
+        <View style={styles.section}>
+          <SectionTitle
+            title="Services"
+            subtitle="Choose a service to get started"
+          />
+          <View style={styles.servicesGrid}>
+            {services.map(service => (
+              <TouchableOpacity
+                key={String(service.id)}
+                style={styles.serviceCard}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`${service.name}, ${service.description}`}
+                onPress={() =>
+                  service.name === 'Quran Teaching'
+                    ? navigation.navigate('QuranTeaching')
+                    : navigation.navigate('Step1_FiqhSelection', {service})
+                }>
+                <View style={styles.serviceIconCircle}>
+                  <Text style={styles.serviceIcon}>{service.icon}</Text>
+                </View>
+                <Text style={styles.serviceName}>{service.name}</Text>
+                <Text style={styles.serviceDescription}>
+                  {service.description}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
+        {/* Recent activity */}
+        <View style={styles.section}>
+          <SectionTitle title="Recent Activity" />
+          <Card style={styles.activityCard}>
+            <EmptyState
+              icon="📅"
+              title="No recent activity"
+              message="Your bookings and updates will appear here."
+            />
+          </Card>
+        </View>
+      </ScrollView>
 
       <BottomNavigation navigation={navigation} />
     </SafeAreaView>
@@ -118,158 +136,146 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.canvas,
   },
-
   content: {
     flex: 1,
   },
-
-  header: {
-    backgroundColor: colors.surface,
-    paddingTop: 20,
-    paddingBottom: 12,
-    paddingHorizontal: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+  scrollContent: {
+    paddingBottom: spacing.xxlarge,
   },
-
+  header: {
+    backgroundColor: colors.hero,
+    paddingTop: spacing.large,
+    paddingBottom: spacing.xlarge,
+    paddingHorizontal: 20,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    overflow: 'hidden',
+    ...shadows.raised,
+  },
+  ring: {
+    position: 'absolute',
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  ringTop: {
+    width: 260,
+    height: 260,
+    top: -140,
+    right: -80,
+  },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: spacing.medium,
+    marginBottom: spacing.xlarge,
   },
-
+  logoCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+  },
   brandCopy: {
     flex: 1,
   },
-
   appTitle: {
-    fontSize: 30,
-    fontWeight: 'bold',
-    color: colors.brand,
+    fontSize: 18,
+    lineHeight: 22,
+    fontWeight: '800',
+    color: colors.surface,
   },
-
   appSubtitle: {
-    fontSize: 14,
-    color: colors.muted,
+    ...typography.caption,
+    color: colors.brandSoft,
     marginTop: 2,
   },
-
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.gold,
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.35)',
+  },
+  avatarText: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.hero,
+  },
+  greeting: {
+    ...typography.bodySmall,
+    color: colors.brandSoft,
+  },
+  greetingName: {
+    ...typography.h1,
+    color: colors.surface,
+    marginTop: 2,
+  },
+  greetingSubtitle: {
+    ...typography.bodySmall,
+    color: colors.brandSoft,
+    marginTop: spacing.small,
+  },
+  headerBadge: {
+    marginTop: spacing.large,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  headerBadgeText: {
+    color: colors.surface,
+  },
   section: {
-    marginTop: 20,
+    marginTop: spacing.xlarge,
     paddingHorizontal: 20,
   },
-
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: colors.text,
-    marginBottom: 15,
-  },
-
   servicesGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
   },
-
-  serviceCardGrid: {
+  serviceCard: {
     width: cardWidth,
+    minHeight: 148,
     backgroundColor: colors.surface,
-    padding: 15,
-    borderRadius: 10,
-    marginBottom: 15,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    borderRadius: radius.surface,
+    padding: spacing.large,
+    marginBottom: spacing.medium,
     alignItems: 'center',
-    shadowColor: colors.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    justifyContent: 'center',
+    ...shadows.card,
   },
-
-  serviceIconGrid: {
+  serviceIconCircle: {
     width: 60,
     height: 60,
-    borderRadius: 30,
+    borderRadius: radius.pill,
     backgroundColor: colors.brandSoft,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
+    marginBottom: spacing.medium,
   },
-
-  serviceIconTextGrid: {
+  serviceIcon: {
     fontSize: 28,
   },
-
-  serviceNameGrid: {
+  serviceName: {
     fontSize: 16,
-    fontWeight: 'bold',
-    color: colors.brand,
-    marginBottom: 5,
+    lineHeight: 20,
+    fontWeight: '700',
+    color: colors.text,
+    textAlign: 'center',
+    marginBottom: spacing.xsmall,
+  },
+  serviceDescription: {
+    ...typography.caption,
     textAlign: 'center',
   },
-
-  serviceDescriptionGrid: {
-    fontSize: 12,
-    color: colors.muted,
-    textAlign: 'center',
-  },
-
-  emptyState: {
-    backgroundColor: colors.surface,
-    padding: 30,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-
-  emptyStateText: {
-    fontSize: 14,
-    color: colors.muted,
-  },
-
-  bottomNav: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    shadowColor: colors.shadow,
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 8,
-  },
-
-  navItem: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-
-  navItemActive: {
-    borderTopWidth: 2,
-    borderTopColor: colors.brand,
-    marginTop: -2,
-  },
-
-  navIcon: {
-    fontSize: 22,
-    marginBottom: 4,
-    color: colors.muted,
-  },
-
-  navIconActive: {
-    color: colors.brand,
-  },
-
-  navText: {
-    fontSize: 12,
-    color: colors.muted,
-  },
-
-  navTextActive: {
-    color: colors.brand,
-    fontWeight: '600',
+  activityCard: {
+    padding: 0,
   },
 });
 

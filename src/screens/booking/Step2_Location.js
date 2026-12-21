@@ -1,4 +1,15 @@
-import { colors } from '../../theme';
+import { colors, radius as radiusTokens, spacing } from '../../theme';
+const HERO = colors.hero || '#0B4D33';
+const GOLD = colors.gold || '#C9A227';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const CARD_SHADOW = {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -215,11 +226,15 @@ const Step2_Location = ({ navigation, route }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+      <StatusBar backgroundColor={HERO} barStyle="light-content" />
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => navigation.goBack()}>
           <Text style={styles.backIcon}>‹</Text>
         </TouchableOpacity>
 
@@ -311,6 +326,9 @@ const Step2_Location = ({ navigation, route }) => {
           {/* Address Display Card */}
           {locationSelected && (
             <View style={styles.addressCard}>
+              <View style={styles.selectedBadge}>
+                <Text style={styles.selectedBadgeText}>✓ Selected location</Text>
+              </View>
               <Text style={styles.addressCardTitle}>Selected Location</Text>
               <Text style={styles.addressCardText}>{address}</Text>
               <View style={styles.radiusSliderContainer}>
@@ -360,279 +378,95 @@ const Step2_Location = ({ navigation, route }) => {
 export default Step2_Location;
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-  },
-
+  container: { flex: 1, backgroundColor: colors.canvas },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingTop: 18,
-    gap: 10,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.medium,
+    backgroundColor: HERO, paddingHorizontal: spacing.large,
+    paddingTop: spacing.large, paddingBottom: spacing.xlarge,
+    borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
   },
-
-  backIcon: {
-    fontSize: 26,
-    color: colors.text,
+  backButton: {
+    width: 44, height: 44, borderRadius: radiusTokens.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
   },
-
-  title: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.text,
-  },
-
-  step: {
-    fontSize: 13,
-    color: colors.muted,
-  },
-
+  backIcon: { fontSize: 28, lineHeight: 30, color: colors.surface, fontWeight: '600' },
+  title: { fontSize: 19, fontWeight: '800', color: colors.surface },
+  step: { fontSize: 12, fontWeight: '700', color: GOLD, marginTop: 2, textTransform: 'uppercase', letterSpacing: 0.6 },
   progressWrapper: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: 18,
-    marginTop: 15,
+    flexDirection: 'row', gap: 6, paddingHorizontal: spacing.large, marginTop: spacing.large,
   },
-
-  progressItem: {
-    flex: 1,
-    height: 5,
-    backgroundColor: colors.border,
-    borderRadius: 10,
-  },
-
-  active: {
-    backgroundColor: colors.brand,
-  },
-
-  content: {
-    padding: 18,
-  },
-
-  heading: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: colors.text,
-    marginTop: 10,
-  },
-
-  subHeading: {
-    fontSize: 14,
-    color: colors.muted,
-    marginBottom: 18,
-  },
-
-  mapLocationButton: {
-    position: 'absolute',
-    right: 12,
-    bottom: 58,
-    minWidth: 148,
-    height: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 6,
-    paddingHorizontal: 12,
-    borderRadius: 22,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    elevation: 3,
-  },
-
-  mapLocationIcon: {
-    color: colors.brand,
-    fontSize: 22,
-    lineHeight: 28,
-  },
-
-  mapLocationText: {
-    color: colors.brand,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-
-  disabledButton: {
-    opacity: 0.65,
-  },
-
-  addressLoading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 10,
-  },
-
-  addressLoadingText: {
-    color: colors.brand,
-    fontSize: 13,
-  },
-
+  progressItem: { flex: 1, height: 6, backgroundColor: colors.brandSoft, borderRadius: radiusTokens.pill },
+  active: { backgroundColor: colors.brand },
+  content: { padding: spacing.large },
+  heading: { fontSize: 22, fontWeight: '800', color: colors.text, marginTop: spacing.small },
+  subHeading: { fontSize: 14, color: colors.muted, marginTop: 4, marginBottom: spacing.large, lineHeight: 20 },
   inputBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 12,
-    minHeight: 80,
+    flexDirection: 'row', alignItems: 'flex-start', backgroundColor: colors.surface,
+    borderRadius: radiusTokens.control, borderWidth: 1, borderColor: BORDER_SOFT,
+    paddingHorizontal: 14, paddingVertical: 12, minHeight: 64, marginBottom: spacing.medium,
+    ...CARD_SHADOW,
   },
-
-  inputIcon: {
-    marginRight: 8,
-    marginTop: 4,
+  inputIcon: { marginRight: 8, marginTop: 2, fontSize: 16 },
+  input: { flex: 1, fontSize: 15, color: colors.text, lineHeight: 21, padding: 0 },
+  addressLoading: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start',
+    backgroundColor: colors.brandSoft, borderRadius: radiusTokens.pill,
+    paddingHorizontal: 12, paddingVertical: 8, marginBottom: spacing.medium,
   },
-
-  input: {
-    flex: 1,
-    fontSize: 14,
-    color: colors.text,
-  },
-
+  addressLoadingText: { color: HERO, fontSize: 13, fontWeight: '600' },
   mapContainer: {
-    height: 280,
-    position: 'relative',
-    borderRadius: 10,
-    overflow: 'hidden',
-    marginBottom: 18,
-    borderWidth: 1,
-    borderColor: colors.border,
+    height: 300, position: 'relative', borderRadius: radiusTokens.surface, overflow: 'hidden',
+    marginBottom: spacing.large, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW,
   },
-
-  map: {
-    flex: 1,
+  map: { flex: 1 },
+  mapLocationButton: {
+    position: 'absolute', right: 12, bottom: 62, minWidth: 152, minHeight: 44,
+    justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 6,
+    paddingHorizontal: 14, borderRadius: radiusTokens.pill, backgroundColor: colors.surface,
+    borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW,
   },
-
+  mapLocationIcon: { color: colors.brand, fontSize: 20, lineHeight: 24, fontWeight: '700' },
+  mapLocationText: { color: HERO, fontSize: 13, fontWeight: '700' },
+  disabledButton: { opacity: 0.55 },
   mapHintBox: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    backgroundColor: colors.surface,
+    position: 'absolute', left: 10, right: 10, bottom: 10, paddingHorizontal: 12,
+    paddingVertical: 9, backgroundColor: colors.surface, borderRadius: radiusTokens.control,
+    borderWidth: 1, borderColor: BORDER_SOFT,
   },
-
-  mapHint: {
-    fontSize: 12,
-    color: colors.muted,
-    marginBottom: 4,
-  },
-
-  radiusInfo: {
-    fontSize: 11,
-    color: colors.brand,
-    fontWeight: '600',
-  },
-
+  mapHint: { fontSize: 12, color: colors.textSecondary, fontWeight: '600' },
+  radiusInfo: { fontSize: 11, color: colors.brand, fontWeight: '700', marginTop: 3 },
   addressCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 14,
-    marginTop: 16,
-    marginBottom: 12,
+    backgroundColor: colors.surface, borderRadius: radiusTokens.surface, borderWidth: 1,
+    borderColor: BORDER_SOFT, padding: spacing.large, marginBottom: spacing.medium, ...CARD_SHADOW,
   },
-
+  selectedBadge: {
+    alignSelf: 'flex-start', backgroundColor: colors.brandSoft, borderRadius: radiusTokens.pill,
+    paddingHorizontal: 10, paddingVertical: 5, marginBottom: 10,
+  },
+  selectedBadgeText: { color: HERO, fontSize: 11, fontWeight: '800' },
   addressCardTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.muted,
-    marginBottom: 6,
-    textTransform: 'uppercase',
+    fontSize: 11, fontWeight: '800', color: colors.muted, marginBottom: 6,
+    textTransform: 'uppercase', letterSpacing: 0.6,
   },
-
-  addressCardText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.text,
-    marginBottom: 12,
-  },
-
+  addressCardText: { fontSize: 15, fontWeight: '700', color: colors.text, lineHeight: 21, marginBottom: 12 },
   radiusSliderContainer: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    marginTop: 4, paddingTop: 14, borderTopWidth: 1, borderTopColor: BORDER_SOFT,
   },
-
-  radiusLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.text,
-    marginBottom: 10,
-  },
-
-  sliderWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-  },
-
-  sliderMin: {
-    fontSize: 11,
-    color: colors.muted,
-    minWidth: 35,
-  },
-
+  radiusLabel: { fontSize: 13, fontWeight: '700', color: colors.text, marginBottom: 10 },
+  sliderWrapper: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  sliderMin: { fontSize: 11, color: colors.muted, minWidth: 35 },
   slider: {
-    flex: 1,
-    height: 6,
-    backgroundColor: colors.border,
-    borderRadius: 3,
-    overflow: 'hidden',
+    flex: 1, height: 6, backgroundColor: colors.brandSoft, borderRadius: radiusTokens.pill, overflow: 'hidden',
   },
-
-  sliderTrack: {
-    height: '100%',
-    backgroundColor: colors.brand,
-  },
-
-  sliderMax: {
-    fontSize: 11,
-    color: colors.muted,
-    minWidth: 40,
-  },
-
-  sliderHint: {
-    fontSize: 11,
-    color: colors.muted,
-    marginTop: 6,
-    fontStyle: 'italic',
-  },
-
-  activeText: {
-    color: colors.brand,
-    fontWeight: '600',
-  },
-
-  footer: {
-    padding: 18,
-  },
-
+  sliderTrack: { height: '100%', backgroundColor: colors.brand, borderRadius: radiusTokens.pill },
+  sliderMax: { fontSize: 11, color: colors.muted, minWidth: 40, textAlign: 'right' },
+  sliderHint: { fontSize: 11, color: colors.muted, marginTop: 6, lineHeight: 16 },
+  activeText: { color: colors.brand, fontWeight: '700' },
+  footer: { paddingHorizontal: spacing.large, paddingTop: spacing.small, paddingBottom: spacing.large },
   button: {
-    height: 55,
-    backgroundColor: colors.brand,
-    borderRadius: 10,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
+    minHeight: 54, padding: 15, backgroundColor: colors.brand, borderRadius: radiusTokens.control,
+    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, ...CARD_SHADOW,
   },
-
-  buttonText: {
-    color: colors.surface,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-
-  arrow: {
-    color: colors.surface,
-    fontSize: 20,
-    marginLeft: 6,
-  },
+  buttonText: { color: colors.surface, fontSize: 16, fontWeight: '700' },
+  arrow: { color: colors.surface, fontSize: 20, fontWeight: '700' },
 });

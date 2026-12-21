@@ -1,4 +1,15 @@
-import { colors } from '../theme';
+import { colors, radius, spacing } from '../theme';
+const HERO = colors.hero || '#0B4D33';
+const GOLD = colors.gold || '#C9A227';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const CARD_SHADOW = {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useState, useContext } from 'react';
 import {
   View,
@@ -95,7 +106,7 @@ const ProfileScreen = ({ navigation }) => {
       edges={Platform.OS === 'ios' ? ['top'] : []}
     >
       <View style={styles.container}>
-        <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+        <StatusBar backgroundColor={HERO} barStyle="light-content" />
 
         <ScrollView showsVerticalScrollIndicator={false}>
           <View style={styles.header}>
@@ -131,17 +142,31 @@ const ProfileScreen = ({ navigation }) => {
           <View style={styles.profileCard}>
             <View style={styles.avatarWrapper}>
               <View style={styles.avatar}>
-                <Text style={styles.avatarText}>👤</Text>
+                <Text style={styles.avatarText}>
+                  {(userData.name || 'User')
+                    .split(' ')
+                    .filter(part => part)
+                    .map(part => part[0])
+                    .join('')
+                    .toUpperCase()
+                    .slice(0, 2)}
+                </Text>
               </View>
               {isEditing && (
-                <TouchableOpacity style={styles.camera}>
-                  <Text>📷</Text>
+                <TouchableOpacity
+                  style={styles.camera}
+                  accessibilityRole="button"
+                  accessibilityLabel="Change profile photo">
+                  <Text style={styles.cameraText}>📷</Text>
                 </TouchableOpacity>
               )}
             </View>
 
             <Text style={styles.name}>{userData.name}</Text>
             <Text style={styles.email}>{userData.email}</Text>
+            <View style={styles.fiqhBadge}>
+              <Text style={styles.fiqhBadgeText}>{selectedFiqh} fiqh</Text>
+            </View>
           </View>
 
           {/* FORM */}
@@ -153,10 +178,11 @@ const ProfileScreen = ({ navigation }) => {
                 value={tempData.name}
                 onChangeText={text => setTempData({ ...tempData, name: text })}
                 placeholder="Enter your name"
+                placeholderTextColor={colors.muted}
               />
             ) : (
               <View style={styles.input}>
-                <Text>{userData.name}</Text>
+                <Text style={styles.fieldValue}>{userData.name}</Text>
               </View>
             )}
 
@@ -167,11 +193,12 @@ const ProfileScreen = ({ navigation }) => {
                 value={tempData.email}
                 onChangeText={text => setTempData({ ...tempData, email: text })}
                 placeholder="Enter your email"
+                placeholderTextColor={colors.muted}
                 keyboardType="email-address"
               />
             ) : (
               <View style={styles.input}>
-                <Text>{userData.email}</Text>
+                <Text style={styles.fieldValue}>{userData.email}</Text>
               </View>
             )}
 
@@ -182,11 +209,12 @@ const ProfileScreen = ({ navigation }) => {
                 value={tempData.phone}
                 onChangeText={text => setTempData({ ...tempData, phone: text })}
                 placeholder="Enter your phone"
+                placeholderTextColor={colors.muted}
                 keyboardType="phone-pad"
               />
             ) : (
               <View style={styles.input}>
-                <Text>{userData.phone}</Text>
+                <Text style={styles.fieldValue}>{userData.phone}</Text>
               </View>
             )}
 
@@ -197,10 +225,11 @@ const ProfileScreen = ({ navigation }) => {
                 value={tempData.city}
                 onChangeText={text => setTempData({ ...tempData, city: text })}
                 placeholder="Enter your city"
+                placeholderTextColor={colors.muted}
               />
             ) : (
               <View style={styles.input}>
-                <Text>{userData.city}</Text>
+                <Text style={styles.fieldValue}>{userData.city}</Text>
               </View>
             )}
           </View>
@@ -213,6 +242,8 @@ const ProfileScreen = ({ navigation }) => {
               {fiqhOptions.map(item => (
                 <TouchableOpacity
                   key={item}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: selectedFiqh === item }}
                   onPress={() => setSelectedFiqh(item)}
                   style={[
                     styles.fiqhBtn,
@@ -227,7 +258,13 @@ const ProfileScreen = ({ navigation }) => {
                   >
                     {item}
                   </Text>
-                  {selectedFiqh === item && <Text style={styles.check}>✓</Text>}
+                  <View
+                    style={[
+                      styles.checkCircle,
+                      selectedFiqh === item && styles.checkCircleSelected,
+                    ]}>
+                    {selectedFiqh === item && <Text style={styles.check}>✓</Text>}
+                  </View>
                 </TouchableOpacity>
               ))}
             </View>
@@ -256,221 +293,97 @@ const ProfileScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.brand,
-  },
-
-  container: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-  },
-
+  safeArea: { flex: 1, backgroundColor: HERO },
+  container: { flex: 1, backgroundColor: colors.canvas },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    minHeight: 58,
-    backgroundColor: colors.brand,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.brandDark,
+    flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.large,
+    paddingTop: spacing.large, paddingBottom: 34, backgroundColor: HERO,
+    borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
   },
-
-  headerActionSlot: {
-    width: 64,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-
-  back: {
-    fontSize: 26,
-    color: colors.surface,
-    fontWeight: '500',
-  },
-
+  headerActionSlot: { width: 70, minHeight: 44, justifyContent: 'center' },
+  back: { fontSize: 26, color: colors.surface, fontWeight: '600' },
   headerTitle: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.surface,
+    flex: 1, textAlign: 'center', fontSize: 19, fontWeight: '800', color: colors.surface,
   },
-
   editBtn: {
-    minWidth: 58,
-    minHeight: 34,
-    paddingHorizontal: 10,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignSelf: 'flex-end', minWidth: 64, minHeight: 44, paddingHorizontal: 14,
+    borderRadius: radius.pill, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)',
+    backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center',
   },
-
-  editText: {
-    fontSize: 14,
-    color: colors.surface,
-    fontWeight: '600',
-  },
-
+  editText: { fontSize: 13, color: colors.surface, fontWeight: '800' },
   profileCard: {
-    backgroundColor: colors.surface,
-    margin: 15,
-    borderRadius: 10,
-    padding: 20,
-    alignItems: 'center',
-    shadowColor: colors.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    backgroundColor: colors.surface, marginHorizontal: spacing.large, marginTop: -18,
+    borderRadius: radius.surface, padding: spacing.xlarge, alignItems: 'center',
+    borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW,
   },
-
-  avatarWrapper: {
-    position: 'relative',
-    marginBottom: 10,
-  },
-
+  avatarWrapper: { position: 'relative', marginBottom: spacing.medium },
   avatar: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
-    backgroundColor: colors.brand,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 92, height: 92, borderRadius: radius.pill, backgroundColor: HERO,
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 3, borderColor: GOLD,
   },
-
-  avatarText: {
-    fontSize: 40,
-    color: colors.surface,
-  },
-
+  avatarText: { fontSize: 30, fontWeight: '800', color: colors.surface },
   camera: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    backgroundColor: colors.brandSoft,
-    padding: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.brand,
+    position: 'absolute', bottom: -4, right: -8, width: 44, height: 44,
+    backgroundColor: colors.brandSoft, borderRadius: radius.pill, borderWidth: 1,
+    borderColor: BORDER_SOFT, alignItems: 'center', justifyContent: 'center',
   },
-
-  name: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: colors.brand,
-    marginTop: 10,
+  cameraText: { fontSize: 17 },
+  name: { fontSize: 20, fontWeight: '800', color: colors.text, marginTop: 4, textAlign: 'center' },
+  email: { fontSize: 13, color: colors.muted, marginTop: 4, textAlign: 'center' },
+  fiqhBadge: {
+    marginTop: 12, backgroundColor: colors.brandSoft, borderRadius: radius.pill,
+    paddingHorizontal: 12, paddingVertical: 6,
   },
-
-  email: {
-    fontSize: 14,
-    color: colors.muted,
-    marginTop: 4,
-  },
-
+  fiqhBadgeText: { color: HERO, fontSize: 11, fontWeight: '800' },
   formCard: {
-    backgroundColor: colors.surface,
-    marginHorizontal: 15,
-    marginTop: 10,
-    borderRadius: 10,
-    padding: 16,
-    shadowColor: colors.shadow,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
+    backgroundColor: colors.surface, marginHorizontal: spacing.large, marginTop: spacing.medium,
+    borderRadius: radius.surface, padding: spacing.large, borderWidth: 1,
+    borderColor: BORDER_SOFT, ...CARD_SHADOW,
   },
-
   label: {
-    fontSize: 13,
-    color: colors.muted,
-    marginBottom: 5,
-    marginTop: 10,
-    fontWeight: '500',
+    fontSize: 11, color: colors.brand, marginBottom: 7, marginTop: 12,
+    fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6,
   },
-
   input: {
-    backgroundColor: colors.canvas,
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
+    minHeight: 52, backgroundColor: colors.surface, paddingHorizontal: 14,
+    paddingVertical: 13, borderRadius: radius.control, borderWidth: 1,
+    borderColor: BORDER_SOFT, color: colors.text, fontSize: 15, justifyContent: 'center',
   },
-
-  fiqhGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    marginTop: 5,
-  },
-
+  fieldValue: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  fiqhGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 5 },
   fiqhBtn: {
-    width: '48%',
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    marginBottom: 10,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
+    width: '48.5%', minHeight: 56, paddingHorizontal: 14, paddingVertical: 12,
+    borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT,
+    marginBottom: 10, flexDirection: 'row', justifyContent: 'space-between',
+    alignItems: 'center', backgroundColor: colors.surface,
   },
-
-  activeFiqh: {
-    borderColor: colors.brand,
-    backgroundColor: colors.brandSoft,
+  activeFiqh: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
+  fiqhText: { fontSize: 14, color: colors.text, fontWeight: '600' },
+  activeFiqhText: { color: HERO, fontWeight: '800' },
+  checkCircle: {
+    width: 24, height: 24, borderRadius: radius.pill, borderWidth: 1.5,
+    borderColor: colors.outline, backgroundColor: colors.surface,
+    alignItems: 'center', justifyContent: 'center',
   },
-
-  fiqhText: {
-    fontSize: 14,
-    color: colors.text,
-  },
-
-  activeFiqhText: {
-    color: colors.brand,
-    fontWeight: '600',
-  },
-
-  check: {
-    color: colors.brand,
-    fontWeight: 'bold',
-    fontSize: 14,
-  },
-
+  checkCircleSelected: { backgroundColor: colors.brand, borderColor: colors.brand },
+  check: { color: colors.surface, fontWeight: '800', fontSize: 13 },
   saveBtn: {
-    marginHorizontal: 15,
-    marginTop: 15,
-    padding: 16,
-    borderRadius: 10,
-    alignItems: 'center',
-    backgroundColor: colors.brand,
+    marginHorizontal: spacing.large, marginTop: spacing.large, minHeight: 54,
+    padding: 15, borderRadius: radius.control, alignItems: 'center',
+    justifyContent: 'center', backgroundColor: colors.brand, ...CARD_SHADOW,
   },
-  saveText: { color: colors.surface, fontWeight: '700', fontSize: 16 },
+  saveText: { color: colors.surface, fontWeight: '800', fontSize: 16 },
   logoutBtn: {
-    marginHorizontal: 15,
-    marginTop: 15,
-    padding: 16,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: colors.dangerSoft,
-    alignItems: 'center',
+    marginHorizontal: spacing.large, marginTop: spacing.medium, minHeight: 54,
+    padding: 15, borderRadius: radius.control, borderWidth: 1,
+    borderColor: colors.dangerSoft, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.surface,
   },
-
-  logoutText: {
-    color: colors.danger,
-    fontWeight: '600',
-    fontSize: 14,
-  },
-
+  logoutText: { color: colors.danger, fontWeight: '800', fontSize: 14 },
   version: {
-    textAlign: 'center',
-    color: colors.muted,
-    fontSize: 12,
-    marginTop: 20,
-    marginBottom: 30,
+    textAlign: 'center', color: colors.muted, fontSize: 12,
+    marginTop: spacing.large, marginBottom: 30,
   },
 });
 

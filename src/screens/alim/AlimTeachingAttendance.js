@@ -1,4 +1,18 @@
-import { colors } from '../../theme';
+import { colors, radius, spacing, shadows } from '../../theme';
+
+// Preview-design tokens; fallbacks keep this screen correct until the
+// upgraded theme (hero/gold/borderSoft + shadows) lands.
+const HERO = colors.hero || '#0B4D33';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const HERO_SOFT_TEXT = '#BFE3CF';
+const CARD_SHADOW = (shadows && shadows.card) || {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useCallback, useContext, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,6 +28,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { AuthContext } from '../../context/AuthContext';
 import { appointmentsApi, teachingApi } from '../../api/api';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 const formatDate = (value) => {
   const date = new Date(`${String(value || '').slice(0, 10)}T12:00:00`);
@@ -110,7 +125,13 @@ const AlimTeachingAttendance = ({ navigation }) => {
 
     return (
       <View style={styles.lessonRow}>
-        <View style={styles.lessonInfo}>
+        <View style={styles.lessonHeader}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>
+              {(item.studentName || 'Student').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'S'}
+            </Text>
+          </View>
+          <View style={styles.lessonInfo}>
           <Text style={styles.studentName}>{item.studentName || 'Student'}</Text>
           <Text style={styles.lessonDate}>
             {formatDate(item.appointmentDate)} · {formatTime(item.appointmentTime)}
@@ -119,6 +140,7 @@ const AlimTeachingAttendance = ({ navigation }) => {
           <Text style={styles.attendanceStatus}>
             Attendance: {item.attendanceStatus || 'Not marked'}
           </Text>
+          </View>
         </View>
         <TouchableOpacity
           style={[styles.profileButton, !item.customerId && styles.buttonDisabled]}
@@ -145,7 +167,7 @@ const AlimTeachingAttendance = ({ navigation }) => {
               onPress={() => markAttendance(item, 'absent')}
               disabled={saving}
             >
-              <Text style={[styles.actionText, attendance === 'absent' && styles.selectedActionText]}>{saving ? 'Saving...' : 'Absent'}</Text>
+              <Text style={[styles.actionText, styles.absentText, attendance === 'absent' && styles.selectedActionText]}>{saving ? 'Saving...' : 'Absent'}</Text>
             </TouchableOpacity>
           </View>
         ) : canComplete ? (
@@ -163,12 +185,13 @@ const AlimTeachingAttendance = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+      <StatusBar backgroundColor={HERO} barStyle="light-content" />
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={styles.backText}>‹</Text>
+        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
+          <MaterialCommunityIcons name="arrow-left" size={20} color={colors.surface} />
         </TouchableOpacity>
-        <View>
+        <View style={styles.headerCopy}>
+          <Text style={styles.eyebrow}>ALIM WORKSPACE</Text>
           <Text style={styles.title}>Teaching Attendance</Text>
           <Text style={styles.subtitle}>Mark attendance for completed Quran lessons</Text>
         </View>
@@ -207,36 +230,44 @@ const AlimTeachingAttendance = ({ navigation }) => {
 
 export default AlimTeachingAttendance;
 
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.canvas },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 14, backgroundColor: colors.brand },
-  backText: { color: colors.surface, fontSize: 28 },
-  title: { color: colors.surface, fontSize: 18, fontWeight: '700' },
-  subtitle: { color: colors.brandSoft, fontSize: 12, marginTop: 3 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium, paddingHorizontal: spacing.large, paddingVertical: spacing.large, backgroundColor: HERO },
+  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.16)' },
+  headerCopy: { flex: 1 },
+  eyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
+  title: { color: colors.surface, fontSize: 20, lineHeight: 25, fontWeight: '800', marginTop: 2 },
+  subtitle: { color: HERO_SOFT_TEXT, fontSize: 12, marginTop: 2 },
   loading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  list: { padding: 14, flexGrow: 1 },
-  lessonRow: { padding: 14, marginBottom: 9, backgroundColor: colors.surface, borderRadius: 8, borderWidth: 1, borderColor: colors.border },
-  lessonInfo: { marginBottom: 12 },
-  studentName: { color: colors.text, fontSize: 15, fontWeight: '700' },
-  lessonDate: { color: colors.textSecondary, fontSize: 12, marginTop: 4 },
-  lessonStatus: { color: colors.muted, fontSize: 11, marginTop: 3, textTransform: 'capitalize' },
-  attendanceStatus: { color: colors.brand, fontSize: 12, fontWeight: '600', marginTop: 5, textTransform: 'capitalize' },
-  profileButton: { minHeight: 38, justifyContent: 'center', alignItems: 'center', borderRadius: 6, borderWidth: 1, borderColor: colors.brand, marginBottom: 10 },
-  profileButtonText: { color: colors.brand, fontSize: 13, fontWeight: '700' },
-  actions: { flexDirection: 'row', gap: 8 },
-  actionButton: { flex: 1, minHeight: 40, justifyContent: 'center', alignItems: 'center', borderRadius: 6 },
-  presentButton: { backgroundColor: colors.brandSoft },
-  absentButton: { backgroundColor: colors.dangerSoft },
+  list: { padding: spacing.large, flexGrow: 1 },
+  lessonRow: { padding: spacing.large, marginBottom: spacing.medium, backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW },
+  lessonHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.medium, marginBottom: spacing.medium },
+  avatar: { width: 52, height: 52, borderRadius: radius.pill, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: colors.surface, fontSize: 16, fontWeight: '800' },
+  lessonInfo: { flex: 1 },
+  studentName: { color: colors.text, fontSize: 16, fontWeight: '800' },
+  lessonDate: { color: colors.textSecondary, fontSize: 13, marginTop: spacing.xsmall },
+  lessonStatus: { color: colors.muted, fontSize: 12, marginTop: 3, textTransform: 'capitalize' },
+  attendanceStatus: { color: colors.brand, backgroundColor: colors.brandSoft, alignSelf: 'flex-start', fontSize: 12, fontWeight: '800', marginTop: spacing.small, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, overflow: 'hidden', textTransform: 'capitalize' },
+  profileButton: { minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingVertical: 13, borderRadius: radius.control, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.successSoft, marginBottom: spacing.medium },
+  profileButtonText: { color: colors.brand, fontSize: 14, fontWeight: '800' },
+  actions: { flexDirection: 'row', gap: spacing.xsmall, padding: spacing.xsmall, borderRadius: radius.control, backgroundColor: colors.surfaceAlt },
+  actionButton: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingVertical: 13, borderRadius: radius.small },
+  presentButton: { backgroundColor: 'transparent' },
+  absentButton: { backgroundColor: 'transparent' },
   selectedButton: { backgroundColor: colors.brand },
   selectedAbsentButton: { backgroundColor: colors.danger },
-  actionText: { color: colors.brand, fontSize: 13, fontWeight: '700' },
+  actionText: { color: colors.brand, fontSize: 14, fontWeight: '800' },
+  absentText: { color: colors.danger },
   selectedActionText: { color: colors.surface },
   buttonDisabled: { opacity: 0.5 },
-  retryButton: { marginTop: 16, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 6, backgroundColor: colors.brand },
-  retryButtonText: { color: colors.surface, fontSize: 13, fontWeight: '700' },
-  completeButton: { minHeight: 40, justifyContent: 'center', alignItems: 'center', borderRadius: 6, backgroundColor: colors.brandSoft },
-  completeButtonText: { color: colors.brand, fontSize: 13, fontWeight: '700' },
-  empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 28 },
-  emptyTitle: { color: colors.text, fontSize: 16, fontWeight: '700', textAlign: 'center' },
-  emptyText: { color: colors.muted, fontSize: 13, textAlign: 'center', marginTop: 8, lineHeight: 19 },
+  retryButton: { marginTop: spacing.large, minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.xlarge, paddingVertical: 13, borderRadius: radius.control, backgroundColor: colors.brand },
+  retryButtonText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  completeButton: { minHeight: 52, justifyContent: 'center', alignItems: 'center', padding: 15, borderRadius: radius.control, backgroundColor: colors.brand },
+  completeButtonText: { color: colors.surface, fontSize: 15, fontWeight: '800' },
+  empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.xlarge, margin: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface },
+  emptyTitle: { color: colors.text, fontSize: 17, fontWeight: '800', textAlign: 'center' },
+  emptyText: { color: colors.muted, fontSize: 14, textAlign: 'center', marginTop: spacing.small, lineHeight: 20 },
 });
+

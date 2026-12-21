@@ -1,9 +1,7 @@
-import { colors } from '../theme';
-import React, { useState, useContext } from 'react';
+import React, {useState, useContext} from 'react';
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
@@ -11,10 +9,12 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { AuthContext } from '../context/AuthContext';
+import {AuthContext} from '../context/AuthContext';
 import Logo from '../assets/images/Logo';
+import {Card, Chip, PrimaryButton, ScreenHeader, TextField} from '../components/ui';
+import {colors, radius, shadows, spacing, typography} from '../theme';
 
-const SignupScreen = ({ navigation }) => {
+const SignupScreen = ({navigation}) => {
   const [selectedRole, setSelectedRole] = useState('Customer');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -25,7 +25,7 @@ const SignupScreen = ({ navigation }) => {
 
   const fiqhOptions = ['Hanafi', 'Shafi', 'Maliki', 'Hanbali'];
   const [loading, setLoading] = useState(false);
-  const { register } = useContext(AuthContext);
+  const {register} = useContext(AuthContext);
 
   const handleSignup = async () => {
     if (!fullName || !email || !password || !phoneNumber || !city || !selectedFiqh) {
@@ -57,7 +57,7 @@ const SignupScreen = ({ navigation }) => {
         fiqh: selectedFiqh,
       });
       Alert.alert('Success', 'Account created successfully!', [
-        { text: 'OK', onPress: () => navigation.navigate('Login') }
+        {text: 'OK', onPress: () => navigation.navigate('Login')},
       ]);
     } catch (error) {
       Alert.alert('Registration failed', error.message || 'Unable to create account');
@@ -69,120 +69,97 @@ const SignupScreen = ({ navigation }) => {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Back Button */}
-        <TouchableOpacity 
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={styles.backButtonText}>← Back</Text>
-        </TouchableOpacity>
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled">
+        <ScreenHeader onBack={() => navigation.goBack()} style={styles.topBar} />
 
         {/* Header */}
         <View style={styles.headerContainer}>
-          <Logo size={72} style={styles.headerLogo} />
+          <View style={styles.logoCircle}>
+            <Logo size={60} />
+          </View>
           <Text style={styles.title}>Create Account</Text>
           <Text style={styles.subtitle}>Join Alim Online</Text>
         </View>
 
-        {/* Form Container */}
-        <View style={styles.formContainer}>
-          {/* Select Role Section */}
+        {/* Form */}
+        <Card style={styles.formCard}>
+          {/* Select Role */}
           <View style={styles.sectionContainer}>
             <Text style={styles.sectionTitle}>Select Role</Text>
             <View style={styles.roleContainer}>
-              <TouchableOpacity
-                style={[
-                  styles.roleButton,
-                  selectedRole === 'Customer' && styles.roleButtonActive
-                ]}
+              <Chip
+                label="Customer"
+                selected={selectedRole === 'Customer'}
                 onPress={() => setSelectedRole('Customer')}
-              >
-                <Text style={[
-                  styles.roleText,
-                  selectedRole === 'Customer' && styles.roleTextActive
-                ]}>Customer</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.roleButton,
-                  selectedRole === 'Alim' && styles.roleButtonActive
-                ]}
+                style={styles.roleChip}
+                accessibilityLabel="Register as customer"
+              />
+              <Chip
+                label="Alim"
+                selected={selectedRole === 'Alim'}
                 onPress={() => setSelectedRole('Alim')}
-              >
-                <Text style={[
-                  styles.roleText,
-                  selectedRole === 'Alim' && styles.roleTextActive
-                ]}>Alim</Text>
-              </TouchableOpacity>
+                style={styles.roleChip}
+                accessibilityLabel="Register as Alim"
+              />
             </View>
           </View>
 
-          {/* Full Name */}
-          <View style={styles.inputContainer}>
-            <Text style={styles.label}>Full Name</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter your full name"
-              placeholderTextColor={colors.muted}
-              value={fullName}
-              onChangeText={setFullName}
-            />
-          </View>
+          <TextField
+            label="Full Name"
+            placeholder="Enter your full name"
+            value={fullName}
+            onChangeText={setFullName}
+            autoComplete="name"
+            textContentType="name"
+            returnKeyType="next"
+          />
 
-          {/* Email */}
-          <View style={styles.inputContainer}>
-            <Text style={styles.label}>Email</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter your email"
-              placeholderTextColor={colors.muted}
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
-          </View>
+          <TextField
+            label="Email"
+            placeholder="Enter your email"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            textContentType="emailAddress"
+            returnKeyType="next"
+          />
 
-          {/* Password */}
-          <View style={styles.inputContainer}>
-            <Text style={styles.label}>Password</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Create a password"
-              placeholderTextColor={colors.muted}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-            />
-          </View>
+          <TextField
+            label="Password"
+            placeholder="Create a password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="new-password"
+            textContentType="newPassword"
+            returnKeyType="next"
+          />
 
-          {/* Phone Number */}
-          <View style={styles.inputContainer}>
-            <Text style={styles.label}>Phone Number</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="+92 300 1234567"
-              placeholderTextColor={colors.muted}
-              value={phoneNumber}
-              onChangeText={setPhoneNumber}
-              keyboardType="phone-pad"
-            />
-          </View>
+          <TextField
+            label="Phone Number"
+            placeholder="+92 300 1234567"
+            value={phoneNumber}
+            onChangeText={setPhoneNumber}
+            keyboardType="phone-pad"
+            autoComplete="tel"
+            textContentType="telephoneNumber"
+            returnKeyType="next"
+          />
 
-          {/* City */}
-          <View style={styles.inputContainer}>
-            <Text style={styles.label}>City</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter your city"
-              placeholderTextColor={colors.muted}
-              value={city}
-              onChangeText={setCity}
-            />
-          </View>
+          <TextField
+            label="City"
+            placeholder="Enter your city"
+            value={city}
+            onChangeText={setCity}
+            autoComplete="postal-address-locality"
+            returnKeyType="done"
+          />
 
           {/* Select Fiqh */}
           <View style={styles.sectionContainer}>
@@ -191,40 +168,35 @@ const SignupScreen = ({ navigation }) => {
               Choose your Islamic school of thought
             </Text>
             <View style={styles.fiqhContainer}>
-              {fiqhOptions.map((fiqh) => (
-                <TouchableOpacity
+              {fiqhOptions.map(fiqh => (
+                <Chip
                   key={fiqh}
-                  style={[
-                    styles.fiqhButton,
-                    selectedFiqh === fiqh && styles.fiqhButtonActive
-                  ]}
+                  label={fiqh}
+                  selected={selectedFiqh === fiqh}
                   onPress={() => setSelectedFiqh(fiqh)}
-                >
-                  <Text style={[
-                    styles.fiqhText,
-                    selectedFiqh === fiqh && styles.fiqhTextActive
-                  ]}>{fiqh}</Text>
-                </TouchableOpacity>
+                />
               ))}
             </View>
           </View>
 
-          {/* Create Account Button */}
-          <TouchableOpacity
-            style={[styles.createButton, loading && styles.disabledButton]}
+          <PrimaryButton
+            title={loading ? 'Creating account...' : 'Create Account'}
             onPress={handleSignup}
             disabled={loading}
-          >
-            <Text style={styles.createButtonText}>{loading ? 'Creating account...' : 'Create Account'}</Text>
-          </TouchableOpacity>
+            loading={loading}
+          />
+        </Card>
 
-          {/* Login Link */}
-          <View style={styles.loginContainer}>
-            <Text style={styles.loginText}>Already have an account? </Text>
-            <TouchableOpacity onPress={() => navigation.navigate('Login')}>
-              <Text style={styles.loginLink}>Login</Text>
-            </TouchableOpacity>
-          </View>
+        {/* Login Link */}
+        <View style={styles.loginContainer}>
+          <Text style={styles.loginText}>Already have an account? </Text>
+          <TouchableOpacity
+            style={styles.linkButton}
+            onPress={() => navigation.navigate('Login')}
+            accessibilityRole="button"
+            accessibilityLabel="Login to existing account">
+            <Text style={styles.loginLink}>Login</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -236,157 +208,91 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.canvas,
   },
-  backButton: {
-    marginTop: 50,
-    marginLeft: 20,
-    padding: 10,
+  scrollContent: {
+    paddingBottom: spacing.xxlarge,
   },
-  backButtonText: {
-    fontSize: 16,
-    color: colors.brand,
-    fontWeight: '600',
+  topBar: {
+    paddingTop: 50,
+    paddingBottom: 0,
   },
   headerContainer: {
     alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 30,
+    marginTop: spacing.large,
+    marginBottom: spacing.xlarge,
+    paddingHorizontal: spacing.xlarge,
   },
-  headerLogo: {
-    marginBottom: 12,
+  logoCircle: {
+    width: 88,
+    height: 88,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    marginBottom: spacing.large,
+    ...shadows.card,
   },
   title: {
-    fontSize: 32,
-    fontWeight: 'bold',
+    ...typography.h1,
     color: colors.brand,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   subtitle: {
-    fontSize: 16,
+    ...typography.body,
     color: colors.muted,
   },
-  formContainer: {
-    paddingHorizontal: 25,
+  formCard: {
+    marginHorizontal: 20,
+    padding: spacing.xlarge,
   },
   sectionContainer: {
-    marginBottom: 25,
+    marginBottom: spacing.xlarge,
   },
   sectionTitle: {
+    ...typography.label,
     fontSize: 16,
-    fontWeight: '600',
-    color: colors.text,
-    marginBottom: 12,
+    marginBottom: spacing.medium,
   },
   roleContainer: {
     flexDirection: 'row',
-    gap: 15,
+    gap: spacing.medium,
   },
-  roleButton: {
+  roleChip: {
     flex: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-  },
-  roleButtonActive: {
-    backgroundColor: colors.brand,
-    borderColor: colors.brand,
-  },
-  roleText: {
-    fontSize: 16,
-    color: colors.muted,
-    fontWeight: '500',
-  },
-  roleTextActive: {
-    color: colors.surface,
-  },
-  inputContainer: {
-    marginBottom: 20,
-  },
-  label: {
-    fontSize: 14,
-    color: colors.text,
-    marginBottom: 8,
-    fontWeight: '500',
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    paddingHorizontal: 15,
-    paddingVertical: 12,
-    fontSize: 16,
-    backgroundColor: colors.surface,
+    minHeight: 52,
+    borderRadius: radius.control,
   },
   fiqhSubtitle: {
-    fontSize: 13,
+    ...typography.bodySmall,
     color: colors.muted,
-    marginBottom: 12,
+    marginTop: -spacing.small,
+    marginBottom: spacing.medium,
   },
   fiqhContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
-  },
-  fiqhButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 25,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    marginRight: 10,
-    marginBottom: 10,
-  },
-  fiqhButtonActive: {
-    backgroundColor: colors.brand,
-    borderColor: colors.brand,
-  },
-  fiqhText: {
-    fontSize: 14,
-    color: colors.muted,
-    fontWeight: '500',
-  },
-  fiqhTextActive: {
-    color: colors.surface,
-  },
-  createButton: {
-    backgroundColor: colors.brand,
-    paddingVertical: 16,
-    borderRadius: 10,
-    alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 20,
-    shadowColor: colors.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  createButtonText: {
-    color: colors.surface,
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  disabledButton: {
-    opacity: 0.6,
+    gap: spacing.medium,
   },
   loginContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 40,
+    marginTop: spacing.large,
+    paddingHorizontal: 20,
   },
   loginText: {
     color: colors.muted,
     fontSize: 14,
   },
+  linkButton: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
   loginLink: {
     color: colors.brand,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
   },
 });
 

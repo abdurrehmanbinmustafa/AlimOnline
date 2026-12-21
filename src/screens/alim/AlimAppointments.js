@@ -1,4 +1,18 @@
-import { colors } from '../../theme';
+import { colors, radius, spacing, shadows } from '../../theme';
+
+// Preview-design tokens; fallbacks keep this screen correct until the
+// upgraded theme (hero/gold/borderSoft + shadows) lands.
+const HERO = colors.hero || '#0B4D33';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const HERO_SOFT_TEXT = '#BFE3CF';
+const CARD_SHADOW = (shadows && shadows.card) || {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useCallback, useContext, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,6 +28,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { appointmentsApi } from '../../api/api';
 import { AuthContext } from '../../context/AuthContext';
 import BottomNavigation from '../../components/BottomNavigation';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 const ACTIVE_STATUSES = ['scheduled', 'accepted'];
 
@@ -163,7 +178,7 @@ const AlimAppointmentsScreen = ({ navigation }) => {
           <View style={styles.avatar}>
             <Text style={styles.avatarText}>{initialsOf(name)}</Text>
           </View>
-          <View style={styles.headerCopy}>
+          <View style={styles.cardHeaderCopy}>
             <Text style={styles.name}>{name}</Text>
             <View style={styles.tag}>
               <Text style={styles.tagText}>{serviceNameOf(item)}</Text>
@@ -176,18 +191,24 @@ const AlimAppointmentsScreen = ({ navigation }) => {
               (status === 'cancelled' || status === 'rejected') && styles.statusCancelled,
             ]}
           >
-            <Text style={styles.statusText}>
+            <Text
+              style={[
+                styles.statusText,
+                status === 'completed' && styles.statusTextCompleted,
+                (status === 'cancelled' || status === 'rejected') && styles.statusTextCancelled,
+              ]}
+            >
               {status.charAt(0).toUpperCase() + status.slice(1)}
             </Text>
           </View>
         </View>
         <View style={styles.divider} />
         <View style={styles.detailRow}>
-          <Text style={styles.detailIcon}>📅</Text>
+          <View style={styles.detailIcon}><MaterialCommunityIcons name="calendar-outline" size={17} color={colors.brand} /></View>
           <Text style={styles.detailText}>{formatDate(item.appointmentDate)}</Text>
         </View>
         <View style={styles.detailRow}>
-          <Text style={styles.detailIcon}>⏰</Text>
+          <View style={styles.detailIcon}><MaterialCommunityIcons name="clock-outline" size={17} color={colors.brand} /></View>
           <Text style={styles.detailText}>{formatTime(item.appointmentTime)}</Text>
         </View>
         {isActive && (
@@ -213,13 +234,15 @@ const AlimAppointmentsScreen = ({ navigation }) => {
     <SafeAreaView style={styles.container}>
       <View style={styles.topBar}>
         <TouchableOpacity
+          style={styles.backButton}
           onPress={() => navigation.goBack()}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <Text style={styles.back}>←</Text>
+          <MaterialCommunityIcons name="arrow-left" size={20} color={colors.surface} />
         </TouchableOpacity>
-        <View>
+        <View style={styles.headerCopy}>
+          <Text style={styles.eyebrow}>ALIM WORKSPACE</Text>
           <Text style={styles.title}>My Appointments</Text>
           <Text style={styles.subtitle}>
             {loading && appointments.length === 0
@@ -260,7 +283,7 @@ const AlimAppointmentsScreen = ({ navigation }) => {
           }
           ListEmptyComponent={
             <View style={styles.centerState}>
-              <Text style={styles.emptyEmoji}>📅</Text>
+              <View style={styles.emptyIcon}><MaterialCommunityIcons name="calendar-blank-outline" size={30} color={colors.brand} /></View>
               <Text style={styles.stateTitle}>No appointments yet</Text>
               <Text style={styles.stateText}>
                 Accepted requests will appear here as appointments.
@@ -276,93 +299,44 @@ const AlimAppointmentsScreen = ({ navigation }) => {
 
 export default AlimAppointmentsScreen;
 
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.canvas, paddingHorizontal: 16 },
-  topBar: { flexDirection: 'row', alignItems: 'center', marginVertical: 10 },
-  back: { fontSize: 26, color: colors.text },
-  title: { fontSize: 18, fontWeight: 'bold', color: colors.text, marginLeft: 10 },
-  subtitle: { fontSize: 12, color: colors.muted, marginLeft: 10 },
-  listContent: { paddingBottom: 16, flexGrow: 1 },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    padding: 14,
-    marginBottom: 12,
-    elevation: 2,
-  },
-  completedCard: {
-    backgroundColor: colors.brandSoft,
-    borderColor: colors.brandSoft,
-    borderWidth: 1,
-  },
+  container: { flex: 1, backgroundColor: colors.canvas, paddingHorizontal: spacing.large },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium, marginTop: spacing.medium, marginBottom: spacing.large, padding: spacing.large, borderRadius: radius.surface, backgroundColor: HERO, ...CARD_SHADOW },
+  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.16)' },
+  headerCopy: { flex: 1, minWidth: 0 },
+  eyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
+  title: { fontSize: 20, lineHeight: 25, fontWeight: '800', color: colors.surface, marginTop: 2 },
+  subtitle: { fontSize: 12, color: HERO_SOFT_TEXT, marginTop: 2 },
+  listContent: { paddingBottom: spacing.large, flexGrow: 1 },
+  card: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, padding: spacing.large, marginBottom: spacing.medium, ...CARD_SHADOW },
+  completedCard: { backgroundColor: colors.successSoft, borderColor: BORDER_SOFT },
   headerRow: { flexDirection: 'row', alignItems: 'center' },
-  headerCopy: { flex: 1, marginLeft: 10 },
-  avatar: {
-    width: 45,
-    height: 45,
-    borderRadius: 25,
-    backgroundColor: colors.brand,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarText: { color: colors.surface, fontWeight: 'bold' },
-  name: { fontWeight: '600', fontSize: 14, color: colors.text },
-  tag: {
-    backgroundColor: colors.brandSoft,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 8,
-    marginTop: 3,
-    alignSelf: 'flex-start',
-  },
-  tagText: { fontSize: 11, color: colors.brand },
-  statusBadge: {
-    backgroundColor: colors.brandSoft,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-  },
-  statusCompleted: { backgroundColor: colors.surfaceAlt },
+  cardHeaderCopy: { flex: 1, marginLeft: spacing.medium },
+  avatar: { width: 52, height: 52, borderRadius: radius.pill, backgroundColor: colors.brand, justifyContent: 'center', alignItems: 'center' },
+  avatarText: { color: colors.surface, fontWeight: '800', fontSize: 16 },
+  name: { fontWeight: '800', fontSize: 16, color: colors.text },
+  tag: { backgroundColor: colors.brandSoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, marginTop: 5, alignSelf: 'flex-start' },
+  tagText: { fontSize: 11, fontWeight: '700', color: colors.brand },
+  statusBadge: { backgroundColor: colors.brandSoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill },
+  statusCompleted: { backgroundColor: colors.successSoft, borderWidth: 1, borderColor: BORDER_SOFT },
   statusCancelled: { backgroundColor: colors.dangerSoft },
-  statusText: { fontSize: 11, color: colors.brand, fontWeight: '600' },
-  divider: { height: 1, backgroundColor: colors.border, marginVertical: 10 },
-  detailRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
-  detailIcon: { fontSize: 16, marginRight: 8 },
-  detailText: { fontSize: 13, color: colors.textSecondary },
-  completeBtn: {
-    backgroundColor: colors.brand,
-    padding: 12,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 8,
-    minHeight: 44,
-  },
-  completeBtnDisabled: { opacity: 0.6 },
-  completeText: { color: colors.surface, fontWeight: '600' },
-  centerState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 50,
-    paddingHorizontal: 24,
-  },
-  emptyEmoji: { fontSize: 50, marginBottom: 16 },
-  stateTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: colors.textSecondary,
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  stateText: { fontSize: 14, color: colors.muted, textAlign: 'center', marginTop: 8 },
-  errorText: { color: colors.danger, fontSize: 13, marginBottom: 10 },
-  retryBtn: {
-    marginTop: 16,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
-    backgroundColor: colors.brand,
-  },
-  retryText: { color: colors.surface, fontWeight: '700' },
+  statusText: { fontSize: 11, color: colors.brand, fontWeight: '800' },
+  statusTextCompleted: { color: colors.success },
+  statusTextCancelled: { color: colors.danger },
+  divider: { height: 1, backgroundColor: BORDER_SOFT, marginVertical: spacing.medium },
+  detailRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.small, gap: spacing.medium },
+  detailIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: radius.small, backgroundColor: colors.successSoft },
+  detailText: { fontSize: 14, color: colors.textSecondary },
+  completeBtn: { backgroundColor: colors.brand, padding: 15, borderRadius: radius.control, justifyContent: 'center', alignItems: 'center', marginTop: spacing.medium, minHeight: 52 },
+  completeBtnDisabled: { opacity: 0.55 },
+  completeText: { color: colors.surface, fontSize: 15, fontWeight: '800' },
+  centerState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xlarge, marginBottom: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface },
+  emptyIcon: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.brandSoft, marginBottom: spacing.large },
+  stateTitle: { fontSize: 17, fontWeight: '800', color: colors.text, marginBottom: spacing.small, textAlign: 'center' },
+  stateText: { fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center', marginTop: spacing.small },
+  errorText: { color: colors.danger, fontSize: 13, lineHeight: 18, marginBottom: spacing.medium, padding: spacing.medium, borderRadius: radius.control, backgroundColor: colors.dangerSoft, overflow: 'hidden' },
+  retryBtn: { marginTop: spacing.large, minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.xlarge, paddingVertical: 13, borderRadius: radius.control, backgroundColor: colors.brand },
+  retryText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
 });
+

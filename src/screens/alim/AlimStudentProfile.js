@@ -1,4 +1,18 @@
-import { colors } from '../../theme';
+import { colors, radius, spacing, shadows } from '../../theme';
+
+// Preview-design tokens; fallbacks keep this screen correct until the
+// upgraded theme (hero/gold/borderSoft + shadows) lands.
+const HERO = colors.hero || '#0B4D33';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const HERO_SOFT_TEXT = '#BFE3CF';
+const CARD_SHADOW = (shadows && shadows.card) || {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useCallback, useContext, useState } from 'react';
 import {
   ActivityIndicator,
@@ -13,6 +27,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { AuthContext } from '../../context/AuthContext';
 import { teachingApi } from '../../api/api';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 const formatDate = (value) => {
   const date = new Date(value);
@@ -75,12 +90,13 @@ const AlimStudentProfile = ({ navigation, route }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+      <StatusBar backgroundColor={HERO} barStyle="light-content" />
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button">
-          <Text style={styles.backText}>‹</Text>
+        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
+          <MaterialCommunityIcons name="arrow-left" size={20} color={colors.surface} />
         </TouchableOpacity>
-        <View>
+        <View style={styles.headerCopy}>
+          <Text style={styles.eyebrow}>QURAN TEACHING</Text>
           <Text style={styles.title}>Student Profile</Text>
           <Text style={styles.subtitle}>Quran learning details</Text>
         </View>
@@ -161,7 +177,7 @@ const AlimStudentProfile = ({ navigation, route }) => {
                     {lesson.attendanceStatus ? ` · ${lesson.attendanceStatus}` : ''}
                   </Text>
                 </View>
-                <Text style={styles.lessonStatus}>{lesson.status || 'Scheduled'}</Text>
+                <View style={styles.lessonStatusBadge}><Text style={styles.lessonStatus}>{lesson.status || 'Scheduled'}</Text></View>
               </View>
             )) : (
               <Text style={styles.emptyText}>No Quran Teaching sessions found.</Text>
@@ -175,30 +191,35 @@ const AlimStudentProfile = ({ navigation, route }) => {
 
 export default AlimStudentProfile;
 
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.canvas },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 14, backgroundColor: colors.brand },
-  backText: { color: colors.surface, fontSize: 28 },
-  title: { color: colors.surface, fontSize: 18, fontWeight: '700' },
-  subtitle: { color: colors.brandSoft, fontSize: 12, marginTop: 3 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium, paddingHorizontal: spacing.large, paddingVertical: spacing.large, backgroundColor: HERO },
+  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.16)' },
+  headerCopy: { flex: 1 },
+  eyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
+  title: { color: colors.surface, fontSize: 20, lineHeight: 25, fontWeight: '800', marginTop: 2 },
+  subtitle: { color: HERO_SOFT_TEXT, fontSize: 12, marginTop: 2 },
   loading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  content: { padding: 16, paddingBottom: 28 },
-  profileCard: { alignItems: 'center', padding: 22, marginBottom: 14, backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.border },
-  avatar: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brandSoft, marginBottom: 10 },
-  avatarText: { color: colors.brand, fontSize: 20, fontWeight: '700' },
-  name: { color: colors.text, fontSize: 20, fontWeight: '700' },
-  contact: { color: colors.textSecondary, fontSize: 13, marginTop: 5 },
-  section: { padding: 16, marginBottom: 12, backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.border },
-  sectionTitle: { color: colors.brand, fontSize: 15, fontWeight: '700', marginBottom: 10 },
-  detailValue: { color: colors.text, fontSize: 15, fontWeight: '600' },
-  ayahValue: { color: colors.brandDark, fontSize: 16, fontWeight: '700', marginTop: 5 },
-  detailCaption: { color: colors.muted, fontSize: 12, marginTop: 5 },
-  emptyText: { color: colors.muted, fontSize: 13, lineHeight: 19 },
-  lessonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border },
+  content: { padding: spacing.large, paddingBottom: spacing.xlarge },
+  profileCard: { alignItems: 'center', padding: spacing.xlarge, marginBottom: spacing.medium, backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW },
+  avatar: { width: 72, height: 72, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand, marginBottom: spacing.medium },
+  avatarText: { color: colors.surface, fontSize: 24, fontWeight: '800' },
+  name: { color: colors.text, fontSize: 21, fontWeight: '800', textAlign: 'center' },
+  contact: { color: colors.brand, backgroundColor: colors.brandSoft, fontSize: 13, fontWeight: '700', marginTop: spacing.small, paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, overflow: 'hidden' },
+  section: { padding: spacing.large, marginBottom: spacing.medium, backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW },
+  sectionTitle: { color: colors.brand, fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginBottom: spacing.medium },
+  detailValue: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  ayahValue: { color: HERO, fontSize: 17, fontWeight: '800', marginTop: spacing.small },
+  detailCaption: { color: colors.muted, fontSize: 13, marginTop: 5 },
+  emptyText: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  lessonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.medium, paddingVertical: spacing.medium, borderTopWidth: 1, borderTopColor: BORDER_SOFT },
   lessonCopy: { flex: 1 },
-  lessonStatus: { color: colors.brand, fontSize: 12, fontWeight: '700', textTransform: 'capitalize' },
-  messageContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  errorText: { color: colors.danger, textAlign: 'center', fontSize: 14 },
-  retryButton: { marginTop: 14, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 6, backgroundColor: colors.brand },
-  retryText: { color: colors.surface, fontSize: 13, fontWeight: '700' },
+  lessonStatusBadge: { backgroundColor: colors.brandSoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill },
+  lessonStatus: { color: colors.brand, fontSize: 11, fontWeight: '800', textTransform: 'capitalize' },
+  messageContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xlarge, margin: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface },
+  errorText: { color: colors.danger, textAlign: 'center', fontSize: 15, lineHeight: 21 },
+  retryButton: { marginTop: spacing.large, minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.xlarge, paddingVertical: 13, borderRadius: radius.control, backgroundColor: colors.brand },
+  retryText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
 });
+

@@ -1,4 +1,20 @@
-import { colors } from '../../theme';
+import { colors, radius, spacing, shadows } from '../../theme';
+
+// Preview-design tokens; fallbacks keep this screen correct until the
+// upgraded theme (hero/gold/borderSoft + shadows) lands.
+const HERO = colors.hero || '#0B4D33';
+const GOLD = colors.gold || '#E8A13A';
+const GOLD_TEXT = '#7A5210';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const HERO_SOFT_TEXT = '#BFE3CF';
+const CARD_SHADOW = (shadows && shadows.card) || {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useCallback, useContext, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -18,6 +34,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { AuthContext } from '../../context/AuthContext';
 import { appointmentsApi, ratingsApi } from '../../api/api';
 import BottomNavigation from '../../components/BottomNavigation';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 // Ratings arrive as numbers but clamp/round defensively before repeating.
 const clampRating = (value) => {
@@ -66,11 +83,11 @@ const AppointmentCard = ({ item, onOpenFeedback, onGiveFeedback }) => (
 
     <View style={styles.detailsContainer}>
       <View style={styles.detailRow}>
-        <Text style={styles.detailIcon}>📅</Text>
+        <View style={styles.detailIcon}><MaterialCommunityIcons name="calendar-outline" size={17} color={colors.brand} /></View>
         <Text style={styles.detailText}>{formatDate(item.appointmentDate)}</Text>
       </View>
       <View style={styles.detailRow}>
-        <Text style={styles.detailIcon}>⏰</Text>
+        <View style={styles.detailIcon}><MaterialCommunityIcons name="clock-outline" size={17} color={colors.brand} /></View>
         <Text style={styles.detailText}>{formatTime(item.appointmentTime)}</Text>
       </View>
     </View>
@@ -163,7 +180,7 @@ const CompletedAppointments = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+      <StatusBar backgroundColor={HERO} barStyle="light-content" />
       
       {/* Header */}
       <View style={styles.header}>
@@ -171,9 +188,12 @@ const CompletedAppointments = ({ navigation }) => {
           style={styles.backButton}
           onPress={() => navigation.goBack()}
         >
-          <Text style={styles.backButtonText}>←</Text>
+          <MaterialCommunityIcons name="arrow-left" size={20} color={colors.surface} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>History</Text>
+        <View style={styles.headerCopy}>
+          <Text style={styles.eyebrow}>ALIM WORKSPACE</Text>
+          <Text style={styles.headerTitle}>History</Text>
+        </View>
         <TouchableOpacity
           style={styles.headerFeedbackButton}
           onPress={() => {
@@ -311,7 +331,7 @@ const CompletedAppointments = ({ navigation }) => {
             <Text style={styles.modalService}>Share feedback after your completed session.</Text>
             <View style={styles.ratingStars}>
               {[1, 2, 3, 4, 5].map((rating) => (
-                <TouchableOpacity key={rating} onPress={() => setSelectedRating(rating)} accessibilityRole="button" accessibilityLabel={`${rating} stars`}>
+                <TouchableOpacity key={rating} style={styles.ratingStarButton} onPress={() => setSelectedRating(rating)} accessibilityRole="button" accessibilityLabel={`${rating} stars`}>
                   <Text style={[styles.ratingStar, rating <= selectedRating && styles.ratingStarSelected]}>★</Text>
                 </TouchableOpacity>
               ))}
@@ -326,11 +346,11 @@ const CompletedAppointments = ({ navigation }) => {
               maxLength={500}
             />
             <View style={styles.ratingModalActions}>
-              <TouchableOpacity onPress={() => setRatingAppointment(null)} disabled={savingFeedback}>
+              <TouchableOpacity style={styles.ratingActionButton} onPress={() => setRatingAppointment(null)} disabled={savingFeedback} accessibilityRole="button">
                 <Text style={styles.cancelRating}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={submitFeedback} disabled={savingFeedback}>
-                <Text style={styles.closeFeedbackText}>{savingFeedback ? 'Saving...' : 'Submit feedback'}</Text>
+              <TouchableOpacity style={[styles.ratingActionButton, styles.ratingSubmitButton]} onPress={submitFeedback} disabled={savingFeedback} accessibilityRole="button">
+                <Text style={styles.ratingSubmitText}>{savingFeedback ? 'Saving...' : 'Submit feedback'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -341,260 +361,68 @@ const CompletedAppointments = ({ navigation }) => {
   );
 };
 
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-  },
-  retryButton: {
-    marginTop: 16,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
-    backgroundColor: colors.brand,
-  },
-  retryButtonText: { color: colors.surface, fontWeight: '700' },
-  loadingState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 28,
-  },
-  emptyTitle: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  emptyText: {
-    color: colors.muted,
-    fontSize: 13,
-    textAlign: 'center',
-    marginTop: 8,
-  },
-  header: {
-    backgroundColor: colors.brand,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    elevation: 4,
-    shadowColor: colors.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 2,
-  },
-  backButton: {
-    padding: 8,
-  },
-  backButtonText: {
-    color: colors.surface,
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
-  headerTitle: {
-    color: colors.surface,
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  placeholder: {
-    width: 40,
-  },
-  headerFeedbackButton: {
-    minHeight: 38,
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-  },
-  headerFeedbackText: {
-    color: colors.surface,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  statsContainer: {
-    backgroundColor: colors.brandSoft,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.brandSoft,
-  },
-  statsText: {
-    fontSize: 14,
-    color: colors.brand,
-    fontWeight: '600',
-  },
-  listContainer: {
-    padding: 16,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    padding: 16,
-    marginBottom: 16,
-    elevation: 2,
-    shadowColor: colors.shadow,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  initialsContainer: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: colors.brand,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  initialsText: {
-    color: colors.surface,
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
-  infoContainer: {
-    flex: 1,
-  },
-  name: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: colors.text,
-  },
-  service: {
-    fontSize: 14,
-    color: colors.muted,
-    marginTop: 2,
-  },
-  rating: {
-    fontSize: 14,
-    color: colors.warning,
-  },
-  detailsContainer: {
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: 12,
-    marginBottom: 12,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  detailIcon: {
-    fontSize: 16,
-    marginRight: 8,
-    width: 30,
-  },
-  detailText: {
-    fontSize: 14,
-    color: colors.textSecondary,
-  },
-  feedbackButton: {
-    flex: 1,
-    minHeight: 40,
-    backgroundColor: colors.brandSoft,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.brand,
-  },
-  feedbackButtonText: {
-    color: colors.brand,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  feedbackActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  rateCustomerButton: { flex: 1, minHeight: 40, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8, borderRadius: 8, backgroundColor: colors.brand },
-  rateCustomerText: { color: colors.surface, fontSize: 13, fontWeight: '700' },
-  feedbackSaved: { flex: 1, color: colors.success, fontSize: 12, fontWeight: '700', textAlign: 'center' },
-  modalBackdrop: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: 24,
-    backgroundColor: 'rgba(17, 24, 39, 0.45)',
-  },
-  feedbackModal: {
-    backgroundColor: colors.surface,
-    padding: 20,
-    borderRadius: 10,
-  },
-  modalTitle: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  modalService: {
-    color: colors.muted,
-    fontSize: 13,
-    marginTop: 5,
-  },
-  modalSectionTitle: { color: colors.text, fontSize: 13, fontWeight: '700', marginTop: 14 },
-  modalDivider: { height: 1, backgroundColor: colors.border, marginTop: 16 },
-  modalRating: {
-    color: colors.warning,
-    fontSize: 22,
-    marginTop: 16,
-  },
-  modalFeedback: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: 12,
-  },
-  ratingStars: { flexDirection: 'row', justifyContent: 'center', gap: 10, paddingVertical: 18 },
-  ratingStar: { color: colors.border, fontSize: 34 },
-  ratingStarSelected: { color: colors.warning },
-  reviewInput: { minHeight: 88, padding: 11, borderWidth: 1, borderColor: colors.border, borderRadius: 8, color: colors.text, textAlignVertical: 'top' },
-  ratingModalActions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 20, marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border },
-  cancelRating: { color: colors.muted, fontWeight: '600' },
-  feedbackList: {
-    maxHeight: 320,
-    marginTop: 12,
-  },
-  feedbackListItem: {
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  feedbackListName: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  feedbackListService: {
-    color: colors.muted,
-    fontSize: 12,
-    marginTop: 3,
-  },
-  feedbackListRating: {
-    color: colors.warning,
-    fontSize: 13,
-    marginTop: 4,
-  },
-  closeFeedbackButton: {
-    alignSelf: 'flex-end',
-    minHeight: 42,
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-    marginTop: 14,
-  },
-  closeFeedbackText: {
-    color: colors.brand,
-    fontSize: 14,
-    fontWeight: '700',
-  },
+  container: { flex: 1, backgroundColor: colors.canvas },
+  header: { backgroundColor: HERO, flexDirection: 'row', alignItems: 'center', gap: spacing.medium, paddingVertical: spacing.large, paddingHorizontal: spacing.large },
+  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.16)' },
+  headerCopy: { flex: 1 },
+  eyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
+  headerTitle: { color: colors.surface, fontSize: 20, lineHeight: 25, fontWeight: '800', marginTop: 2 },
+  headerFeedbackButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.medium, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.16)' },
+  headerFeedbackText: { color: colors.surface, fontSize: 12, fontWeight: '800' },
+  statsContainer: { backgroundColor: colors.surface, marginHorizontal: spacing.large, marginTop: spacing.large, padding: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW },
+  statsText: { fontSize: 14, color: HERO, fontWeight: '800' },
+  listContainer: { padding: spacing.large, flexGrow: 1 },
+  card: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, padding: spacing.large, marginBottom: spacing.medium, ...CARD_SHADOW },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.medium },
+  initialsContainer: { width: 52, height: 52, borderRadius: radius.pill, backgroundColor: colors.brand, justifyContent: 'center', alignItems: 'center', marginRight: spacing.medium },
+  initialsText: { color: colors.surface, fontSize: 17, fontWeight: '800' },
+  infoContainer: { flex: 1 },
+  name: { fontSize: 16, fontWeight: '800', color: colors.text },
+  service: { fontSize: 13, fontWeight: '600', color: colors.brand, marginTop: 3, alignSelf: 'flex-start', backgroundColor: colors.brandSoft, paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill, overflow: 'hidden' },
+  rating: { fontSize: 14, fontWeight: '700', color: GOLD },
+  detailsContainer: { borderTopWidth: 1, borderTopColor: BORDER_SOFT, paddingTop: spacing.medium, marginBottom: spacing.medium },
+  detailRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.small, gap: spacing.medium },
+  detailIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: radius.small, backgroundColor: colors.successSoft },
+  detailText: { fontSize: 14, color: colors.textSecondary },
+  feedbackActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium, marginTop: spacing.xsmall },
+  feedbackButton: { flex: 1, minHeight: 48, backgroundColor: colors.brandSoft, paddingHorizontal: spacing.small, paddingVertical: 13, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
+  feedbackButtonText: { color: colors.brand, fontSize: 14, fontWeight: '800' },
+  rateCustomerButton: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.small, paddingVertical: 13, borderRadius: radius.control, backgroundColor: colors.brand },
+  rateCustomerText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  feedbackSaved: { flex: 1, color: colors.success, backgroundColor: colors.successSoft, fontSize: 12, fontWeight: '800', textAlign: 'center', paddingVertical: 10, borderRadius: radius.pill, overflow: 'hidden' },
+  loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.medium, padding: spacing.xlarge },
+  emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xlarge, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface },
+  emptyTitle: { color: colors.text, fontSize: 17, fontWeight: '800', textAlign: 'center' },
+  emptyText: { color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: spacing.small },
+  retryButton: { marginTop: spacing.large, minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.xlarge, paddingVertical: 13, borderRadius: radius.control, backgroundColor: colors.brand },
+  retryButtonText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  modalBackdrop: { flex: 1, justifyContent: 'center', padding: spacing.xlarge, backgroundColor: 'rgba(11, 77, 51, 0.45)' },
+  feedbackModal: { backgroundColor: colors.surface, padding: spacing.xlarge, borderRadius: radius.surface, ...CARD_SHADOW },
+  modalTitle: { color: colors.text, fontSize: 19, fontWeight: '800' },
+  modalService: { color: colors.muted, fontSize: 13, marginTop: 5 },
+  modalSectionTitle: { color: colors.brand, fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginTop: spacing.large },
+  modalDivider: { height: 1, backgroundColor: BORDER_SOFT, marginTop: spacing.large },
+  modalRating: { color: GOLD, fontSize: 22, marginTop: spacing.small },
+  modalFeedback: { color: colors.textSecondary, fontSize: 14, lineHeight: 21, marginTop: spacing.small },
+  ratingStars: { flexDirection: 'row', justifyContent: 'center', gap: spacing.small, paddingVertical: spacing.large },
+  ratingStarButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.successSoft },
+  ratingStar: { color: BORDER_SOFT, fontSize: 30 },
+  ratingStarSelected: { color: GOLD },
+  reviewInput: { minHeight: 96, padding: spacing.medium, borderWidth: 1, borderColor: BORDER_SOFT, borderRadius: radius.control, backgroundColor: colors.surface, color: colors.text, fontSize: 14, textAlignVertical: 'top' },
+  ratingModalActions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: spacing.medium, marginTop: spacing.large, paddingTop: spacing.medium, borderTopWidth: 1, borderTopColor: BORDER_SOFT },
+  ratingActionButton: { minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.large, paddingVertical: 13, borderRadius: radius.control, backgroundColor: colors.brandSoft },
+  ratingSubmitButton: { backgroundColor: colors.brand },
+  ratingSubmitText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  cancelRating: { color: colors.brand, fontSize: 14, fontWeight: '800' },
+  feedbackList: { maxHeight: 320, marginTop: spacing.medium },
+  feedbackListItem: { minHeight: 56, justifyContent: 'center', paddingVertical: spacing.medium, borderBottomWidth: 1, borderBottomColor: BORDER_SOFT },
+  feedbackListName: { color: colors.text, fontSize: 15, fontWeight: '800' },
+  feedbackListService: { color: colors.muted, fontSize: 12, marginTop: 3 },
+  feedbackListRating: { color: GOLD_TEXT, fontSize: 13, fontWeight: '700', marginTop: spacing.xsmall },
+  closeFeedbackButton: { alignSelf: 'flex-end', minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.large, paddingVertical: 13, marginTop: spacing.large, borderRadius: radius.control, backgroundColor: colors.brand },
+  closeFeedbackText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
 });
 
 export default CompletedAppointments;

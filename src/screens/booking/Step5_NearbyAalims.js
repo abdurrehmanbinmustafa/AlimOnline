@@ -1,4 +1,15 @@
-import { colors } from '../../theme';
+import { colors, radius, spacing } from '../../theme';
+const HERO = colors.hero || '#0B4D33';
+const GOLD = colors.gold || '#C9A227';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const CARD_SHADOW = {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useState, useEffect, useContext, useCallback } from 'react';
 import {
   View,
@@ -381,33 +392,48 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
           setSelectedAlim(item);
         }}
       >
-        <View style={styles.number}>
-          <Text>{index + 1}</Text>
-        </View>
-
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{item.initials}</Text>
+          <View style={styles.number}>
+            <Text style={styles.numberText}>{index + 1}</Text>
+          </View>
         </View>
 
         <View style={styles.cardDetails}>
           <Text style={styles.name}>{item.name}</Text>
-          <Text style={styles.meta}>
-            📍 {item.distanceText}{' '}
-            {item.ratingCount
-              ? `⭐ ${item.rating.toFixed(1)} (${item.ratingCount})`
-              : 'New · no ratings'}
-          </Text>
+          <View style={styles.badgeRow}>
+            <View style={styles.distanceBadge}>
+              <Text style={styles.distanceBadgeText}>📍 {item.distanceText}</Text>
+            </View>
+            <View style={styles.ratingBadge}>
+              <Text style={styles.ratingBadgeText}>
+                {item.ratingCount
+                  ? `⭐ ${item.rating.toFixed(1)} (${item.ratingCount})`
+                  : 'New · no ratings'}
+              </Text>
+            </View>
+          </View>
           <Text style={styles.meta}>⏰ {item.timeSlot}</Text>
           {namaz ? (
-            <Text style={styles.namazText}>
-              🕌 Namaz time — not available at selected time ({namaz.label})
-            </Text>
+            <View style={styles.namazBadge}>
+              <Text style={styles.namazText}>
+                🕌 Namaz time — not available at selected time ({namaz.label})
+              </Text>
+            </View>
           ) : null}
           <Text style={styles.location}>{item.area}</Text>
         </View>
 
+        {isSelected && !namaz ? (
+          <View style={styles.selectedCheck}>
+            <Text style={styles.selectedCheckText}>✓</Text>
+          </View>
+        ) : null}
+
         <TouchableOpacity
           style={styles.eyeIcon}
+          accessibilityRole="button"
+          accessibilityLabel={`View profile of ${item.name}`}
           onPress={() => showAlimProfile(item)}
         >
           <Text style={styles.eyeText}>👁️</Text>
@@ -438,9 +464,33 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
   if (loading) {
     return (
       <SafeAreaView style={styles.container}>
+        <StatusBar backgroundColor={HERO} barStyle="light-content" />
+        <View style={styles.header}>
+          <TouchableOpacity
+            style={styles.backButton}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => navigation.goBack()}>
+            <Text style={styles.back}>‹</Text>
+          </TouchableOpacity>
+          <View style={styles.headerCopy}>
+            <Text style={styles.title}>Nearby Alims</Text>
+            <Text style={styles.step}>Step 5 of 5</Text>
+          </View>
+        </View>
+        <View style={styles.progressWrapper}>
+          {[1, 2, 3, 4, 5].map((_, i) => (
+            <View key={i} style={[styles.bar, styles.active]} />
+          ))}
+        </View>
         <View style={styles.centerContent}>
-          <ActivityIndicator size="large" color={colors.brand} />
-          <Text style={styles.loadingText}>Finding nearby Alims...</Text>
+          <View style={styles.loadingCard}>
+            <ActivityIndicator size="large" color={colors.brand} />
+            <Text style={styles.loadingText}>Finding nearby Alims...</Text>
+            <Text style={styles.loadingHint}>
+              Checking Alims whose service area covers your pin.
+            </Text>
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -448,27 +498,37 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+      <StatusBar backgroundColor={HERO} barStyle="light-content" />
 
       {/* HEADER */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => navigation.goBack()}>
           <Text style={styles.back}>‹</Text>
         </TouchableOpacity>
 
-        <View>
+        <View style={styles.headerCopy}>
           <Text style={styles.title}>Nearby Alims</Text>
+          <Text style={styles.step}>Step 5 of 5</Text>
           <Text style={styles.subtitle}>
             Alims serving this pin · nearest first
           </Text>
         </View>
+      </View>
+      <View style={styles.progressWrapper}>
+        {[1, 2, 3, 4, 5].map((_, i) => (
+          <View key={i} style={[styles.bar, styles.active]} />
+        ))}
       </View>
 
       {/* ERROR MESSAGE */}
       {error && (
         <View style={styles.errorBox}>
           <Text style={styles.errorText}>⚠️ {error}</Text>
-          <TouchableOpacity onPress={fetchNearbyAlims}>
+          <TouchableOpacity style={styles.retryButton} onPress={fetchNearbyAlims}>
             <Text style={styles.retryText}>Tap to retry</Text>
           </TouchableOpacity>
         </View>
@@ -519,7 +579,11 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
               style={[styles.btn, sortBy === 'distance' && styles.activeBtn]}
               onPress={() => setSortBy('distance')}
             >
-              <Text style={[sortBy === 'distance' && styles.activeText]}>
+              <Text
+                style={[
+                  styles.chipText,
+                  sortBy === 'distance' && styles.activeText,
+                ]}>
                 📍 Distance
               </Text>
             </TouchableOpacity>
@@ -528,7 +592,11 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
               style={[styles.btn, sortBy === 'rating' && styles.activeBtn]}
               onPress={() => setSortBy('rating')}
             >
-              <Text style={[sortBy === 'rating' && styles.activeText]}>
+              <Text
+                style={[
+                  styles.chipText,
+                  sortBy === 'rating' && styles.activeText,
+                ]}>
                 ⭐ Rating
               </Text>
             </TouchableOpacity>
@@ -559,6 +627,10 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
         ListEmptyComponent={
           !loading && !error ? (
             <View style={styles.emptyBox}>
+              <View style={styles.emptyIconCircle}>
+                <Text style={styles.emptyIcon}>📍</Text>
+              </View>
+              <Text style={styles.emptyTitle}>No Alims to show</Text>
               <Text style={styles.emptyText}>
                 {showFavorites
                   ? radiusFilter === null
@@ -582,8 +654,13 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
       >
         <View style={styles.pickerOverlay}>
           <View style={styles.pickerSheet}>
+            <View style={styles.sheetHandle} />
             <View style={styles.modalHeader}>
-              <TouchableOpacity onPress={() => setShowRadiusPicker(false)}>
+              <TouchableOpacity
+                style={styles.closeButton}
+                accessibilityRole="button"
+                accessibilityLabel="Close radius picker"
+                onPress={() => setShowRadiusPicker(false)}>
                 <Text style={styles.closeBtn}>✕</Text>
               </TouchableOpacity>
               <Text style={styles.modalTitle}>Search Radius</Text>
@@ -598,6 +675,8 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
                     styles.pickerOption,
                     isSelected && styles.pickerOptionActive,
                   ]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: isSelected }}
                   onPress={() => {
                     setRadiusFilter(option);
                     setShowRadiusPicker(false);
@@ -621,7 +700,13 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
                   >
                     {option === null ? 'All distances' : `Within ${option} km`}
                   </Text>
-                  {isSelected && <Text style={styles.pickerCheck}>✓</Text>}
+                  <View
+                    style={[
+                      styles.pickerCheckCircle,
+                      isSelected && styles.pickerCheckCircleSelected,
+                    ]}>
+                    {isSelected && <Text style={styles.pickerCheck}>✓</Text>}
+                  </View>
                 </TouchableOpacity>
               );
             })}
@@ -632,11 +717,18 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
       {/* ALIM PROFILE MODAL */}
       <Modal visible={showProfile} animationType="slide">
         <SafeAreaView style={styles.modalContainer}>
-          <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={() => setShowProfile(false)}>
-              <Text style={styles.closeBtn}>✕</Text>
+          <View style={styles.profileModalHeader}>
+            <TouchableOpacity
+              style={styles.backButton}
+              accessibilityRole="button"
+              accessibilityLabel="Close Alim profile"
+              onPress={() => setShowProfile(false)}>
+              <Text style={styles.closeBtnLight}>✕</Text>
             </TouchableOpacity>
-            <Text style={styles.modalTitle}>Alim Profile</Text>
+            <View style={styles.headerCopy}>
+              <Text style={styles.modalTitleLight}>Alim Profile</Text>
+              <Text style={styles.step}>Scholar details</Text>
+            </View>
             <View style={styles.modalHeaderSpacer} />
           </View>
 
@@ -652,6 +744,20 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
 
                   <Text style={styles.profileName}>{profileAlim.name}</Text>
                   <Text style={styles.profileArea}>{profileAlim.area}</Text>
+                  <View style={styles.badgeRowCenter}>
+                    <View style={styles.ratingBadge}>
+                      <Text style={styles.ratingBadgeText}>
+                        {profileAlim.ratingCount
+                          ? `⭐ ${profileAlim.rating.toFixed(1)} (${profileAlim.ratingCount})`
+                          : 'New · no ratings'}
+                      </Text>
+                    </View>
+                    <View style={styles.distanceBadge}>
+                      <Text style={styles.distanceBadgeText}>
+                        📍 {profileAlim.distanceText}
+                      </Text>
+                    </View>
+                  </View>
 
                   <View style={styles.statsRow}>
                     <View style={styles.stat}>
@@ -720,7 +826,9 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
           onPress={handleSendRequest}
           disabled={!selectedAlim}
         >
-          <Text style={styles.buttonText}>Send Request</Text>
+          <Text style={styles.buttonText}>
+            {sending ? 'Sending request...' : 'Send Request'}
+          </Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -731,414 +839,224 @@ export default Step5_NearbyAalims;
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.canvas },
-
-  centerContent: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  loadingText: {
-    marginTop: 16,
-    fontSize: 14,
-    color: colors.muted,
-  },
-
-  errorBox: {
-    margin: 16,
-    padding: 12,
-    backgroundColor: colors.dangerSoft,
-    borderRadius: 8,
-    borderColor: colors.dangerSoft,
-    borderWidth: 1,
-  },
-
-  errorText: {
-    color: colors.danger,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-
-  retryText: {
-    color: colors.danger,
-    fontSize: 12,
-    marginTop: 8,
-    fontWeight: '600',
-  },
-
-  emptyBox: {
-    padding: 32,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  emptyText: {
-    fontSize: 14,
-    color: colors.muted,
-    textAlign: 'center',
-  },
-
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.medium,
+    backgroundColor: HERO, paddingHorizontal: spacing.large,
+    paddingTop: spacing.large, paddingBottom: spacing.xlarge,
+    borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
   },
-
-  back: { fontSize: 28, marginRight: 10 },
-
-  title: { fontSize: 18, fontWeight: '700' },
-
-  subtitle: { fontSize: 12, color: colors.muted },
-
+  backButton: {
+    width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
+  },
+  back: { fontSize: 28, lineHeight: 30, color: colors.surface, fontWeight: '600' },
+  headerCopy: { flex: 1 },
+  title: { fontSize: 19, fontWeight: '800', color: colors.surface },
+  step: { fontSize: 12, fontWeight: '700', color: GOLD, marginTop: 2, textTransform: 'uppercase', letterSpacing: 0.6 },
+  subtitle: { fontSize: 12, color: colors.brandSoft, marginTop: 3 },
+  progressWrapper: {
+    flexDirection: 'row', gap: 6, paddingHorizontal: spacing.large, marginTop: spacing.large,
+  },
+  bar: { flex: 1, height: 6, backgroundColor: colors.brandSoft, borderRadius: radius.pill },
+  active: { backgroundColor: colors.brand },
+  centerContent: { flex: 1, justifyContent: 'center', padding: spacing.large },
+  loadingCard: {
+    backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1,
+    borderColor: BORDER_SOFT, padding: spacing.xlarge, alignItems: 'center', ...CARD_SHADOW,
+  },
+  loadingText: { marginTop: spacing.large, fontSize: 16, fontWeight: '700', color: colors.text },
+  loadingHint: { marginTop: 6, fontSize: 13, color: colors.muted, textAlign: 'center', lineHeight: 19 },
+  errorBox: {
+    marginHorizontal: spacing.large, marginTop: spacing.large, padding: spacing.large,
+    backgroundColor: colors.dangerSoft, borderRadius: radius.surface,
+    borderColor: BORDER_SOFT, borderWidth: 1,
+  },
+  errorText: { color: colors.danger, fontSize: 13, fontWeight: '700', lineHeight: 19 },
+  retryButton: {
+    alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', marginTop: 6,
+    paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.surface,
+    borderWidth: 1, borderColor: colors.dangerSoft,
+  },
+  retryText: { color: colors.danger, fontSize: 13, fontWeight: '800' },
+  emptyBox: {
+    backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1,
+    borderColor: BORDER_SOFT, padding: spacing.xlarge, alignItems: 'center', ...CARD_SHADOW,
+  },
+  emptyIconCircle: {
+    width: 56, height: 56, borderRadius: radius.pill, backgroundColor: colors.brandSoft,
+    alignItems: 'center', justifyContent: 'center', marginBottom: spacing.medium,
+  },
+  emptyIcon: { fontSize: 24 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 6 },
+  emptyText: { fontSize: 13, color: colors.muted, textAlign: 'center', lineHeight: 19 },
   listModeRow: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: 16,
-    marginBottom: 12,
+    flexDirection: 'row', gap: 6, marginHorizontal: spacing.large, marginTop: spacing.large,
+    marginBottom: spacing.medium, padding: 5, backgroundColor: colors.surface,
+    borderRadius: radius.pill, borderWidth: 1, borderColor: BORDER_SOFT,
   },
-
   listModeButton: {
-    flex: 1,
-    minHeight: 42,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: 8,
-    backgroundColor: colors.border,
+    flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center',
+    borderRadius: radius.pill, backgroundColor: 'transparent',
   },
-
-  listModeButtonActive: {
-    backgroundColor: colors.brandSoft,
-    borderWidth: 1,
-    borderColor: colors.brand,
-  },
-
-  listModeText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-
-  listModeTextActive: {
-    color: colors.brand,
-  },
-
-  listContent: {
-    padding: 16,
-  },
-
-  sortRow: {
-    paddingHorizontal: 16,
-    marginBottom: 12,
-  },
-
+  listModeButtonActive: { backgroundColor: colors.brand },
+  listModeText: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
+  listModeTextActive: { color: colors.surface },
+  sortRow: { paddingHorizontal: spacing.large, marginBottom: spacing.small },
   sortLabel: {
-    color: colors.muted,
-    marginBottom: 8,
-    fontSize: 12,
+    color: colors.muted, marginBottom: 8, fontSize: 11, fontWeight: '800',
+    textTransform: 'uppercase', letterSpacing: 0.6,
   },
-
-  sortBtns: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 10,
-  },
-
+  sortBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
   btn: {
-    backgroundColor: colors.border,
-    padding: 10,
-    borderRadius: 10,
+    minHeight: 44, justifyContent: 'center', backgroundColor: colors.surface,
+    paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill,
+    borderWidth: 1, borderColor: BORDER_SOFT,
   },
-
-  activeBtn: {
-    backgroundColor: colors.brand,
-  },
-
+  activeBtn: { backgroundColor: colors.brand, borderColor: colors.brand },
+  chipText: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
   activeText: { color: colors.surface },
-
-  radiusBtn: {
-    borderWidth: 1,
-    borderColor: colors.brand,
-    backgroundColor: colors.brandSoft,
-  },
-
-  radiusBtnText: { color: colors.brand, fontWeight: '600' },
-
-  pickerOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-
-  pickerSheet: {
-    backgroundColor: colors.canvas,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    paddingBottom: 24,
-  },
-
-  pickerOption: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    padding: 16,
-    marginHorizontal: 16,
-    marginTop: 10,
-  },
-
-  pickerOptionActive: {
-    borderColor: colors.brand,
-    backgroundColor: colors.brandSoft,
-  },
-
-  pickerOptionText: { fontSize: 16, color: colors.text },
-
-  pickerOptionTextActive: { color: colors.brand, fontWeight: '700' },
-
-  pickerCheck: { color: colors.brand, fontSize: 16, fontWeight: '700' },
-
-  count: {
-    position: 'absolute',
-    right: 16,
-    top: 0,
-    fontSize: 12,
-    color: colors.muted,
-  },
-
+  radiusBtn: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
+  radiusBtnText: { color: HERO, fontWeight: '800', fontSize: 13 },
+  count: { fontSize: 12, color: colors.muted, fontWeight: '600', marginBottom: 4 },
+  listContent: { paddingHorizontal: spacing.large, paddingTop: spacing.small, paddingBottom: spacing.large },
   card: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface,
-    padding: 14,
-    borderRadius: 10,
-    marginBottom: 12,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
+    flexDirection: 'row', backgroundColor: colors.surface, padding: spacing.large,
+    borderRadius: radius.surface, marginBottom: spacing.medium, alignItems: 'flex-start',
+    borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW,
   },
-
-  activeCard: {
-    borderColor: colors.brand,
-    backgroundColor: colors.brandSoft,
-  },
-  namazCard: {
-    opacity: 0.65,
-  },
-  namazText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.warning,
-    marginTop: 2,
-  },
-
-  number: {
-    width: 28,
-    height: 28,
-    borderRadius: 10,
-    backgroundColor: colors.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 10,
-  },
-
+  activeCard: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
+  namazCard: { opacity: 0.72, backgroundColor: colors.warningSoft, borderColor: colors.warningSoft },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 10,
+    width: 52, height: 52, borderRadius: radius.pill, backgroundColor: colors.brandSoft,
+    justifyContent: 'center', alignItems: 'center', marginRight: spacing.medium,
+    borderWidth: 1, borderColor: BORDER_SOFT,
   },
-
-  avatarText: { fontWeight: '700' },
-
-  name: { fontWeight: '700' },
-
-  meta: { fontSize: 12, color: colors.muted },
-
-  location: { fontSize: 12 },
-
-  cardDetails: {
-    flex: 1,
+  avatarText: { fontWeight: '800', color: HERO, fontSize: 16 },
+  number: {
+    position: 'absolute', top: -5, right: -5, minWidth: 20, height: 20, paddingHorizontal: 5,
+    borderRadius: radius.pill, backgroundColor: GOLD, justifyContent: 'center', alignItems: 'center',
+    borderWidth: 1.5, borderColor: colors.surface,
   },
-
+  numberText: { fontSize: 10, fontWeight: '800', color: HERO },
+  cardDetails: { flex: 1, paddingTop: 2 },
+  name: { fontWeight: '800', fontSize: 16, color: colors.text, marginBottom: 7 },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 7 },
+  badgeRowCenter: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginBottom: spacing.medium },
+  distanceBadge: {
+    backgroundColor: colors.brandSoft, borderRadius: radius.pill,
+    paddingHorizontal: 9, paddingVertical: 5,
+  },
+  distanceBadgeText: { color: HERO, fontSize: 11, fontWeight: '800' },
+  ratingBadge: {
+    backgroundColor: colors.warningSoft, borderRadius: radius.pill,
+    paddingHorizontal: 9, paddingVertical: 5,
+  },
+  ratingBadgeText: { color: colors.warning, fontSize: 11, fontWeight: '800' },
+  meta: { fontSize: 12, color: colors.muted, lineHeight: 17 },
+  location: { fontSize: 12, color: colors.textSecondary, fontWeight: '600', marginTop: 3 },
+  namazBadge: {
+    alignSelf: 'flex-start', backgroundColor: colors.surface, borderRadius: radius.small || 10,
+    borderWidth: 1, borderColor: colors.warningSoft, paddingHorizontal: 9, paddingVertical: 6,
+    marginTop: 7,
+  },
+  namazText: { fontSize: 11, fontWeight: '800', color: colors.warning, lineHeight: 15 },
+  selectedCheck: {
+    width: 26, height: 26, borderRadius: radius.pill, backgroundColor: colors.brand,
+    alignItems: 'center', justifyContent: 'center', marginLeft: 6, marginTop: 2,
+  },
+  selectedCheckText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
   eyeIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginLeft: 8,
-  },
-
-  eyeText: {
-    fontSize: 18,
-  },
-
-  favoriteIcon: {
-    width: 38,
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
+    width: 44, height: 44, borderRadius: radius.pill, backgroundColor: colors.surface,
+    borderWidth: 1, borderColor: BORDER_SOFT, justifyContent: 'center', alignItems: 'center',
     marginLeft: 6,
   },
-
-  favoriteText: {
-    color: colors.muted,
-    fontSize: 25,
+  eyeText: { fontSize: 17 },
+  favoriteIcon: {
+    width: 44, height: 44, borderRadius: radius.pill, justifyContent: 'center',
+    alignItems: 'center', marginLeft: 2,
   },
-
-  favoriteTextActive: {
-    color: colors.danger,
+  favoriteText: { color: colors.muted, fontSize: 26, lineHeight: 30 },
+  favoriteTextActive: { color: colors.danger },
+  pickerOverlay: { flex: 1, backgroundColor: 'rgba(11,77,51,0.45)', justifyContent: 'flex-end' },
+  pickerSheet: {
+    backgroundColor: colors.canvas, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    paddingBottom: spacing.xlarge, paddingTop: 10,
   },
-
-  modalContainer: {
-    flex: 1,
-    backgroundColor: colors.canvas,
+  sheetHandle: {
+    alignSelf: 'center', width: 44, height: 5, borderRadius: radius.pill,
+    backgroundColor: colors.outline, marginBottom: 6,
   },
-
   modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: spacing.large, paddingVertical: spacing.small,
   },
-
-  modalHeaderSpacer: {
-    width: 30,
+  closeButton: {
+    width: 44, height: 44, borderRadius: radius.pill, backgroundColor: colors.surface,
+    borderWidth: 1, borderColor: BORDER_SOFT, alignItems: 'center', justifyContent: 'center',
   },
-
-  closeBtn: {
-    fontSize: 24,
-    color: colors.muted,
-    fontWeight: '600',
+  modalHeaderSpacer: { width: 44 },
+  closeBtn: { fontSize: 18, color: colors.textSecondary, fontWeight: '700' },
+  closeBtnLight: { fontSize: 17, color: colors.surface, fontWeight: '700' },
+  modalTitle: { fontSize: 18, fontWeight: '800', color: colors.text },
+  modalTitleLight: { fontSize: 19, fontWeight: '800', color: colors.surface },
+  pickerOption: {
+    minHeight: 56, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: BORDER_SOFT,
+    borderRadius: radius.surface, paddingHorizontal: spacing.large, paddingVertical: 13,
+    marginHorizontal: spacing.large, marginTop: 10,
   },
-
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.text,
+  pickerOptionActive: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
+  pickerOptionText: { fontSize: 15, color: colors.text, fontWeight: '600' },
+  pickerOptionTextActive: { color: HERO, fontWeight: '800' },
+  pickerCheckCircle: {
+    width: 26, height: 26, borderRadius: radius.pill, borderWidth: 1.5,
+    borderColor: colors.outline, backgroundColor: colors.surface,
+    alignItems: 'center', justifyContent: 'center',
   },
-
-  modalContent: {
-    flex: 1,
-    padding: 16,
+  pickerCheckCircleSelected: { backgroundColor: colors.brand, borderColor: colors.brand },
+  pickerCheck: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  modalContainer: { flex: 1, backgroundColor: colors.canvas },
+  profileModalHeader: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.medium, backgroundColor: HERO,
+    paddingHorizontal: spacing.large, paddingTop: spacing.large, paddingBottom: spacing.xlarge,
+    borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
   },
-
+  modalContent: { flex: 1, padding: spacing.large },
   profileCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    padding: 20,
-    alignItems: 'center',
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: colors.surface, borderRadius: radius.surface, padding: spacing.xlarge,
+    alignItems: 'center', marginBottom: spacing.large, borderWidth: 1,
+    borderColor: BORDER_SOFT, ...CARD_SHADOW,
   },
-
   largeAvatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: colors.brand,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
+    width: 84, height: 84, borderRadius: radius.pill, backgroundColor: HERO,
+    justifyContent: 'center', alignItems: 'center', marginBottom: spacing.medium,
+    borderWidth: 3, borderColor: colors.brandSoft,
   },
-
-  largeAvatarText: {
-    fontWeight: '700',
-    fontSize: 32,
-    color: colors.surface,
-  },
-
-  profileName: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: 4,
-  },
-
-  profileArea: {
-    fontSize: 14,
-    color: colors.muted,
-    marginBottom: 16,
-  },
-
+  largeAvatarText: { fontWeight: '800', fontSize: 30, color: colors.surface },
+  profileName: { fontSize: 21, fontWeight: '800', color: colors.text, marginBottom: 4, textAlign: 'center' },
+  profileArea: { fontSize: 14, color: colors.muted, marginBottom: spacing.medium },
   statsRow: {
-    flexDirection: 'row',
-    width: '100%',
-    marginTop: 12,
+    flexDirection: 'row', width: '100%', marginTop: spacing.small,
+    backgroundColor: colors.canvas, borderRadius: radius.surface, paddingVertical: spacing.medium,
   },
-
-  stat: {
-    flex: 1,
-    alignItems: 'center',
-  },
-
-  statValue: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
-  },
-
-  statLabel: {
-    fontSize: 12,
-    color: colors.muted,
-    marginTop: 4,
-  },
-
-  dividerV: {
-    width: 1,
-    backgroundColor: colors.border,
-  },
-
+  stat: { flex: 1, alignItems: 'center', paddingHorizontal: 6 },
+  statValue: { fontSize: 15, fontWeight: '800', color: HERO, textAlign: 'center' },
+  statLabel: { fontSize: 11, color: colors.muted, marginTop: 4, fontWeight: '600' },
+  dividerV: { width: 1, backgroundColor: BORDER_SOFT },
   section: {
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    padding: 14,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: colors.surface, borderRadius: radius.surface, padding: spacing.large,
+    marginBottom: spacing.medium, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW,
   },
-
   sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: 8,
+    fontSize: 11, fontWeight: '800', color: colors.brand, marginBottom: 7,
+    textTransform: 'uppercase', letterSpacing: 0.6,
   },
-
-  sectionText: {
-    fontSize: 13,
-    color: colors.muted,
-    lineHeight: 18,
-  },
-
-  footer: {
-    padding: 16,
-  },
-
+  sectionText: { fontSize: 14, color: colors.textSecondary, lineHeight: 20 },
+  footer: { paddingHorizontal: spacing.large, paddingTop: spacing.small, paddingBottom: spacing.large },
   button: {
-    backgroundColor: colors.brand,
-    padding: 16,
-    borderRadius: 10,
-    alignItems: 'center',
+    minHeight: 54, padding: 15, backgroundColor: colors.brand, borderRadius: radius.control,
+    alignItems: 'center', justifyContent: 'center', ...CARD_SHADOW,
   },
-
-  disabledBtn: {
-    backgroundColor: colors.border,
-  },
-
-  buttonText: {
-    color: colors.surface,
-    fontWeight: '700',
-    fontSize: 16,
-  },
+  disabledBtn: { backgroundColor: colors.outline, opacity: 0.65 },
+  buttonText: { color: colors.surface, fontWeight: '800', fontSize: 16 },
 });

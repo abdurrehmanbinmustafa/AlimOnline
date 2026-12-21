@@ -1,4 +1,15 @@
-import { colors } from '../../theme';
+import { colors, radius, spacing } from '../../theme';
+const HERO = colors.hero || '#0B4D33';
+const GOLD = colors.gold || '#C9A227';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const CARD_SHADOW = {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useState } from 'react';
 import {
   View,
@@ -30,16 +41,31 @@ const Step1_FiqhSelection = ({ navigation, route }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+      <StatusBar backgroundColor={HERO} barStyle="light-content" />
 
       {/* HEADER */}
       <View style={styles.header}>
-        <Text style={styles.title}>Service Request</Text>
-        <Text style={styles.step}>Step 1 of 5</Text>
-
-        <View style={styles.progressContainer}>
-          <View style={styles.progressFill} />
+        <TouchableOpacity
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => navigation.goBack()}>
+          <Text style={styles.back}>‹</Text>
+        </TouchableOpacity>
+        <View style={styles.headerCopy}>
+          <Text style={styles.title}>Service Request</Text>
+          <Text style={styles.step}>Step 1 of 5</Text>
         </View>
+        {service?.name ? (
+          <View style={styles.serviceBadge}>
+            <Text style={styles.serviceBadgeText}>{service.name}</Text>
+          </View>
+        ) : null}
+      </View>
+      <View style={styles.progressWrapper}>
+        {[1, 2, 3, 4, 5].map((_, i) => (
+          <View key={i} style={[styles.bar, i < 1 && styles.active]} />
+        ))}
       </View>
 
       {/* CONTENT */}
@@ -56,6 +82,8 @@ const Step1_FiqhSelection = ({ navigation, route }) => {
             <TouchableOpacity
               key={item}
               style={[styles.optionCard, isSelected && styles.selectedCard]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: isSelected }}
               onPress={() => setSelected(item)}
             >
               <Text
@@ -64,131 +92,81 @@ const Step1_FiqhSelection = ({ navigation, route }) => {
                 {item}
               </Text>
 
-              {isSelected && (
-                <View style={styles.checkCircle}>
-                  <Text style={styles.checkIcon}>✓</Text>
-                </View>
-              )}
+              <View
+                style={[
+                  styles.checkCircle,
+                  isSelected && styles.checkCircleSelected,
+                ]}>
+                {isSelected && <Text style={styles.checkIcon}>✓</Text>}
+              </View>
             </TouchableOpacity>
           );
         })}
       </View>
 
       {/* BUTTON */}
-      <TouchableOpacity style={styles.button} onPress={handleContinue}>
-        <Text style={styles.buttonText}>Continue →</Text>
-      </TouchableOpacity>
+      <View style={styles.footer}>
+        <TouchableOpacity style={styles.button} onPress={handleContinue}>
+          <Text style={styles.buttonText}>Continue</Text>
+          <Text style={styles.arrow}>›</Text>
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-  },
-
+  container: { flex: 1, backgroundColor: colors.canvas },
   header: {
-    paddingHorizontal: 20,
-    paddingTop: 15,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.medium,
+    backgroundColor: HERO, paddingHorizontal: spacing.large,
+    paddingTop: spacing.large, paddingBottom: spacing.xlarge,
+    borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
   },
-
-  title: {
-    fontSize: 18,
-    fontWeight: '600',
+  backButton: {
+    width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
   },
-
-  step: {
-    fontSize: 12,
-    color: colors.muted,
-    marginTop: 2,
+  back: { fontSize: 28, lineHeight: 30, color: colors.surface, fontWeight: '600' },
+  headerCopy: { flex: 1 },
+  title: { fontSize: 19, fontWeight: '800', color: colors.surface },
+  step: { fontSize: 12, fontWeight: '700', color: GOLD, marginTop: 2, textTransform: 'uppercase', letterSpacing: 0.6 },
+  serviceBadge: {
+    maxWidth: '38%', paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill,
+    backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
   },
-
-  progressContainer: {
-    height: 6,
-    backgroundColor: colors.border,
-    borderRadius: 10,
-    marginTop: 10,
-    overflow: 'hidden',
+  serviceBadgeText: { color: colors.surface, fontSize: 11, fontWeight: '700' },
+  progressWrapper: {
+    flexDirection: 'row', gap: 6, paddingHorizontal: spacing.large, marginTop: spacing.large,
   },
-
-  progressFill: {
-    width: '20%',
-    height: '100%',
-    backgroundColor: colors.brand,
-  },
-
-  content: {
-    padding: 20,
-  },
-
-  heading: {
-    fontSize: 20,
-    fontWeight: '600',
-    marginBottom: 6,
-  },
-
-  subHeading: {
-    fontSize: 14,
-    color: colors.muted,
-    marginBottom: 20,
-  },
-
+  bar: { flex: 1, height: 6, backgroundColor: colors.brandSoft, borderRadius: radius.pill },
+  active: { backgroundColor: colors.brand },
+  content: { flex: 1, padding: spacing.large },
+  heading: { fontSize: 22, fontWeight: '800', color: colors.text, marginTop: spacing.small },
+  subHeading: { fontSize: 14, color: colors.muted, marginTop: 4, marginBottom: spacing.large, lineHeight: 20 },
   optionCard: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    padding: 18,
-    marginBottom: 12,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    minHeight: 64, backgroundColor: colors.surface, borderWidth: 1, borderColor: BORDER_SOFT,
+    borderRadius: radius.surface, paddingHorizontal: spacing.large, paddingVertical: 15,
+    marginBottom: spacing.medium, flexDirection: 'row', justifyContent: 'space-between',
+    alignItems: 'center', ...CARD_SHADOW,
   },
-
-  selectedCard: {
-    borderColor: colors.brand,
-    backgroundColor: colors.brandSoft,
-  },
-
-  optionText: {
-    fontSize: 16,
-    color: colors.text,
-  },
-
-  selectedText: {
-    color: colors.brand,
-    fontWeight: '600',
-  },
-
+  selectedCard: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
+  optionText: { fontSize: 16, color: colors.text, fontWeight: '600' },
+  selectedText: { color: HERO, fontWeight: '800' },
   checkCircle: {
-    width: 24,
-    height: 24,
-    borderRadius: 10,
-    backgroundColor: colors.brand,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 26, height: 26, borderRadius: radius.pill, borderWidth: 1.5,
+    borderColor: colors.outline, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.surface,
   },
-
-  checkIcon: {
-    color: colors.surface,
-    fontSize: 14,
-    fontWeight: 'bold',
-  },
-
+  checkCircleSelected: { backgroundColor: colors.brand, borderColor: colors.brand },
+  checkIcon: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  footer: { paddingHorizontal: spacing.large, paddingTop: spacing.small, paddingBottom: spacing.large },
   button: {
-    backgroundColor: colors.brand,
-    padding: 16,
-    borderRadius: 10,
-    alignItems: 'center',
-    margin: 20,
+    minHeight: 54, padding: 15, backgroundColor: colors.brand, borderRadius: radius.control,
+    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, ...CARD_SHADOW,
   },
-
-  buttonText: {
-    color: colors.surface,
-    fontSize: 16,
-    fontWeight: '600',
-  },
+  buttonText: { color: colors.surface, fontSize: 16, fontWeight: '700' },
+  arrow: { color: colors.surface, fontSize: 20, fontWeight: '700' },
 });
 
 export default Step1_FiqhSelection;

@@ -1,83 +1,144 @@
-import { colors } from '../theme';
 import React from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
   Dimensions,
+  SafeAreaView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import Logo from '../assets/images/Logo';
+import {PrimaryButton} from '../components/ui';
+import {colors, radius, shadows, spacing, typography} from '../theme';
 
-const { width } = Dimensions.get('window');
+const {width} = Dimensions.get('window');
+const logoCircleSize = Math.min(width * 0.52, 208);
 
-const SplashScreen = ({ navigation }) => {
+const SplashScreen = ({navigation}) => {
   return (
-    <View style={styles.container}>
-      {/* Holy Quran Logo */}
-      <Logo size={Math.min(width * 0.66, 270)} style={styles.quranImage} />
+    <SafeAreaView style={styles.container}>
+      <StatusBar backgroundColor={colors.hero} barStyle="light-content" />
 
-      {/* Title Text */}
-      <Text style={styles.title}>Alim Online</Text>
-      
-      {/* Subtitle Text */}
-      <Text style={styles.subtitle}>
-        Connect with Verified Aalims{'\n'}for Religious Services
-      </Text>
+      {/* Decorative rings */}
+      <View style={[styles.ring, styles.ringTop]} />
+      <View style={[styles.ring, styles.ringBottom]} />
 
-      {/* Get Started Button */}
-      <TouchableOpacity 
-        style={styles.button}
-        onPress={() => navigation.navigate('Login')}
-      >
-        <Text style={styles.buttonText}>Get Started</Text>
-      </TouchableOpacity>
-    </View>
+      <View style={styles.content}>
+        {/* Logo in a white circle */}
+        <View style={styles.logoCircle}>
+          <Logo size={logoCircleSize * 0.78} />
+        </View>
+
+        <Text style={styles.title}>Alim Online</Text>
+        <View style={styles.goldRule} />
+        <Text style={styles.subtitle}>
+          Connect with Verified Aalims{'\n'}for Religious Services
+        </Text>
+
+        <View style={styles.verifiedPill}>
+          <Text style={styles.verifiedPillText}>✓ Verified Aalims</Text>
+        </View>
+      </View>
+
+      <View style={styles.footer}>
+        <PrimaryButton
+          title="Get Started"
+          onPress={() => navigation.navigate('Login')}
+          style={styles.button}
+          textStyle={styles.buttonText}
+        />
+      </View>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.canvas,
+    backgroundColor: colors.hero,
+  },
+  ring: {
+    position: 'absolute',
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  ringTop: {
+    width: 340,
+    height: 340,
+    top: -150,
+    right: -110,
+  },
+  ringBottom: {
+    width: 280,
+    height: 280,
+    bottom: -130,
+    left: -100,
+    borderColor: 'rgba(232, 161, 58, 0.28)',
+  },
+  content: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: spacing.xlarge,
   },
-  quranImage: {
-    marginBottom: 20,
+  logoCircle: {
+    width: logoCircleSize,
+    height: logoCircleSize,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 4,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    marginBottom: spacing.xxlarge,
+    ...shadows.raised,
   },
   title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: colors.brand,
+    ...typography.display,
+    color: colors.surface,
     textAlign: 'center',
-    marginBottom: 15,
     letterSpacing: 0.5,
+  },
+  goldRule: {
+    width: 48,
+    height: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.gold,
+    marginTop: spacing.medium,
+    marginBottom: spacing.large,
   },
   subtitle: {
-    fontSize: 16,
-    color: colors.muted,
+    ...typography.body,
+    color: colors.brandSoft,
     textAlign: 'center',
-    marginBottom: 60,
-    lineHeight: 24,
+  },
+  verifiedPill: {
+    marginTop: spacing.xlarge,
+    paddingHorizontal: spacing.large,
+    paddingVertical: spacing.small,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+  },
+  verifiedPillText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '700',
+    color: colors.surface,
+  },
+  footer: {
+    paddingHorizontal: spacing.xlarge,
+    paddingBottom: spacing.xxlarge,
   },
   button: {
-    backgroundColor: colors.brand,
-    paddingHorizontal: 45,
-    paddingVertical: 14,
-    borderRadius: 30,
-    shadowColor: colors.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
+    backgroundColor: colors.surface,
+    ...shadows.raised,
   },
   buttonText: {
-    color: colors.surface,
-    fontSize: 18,
-    fontWeight: '600',
-    letterSpacing: 0.5,
+    color: colors.hero,
+    fontSize: 17,
   },
 });
 

@@ -1,4 +1,22 @@
-import { colors } from '../../theme';
+import { colors, radius, spacing, shadows } from '../../theme';
+
+// Preview-design tokens; fallbacks keep this screen correct until the
+// upgraded theme (hero/gold/borderSoft + shadows) lands.
+const HERO = colors.hero || '#0B4D33';
+const GOLD = colors.gold || '#E8A13A';
+const GOLD_SOFT = '#FBF0DC';
+const GOLD_BORDER = '#F0D9AE';
+const GOLD_TEXT = '#7A5210';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const HERO_SOFT_TEXT = '#BFE3CF';
+const CARD_SHADOW = (shadows && shadows.card) || {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useState, useContext, useEffect, useCallback, useRef } from 'react';
 import {
   View,
@@ -14,6 +32,7 @@ import {
 import { AuthContext } from '../../context/AuthContext';
 import { availabilityApi } from '../../api/api';
 import BottomNavigation from '../../components/BottomNavigation';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   AVAILABILITY_TIME_SLOTS,
@@ -216,15 +235,18 @@ const AlimAvailability = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+      <StatusBar backgroundColor={HERO} barStyle="light-content" />
 
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()}>
-            <Text style={styles.backButton}>←</Text>
+          <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
+            <MaterialCommunityIcons name="arrow-left" size={20} color={colors.surface} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Set Availability</Text>
+          <View style={styles.headerCopy}>
+            <Text style={styles.eyebrow}>ALIM WORKSPACE</Text>
+            <Text style={styles.headerTitle}>Set Availability</Text>
+          </View>
           <View style={styles.headerSpacer} />
         </View>
 
@@ -297,6 +319,26 @@ const AlimAvailability = ({ navigation }) => {
               Select Your Weekly Availability
             </Text>
 
+            {/* Legend */}
+            <View style={styles.legend}>
+              <View style={styles.legendItem}>
+                <View style={[styles.legendSwatch, styles.legendAvailable]}>
+                  <Text style={styles.legendCheck}>✓</Text>
+                </View>
+                <Text style={styles.legendText}>Available</Text>
+              </View>
+              <View style={styles.legendItem}>
+                <View style={[styles.legendSwatch, styles.legendFree]} />
+                <Text style={styles.legendText}>Not selected</Text>
+              </View>
+              <View style={styles.legendItem}>
+                <View style={[styles.legendSwatch, styles.legendNamaz]}>
+                  <MaterialCommunityIcons name="moon-waning-crescent" size={13} color={GOLD_TEXT} />
+                </View>
+                <Text style={styles.legendText}>Namaz time — not available</Text>
+              </View>
+            </View>
+
             {/* Availability Table */}
             <ScrollView horizontal showsHorizontalScrollIndicator={true}>
               <View style={styles.table}>
@@ -350,6 +392,7 @@ const AlimAvailability = ({ navigation }) => {
                         >
                           {blockedPrayer ? (
                             <>
+                              <MaterialCommunityIcons name="moon-waning-crescent" size={14} color={GOLD_TEXT} />
                               <Text style={styles.slotTextPrayerBlocked}>
                                 {blockedPrayer.label}
                               </Text>
@@ -364,7 +407,7 @@ const AlimAvailability = ({ navigation }) => {
                                 selected && styles.slotTextSelected,
                               ]}
                             >
-                              {selected ? '✅' : '◻️'}
+                              {selected ? '✓' : ''}
                             </Text>
                           )}
                         </TouchableOpacity>
@@ -407,244 +450,55 @@ const AlimAvailability = ({ navigation }) => {
   );
 };
 
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingTop: 100,
-  },
-  loadingText: {
-    marginTop: 10,
-    fontSize: 16,
-    color: colors.muted,
-  },
-  header: {
-    backgroundColor: colors.brand,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
-  },
-  backButton: {
-    color: colors.surface,
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
-  headerTitle: {
-    color: colors.surface,
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
-  subtitle: {
-    fontSize: 14,
-    color: colors.muted,
-    textAlign: 'center',
-    marginTop: 12,
-    marginBottom: 6,
-  },
-  prayerNote: {
-    fontSize: 12,
-    color: colors.muted,
-    textAlign: 'center',
-    marginHorizontal: 16,
-    marginBottom: 8,
-  },
-  headerSpacer: {
-    width: 40,
-  },
-  loadErrorContainer: {
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  profileLinkButton: {
-    alignSelf: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    marginBottom: 12,
-    borderRadius: 8,
-    backgroundColor: colors.brand,
-  },
-  profileLinkText: {
-    color: colors.surface,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  prayerError: {
-    fontSize: 13,
-    color: colors.danger || '#B42318',
-    textAlign: 'center',
-    marginHorizontal: 16,
-    marginBottom: 12,
-  },
-  slotPrayerBlocked: {
-    backgroundColor: colors.surfaceAlt,
-  },
-  slotTextPrayerBlocked: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  slotTextPrayerSub: {
-    color: colors.muted,
-    fontSize: 9,
-  },
-  dateInfo: {
-    backgroundColor: colors.brandSoft,
-    marginHorizontal: 16,
-    padding: 16,
-    borderRadius: 10,
-    marginBottom: 20,
-  },
-  todayLabel: {
-    fontSize: 12,
-    color: colors.muted,
-    marginBottom: 4,
-  },
-  currentDay: {
-    fontSize: 14,
-    color: colors.brand,
-    fontWeight: '500',
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: colors.text,
-    marginHorizontal: 16,
-    marginBottom: 12,
-  },
-  table: {
-    marginLeft: 16,
-    marginRight: 16,
-    marginBottom: 20,
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  tableRow: {
-    flexDirection: 'row',
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  timeColumn: {
-    width: 80,
-    backgroundColor: colors.surfaceAlt,
-  },
-  dayColumn: {
-    width: 70,
-    alignItems: 'center',
-    paddingVertical: 10,
-  },
-  tableHeader: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: colors.text,
-    textAlign: 'center',
-    paddingVertical: 10,
-  },
-  dayFull: {
-    fontSize: 10,
-    color: colors.muted,
-    marginTop: 2,
-  },
-  todayBadge: {
-    fontSize: 9,
-    color: colors.brand,
-    fontWeight: 'bold',
-    marginTop: 2,
-    backgroundColor: colors.brandSoft,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  timeCell: {
-    fontSize: 12,
-    color: colors.muted,
-    textAlign: 'center',
-    paddingVertical: 12,
-  },
-  slotCell: {
-    width: 70,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-  },
-  slotSelected: {
-    backgroundColor: colors.brandSoft,
-  },
-  slotText: {
-    fontSize: 16,
-  },
-  slotTextSelected: {
-    fontSize: 16,
-  },
-  statsContainer: {
-    backgroundColor: colors.brandSoft,
-    marginHorizontal: 16,
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 16,
-  },
-  statsText: {
-    fontSize: 13,
-    color: colors.brand,
-    fontWeight: '500',
-    textAlign: 'center',
-  },
-  saveButton: {
-    backgroundColor: colors.brand,
-    marginHorizontal: 16,
-    marginBottom: 20,
-    padding: 14,
-    borderRadius: 8,
-    alignItems: 'center',
-    elevation: 2,
-  },
-  saveButtonDisabled: {
-    opacity: 0.6,
-  },
-  saveButtonText: {
-    color: colors.surface,
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  bottomNav: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    marginTop: 10,
-  },
-  navItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  navItemActive: {
-    borderTopWidth: 2,
-    borderTopColor: colors.brand,
-    paddingTop: 10,
-    marginTop: -12,
-  },
-  navIcon: {
-    fontSize: 22,
-  },
-  navText: {
-    fontSize: 12,
-    color: colors.muted,
-    marginTop: 2,
-  },
-  navTextActive: {
-    color: colors.brand,
-    fontWeight: 'bold',
-  },
+  container: { flex: 1, backgroundColor: colors.canvas },
+  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 100, gap: spacing.medium },
+  loadingText: { fontSize: 15, color: colors.muted },
+  header: { backgroundColor: HERO, flexDirection: 'row', alignItems: 'center', gap: spacing.medium, paddingHorizontal: spacing.large, paddingVertical: spacing.large },
+  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.16)' },
+  headerCopy: { flex: 1 },
+  eyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
+  headerTitle: { color: colors.surface, fontSize: 20, lineHeight: 25, fontWeight: '800', marginTop: 2 },
+  headerSpacer: { width: 44 },
+  subtitle: { fontSize: 15, fontWeight: '700', color: colors.text, textAlign: 'center', marginTop: spacing.large, marginBottom: spacing.small },
+  prayerNote: { fontSize: 13, lineHeight: 19, color: colors.textSecondary, textAlign: 'center', marginHorizontal: spacing.large, marginBottom: spacing.medium, padding: spacing.medium, borderRadius: radius.control, borderWidth: 1, borderColor: GOLD_BORDER, backgroundColor: GOLD_SOFT, overflow: 'hidden' },
+  loadErrorContainer: { alignItems: 'center', marginBottom: spacing.small },
+  profileLinkButton: { alignSelf: 'center', minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.xlarge, paddingVertical: 13, marginBottom: spacing.medium, borderRadius: radius.control, backgroundColor: colors.brand },
+  profileLinkText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  prayerError: { fontSize: 13, lineHeight: 18, color: colors.danger, textAlign: 'center', marginHorizontal: spacing.large, marginBottom: spacing.medium },
+  dateInfo: { backgroundColor: colors.surface, marginHorizontal: spacing.large, padding: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, marginBottom: spacing.large, ...CARD_SHADOW },
+  todayLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 1.2, color: colors.brand, marginBottom: spacing.xsmall },
+  currentDay: { fontSize: 16, color: colors.text, fontWeight: '800' },
+  sectionTitle: { fontSize: 17, fontWeight: '800', color: colors.text, marginHorizontal: spacing.large, marginBottom: spacing.medium },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.medium, marginHorizontal: spacing.large, marginBottom: spacing.medium, padding: spacing.medium, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.small },
+  legendSwatch: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: radius.small, borderWidth: 1 },
+  legendAvailable: { backgroundColor: colors.brand, borderColor: colors.brand },
+  legendFree: { backgroundColor: colors.surface, borderColor: BORDER_SOFT },
+  legendNamaz: { backgroundColor: GOLD_SOFT, borderColor: GOLD },
+  legendCheck: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  legendText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
+  table: { marginHorizontal: spacing.large, marginBottom: spacing.large, backgroundColor: colors.surface, borderRadius: radius.surface, overflow: 'hidden', borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW },
+  tableRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: BORDER_SOFT },
+  timeColumn: { width: 84, backgroundColor: colors.surfaceAlt },
+  dayColumn: { width: 72, alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.medium, backgroundColor: colors.successSoft },
+  tableHeader: { fontSize: 13, fontWeight: '800', color: colors.text, textAlign: 'center', paddingVertical: spacing.small },
+  dayFull: { fontSize: 10, color: colors.muted, marginTop: 2 },
+  todayBadge: { fontSize: 9, fontWeight: '800', color: colors.surface, marginTop: spacing.xsmall, backgroundColor: GOLD, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill, overflow: 'hidden' },
+  timeCell: { fontSize: 12, fontWeight: '700', color: colors.textSecondary, textAlign: 'center', textAlignVertical: 'center', paddingVertical: spacing.large },
+  slotCell: { width: 72, minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.small, borderLeftWidth: 1, borderLeftColor: BORDER_SOFT, backgroundColor: colors.surface },
+  slotSelected: { backgroundColor: colors.brand },
+  slotPrayerBlocked: { backgroundColor: GOLD_SOFT, borderLeftColor: GOLD_BORDER, opacity: 1 },
+  slotText: { fontSize: 18, fontWeight: '800', color: colors.brand },
+  slotTextSelected: { color: colors.surface },
+  slotTextPrayerBlocked: { color: GOLD_TEXT, fontSize: 11, fontWeight: '800', marginTop: 2, textAlign: 'center' },
+  slotTextPrayerSub: { color: GOLD_TEXT, fontSize: 9, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
+  statsContainer: { backgroundColor: colors.brandSoft, marginHorizontal: spacing.large, padding: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, marginBottom: spacing.large },
+  statsText: { fontSize: 14, color: HERO, fontWeight: '800', textAlign: 'center' },
+  saveButton: { backgroundColor: colors.brand, marginHorizontal: spacing.large, marginBottom: spacing.large, minHeight: 52, padding: 15, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', ...CARD_SHADOW },
+  saveButtonDisabled: { opacity: 0.55 },
+  saveButtonText: { color: colors.surface, fontSize: 16, fontWeight: '800' },
 });
 
 export default AlimAvailability;

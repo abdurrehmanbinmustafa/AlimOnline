@@ -1,4 +1,19 @@
-import { colors } from '../../theme';
+import { colors, radius, spacing, shadows } from '../../theme';
+
+// Preview-design tokens; fallbacks keep this screen correct until the
+// upgraded theme (hero/gold/borderSoft + shadows) lands.
+const HERO = colors.hero || '#0B4D33';
+const GOLD = colors.gold || '#E8A13A';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const HERO_SOFT_TEXT = '#BFE3CF';
+const CARD_SHADOW = (shadows && shadows.card) || {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useState, useContext, useCallback, useRef } from 'react';
 import {
   View,
@@ -15,6 +30,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { requestsApi } from '../../api/api';
 import { AuthContext } from '../../context/AuthContext';
 import BottomNavigation from '../../components/BottomNavigation';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 const formatDate = (value) => {
   const date = new Date(`${String(value || '').slice(0, 10)}T12:00:00`);
@@ -58,14 +74,14 @@ const RequestCard = ({ request, onAccept, onReject, processing }) => {
 
       {/* Details */}
       <View style={styles.detailRow}>
-        <Text style={styles.detailIcon}>📅</Text>
+        <View style={styles.detailIcon}><MaterialCommunityIcons name="calendar-outline" size={17} color={colors.brand} /></View>
         <Text style={styles.detailText}>
           {formatDate(request.requestedDate)}
         </Text>
       </View>
 
       <View style={styles.detailRow}>
-        <Text style={styles.detailIcon}>⏰</Text>
+        <View style={styles.detailIcon}><MaterialCommunityIcons name="clock-outline" size={17} color={colors.brand} /></View>
         <Text style={styles.detailText}>
           {formatTime(request.requestedTime)}
         </Text>
@@ -73,35 +89,35 @@ const RequestCard = ({ request, onAccept, onReject, processing }) => {
 
       {request.studentAge !== null && request.studentAge !== undefined && (
         <View style={styles.detailRow}>
-          <Text style={styles.detailIcon}>Age</Text>
-          <Text style={styles.detailText}>{request.studentAge} years</Text>
+          <View style={styles.detailIcon}><MaterialCommunityIcons name="account-outline" size={17} color={colors.brand} /></View>
+          <Text style={styles.detailText}>Age: {request.studentAge} years</Text>
         </View>
       )}
 
       {request.studentPhone && (
         <View style={styles.detailRow}>
-          <Text style={styles.detailIcon}>☎</Text>
+          <View style={styles.detailIcon}><MaterialCommunityIcons name="phone-outline" size={17} color={colors.brand} /></View>
           <Text style={styles.detailText}>{request.studentPhone}</Text>
         </View>
       )}
 
       {request.preferredDays && (
         <View style={styles.detailRow}>
-          <Text style={styles.detailIcon}>↻</Text>
+          <View style={styles.detailIcon}><MaterialCommunityIcons name="repeat" size={17} color={colors.brand} /></View>
           <Text style={styles.detailText}>Preferred days: {request.preferredDays}</Text>
         </View>
       )}
 
       {request.includeOtherTimes && (
         <View style={styles.detailRow}>
-          <Text style={styles.detailIcon}>◷</Text>
+          <View style={styles.detailIcon}><MaterialCommunityIcons name="clock-plus-outline" size={17} color={colors.brand} /></View>
           <Text style={styles.detailText}>Open to other available times</Text>
         </View>
       )}
 
       {request.notes && (
         <View style={styles.detailRow}>
-          <Text style={styles.detailIcon}>📝</Text>
+          <View style={styles.detailIcon}><MaterialCommunityIcons name="note-text-outline" size={17} color={colors.brand} /></View>
           <Text style={styles.detailText}>{request.notes}</Text>
         </View>
       )}
@@ -215,16 +231,22 @@ const NewRequestsScreen = ({ navigation }) => {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={styles.back}>←</Text>
+        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
+          <MaterialCommunityIcons name="arrow-left" size={20} color={colors.surface} />
         </TouchableOpacity>
 
-        <View>
+        <View style={styles.headerCopy}>
+          <Text style={styles.eyebrow}>ALIM WORKSPACE</Text>
           <Text style={styles.title}>New Requests</Text>
           <Text style={styles.subtitle}>
             {loading ? 'Loading...' : `${requests.length} pending requests`}
           </Text>
         </View>
+        {!loading && requests.length > 0 ? (
+          <View style={styles.countBadge}>
+            <Text style={styles.countBadgeText}>{requests.length}</Text>
+          </View>
+        ) : null}
       </View>
 
       {/* List */}
@@ -249,7 +271,7 @@ const NewRequestsScreen = ({ navigation }) => {
           </View>
         ) : requests.length === 0 && !loadError ? (
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyEmoji}>📬</Text>
+            <View style={styles.emptyIcon}><MaterialCommunityIcons name="inbox-outline" size={30} color={colors.brand} /></View>
             <Text style={styles.emptyTitle}>No Pending Requests</Text>
             <Text style={styles.emptyText}>
               You don't have any pending requests at the moment.
@@ -274,273 +296,47 @@ const NewRequestsScreen = ({ navigation }) => {
   );
 };
 
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-    paddingHorizontal: 16,
-  },
-
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: 10,
-  },
-
-  back: {
-    fontSize: 26,
-    color: colors.text,
-  },
-
-  title: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginLeft: 10,
-  },
-
-  subtitle: {
-    fontSize: 12,
-    color: colors.muted,
-    marginLeft: 10,
-  },
-
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    padding: 14,
-    marginBottom: 12,
-    elevation: 2,
-    shadowColor: colors.shadow,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-  },
-
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-
-  customerInfo: {
-    marginLeft: 10,
-  },
-
-  avatar: {
-    width: 45,
-    height: 45,
-    borderRadius: 25,
-    backgroundColor: colors.brand,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  avatarText: {
-    color: colors.surface,
-    fontWeight: 'bold',
-    fontSize: 16,
-  },
-
-  name: {
-    fontWeight: '600',
-    fontSize: 14,
-  },
-
-  tag: {
-    backgroundColor: colors.brandSoft,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 8,
-    marginTop: 3,
-    alignSelf: 'flex-start',
-  },
-
-  tagText: {
-    fontSize: 11,
-    color: colors.brand,
-  },
-
-  divider: {
-    height: 1,
-    backgroundColor: colors.border,
-    marginVertical: 10,
-  },
-
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-
-  detailIcon: {
-    fontSize: 16,
-    marginRight: 8,
-    width: 30,
-  },
-
-  detailText: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    flex: 1,
-  },
-
-  buttonRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 10,
-    gap: 12,
-  },
-
-  acceptBtn: {
-    flexDirection: 'row',
-    backgroundColor: colors.brand,
-    padding: 10,
-    borderRadius: 10,
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  buttonIcon: {
-    fontSize: 16,
-    color: colors.surface,
-    marginRight: 5,
-  },
-
-  rejectBtn: {
-    flexDirection: 'row',
-    borderWidth: 1,
-    borderColor: colors.dangerSoft,
-    padding: 10,
-    borderRadius: 10,
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  rejectIcon: {
-    fontSize: 16,
-    color: colors.danger,
-    marginRight: 5,
-  },
-
-  acceptText: {
-    color: colors.surface,
-    marginLeft: 5,
-    fontWeight: '500',
-  },
-
-  rejectText: {
-    color: colors.danger,
-    marginLeft: 5,
-    fontWeight: '500',
-  },
-
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-
-  errorContainer: {
-    alignItems: 'center',
-    paddingVertical: 16,
-  },
-
-  errorText: {
-    color: colors.danger,
-    fontSize: 14,
-    textAlign: 'center',
-  },
-
-  retryBtn: {
-    marginTop: 12,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 8,
-    backgroundColor: colors.brand,
-  },
-
-  retryText: {
-    color: colors.surface,
-    fontWeight: '700',
-  },
-
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: 50,
-  },
-
-  loadingText: {
-    marginTop: 10,
-    color: colors.muted,
-  },
-
-  emptyContainer: {
-    alignItems: 'center',
-    paddingVertical: 50,
-  },
-
-  emptyEmoji: {
-    fontSize: 50,
-    marginBottom: 16,
-  },
-
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: colors.textSecondary,
-    marginBottom: 8,
-  },
-
-  emptyText: {
-    fontSize: 14,
-    color: colors.muted,
-    textAlign: 'center',
-  },
-
-  bottomNav: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingVertical: 10,
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    marginBottom: 10,
-    marginTop: 10,
-  },
-
-  navItem: {
-    alignItems: 'center',
-    padding: 8,
-  },
-
-  navItemActive: {
-    alignItems: 'center',
-    backgroundColor: colors.brandSoft,
-    padding: 8,
-    borderRadius: 10,
-  },
-
-  navEmoji: {
-    fontSize: 20,
-    marginBottom: 4,
-    color: colors.muted,
-  },
-
-  activeEmoji: {
-    fontSize: 20,
-    marginBottom: 4,
-    color: colors.brand,
-  },
-
-  navText: {
-    fontSize: 11,
-    color: colors.muted,
-  },
-
-  activeText: {
-    fontSize: 11,
-    color: colors.brand,
-  },
+  container: { flex: 1, backgroundColor: colors.canvas, paddingHorizontal: spacing.large },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium, marginTop: spacing.medium, marginBottom: spacing.large, padding: spacing.large, borderRadius: radius.surface, backgroundColor: HERO, ...CARD_SHADOW },
+  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.16)' },
+  headerCopy: { flex: 1, minWidth: 0 },
+  eyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
+  title: { fontSize: 20, lineHeight: 25, fontWeight: '800', color: colors.surface, marginTop: 2 },
+  subtitle: { fontSize: 12, color: HERO_SOFT_TEXT, marginTop: 2 },
+  countBadge: { minWidth: 28, height: 28, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, borderRadius: radius.pill, backgroundColor: GOLD },
+  countBadgeText: { color: colors.surface, fontSize: 13, fontWeight: '800' },
+  card: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, padding: spacing.large, marginBottom: spacing.medium, ...CARD_SHADOW },
+  headerRow: { flexDirection: 'row', alignItems: 'center' },
+  customerInfo: { flex: 1, marginLeft: spacing.medium },
+  avatar: { width: 52, height: 52, borderRadius: radius.pill, backgroundColor: colors.brand, justifyContent: 'center', alignItems: 'center' },
+  avatarText: { color: colors.surface, fontWeight: '800', fontSize: 16 },
+  name: { fontWeight: '800', fontSize: 16, color: colors.text },
+  tag: { backgroundColor: colors.brandSoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, marginTop: 5, alignSelf: 'flex-start' },
+  tagText: { fontSize: 11, fontWeight: '700', color: colors.brand },
+  divider: { height: 1, backgroundColor: BORDER_SOFT, marginVertical: spacing.medium },
+  detailRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.small, gap: spacing.medium },
+  detailIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: radius.small, backgroundColor: colors.successSoft },
+  detailText: { fontSize: 14, lineHeight: 19, color: colors.textSecondary, flex: 1 },
+  buttonRow: { flexDirection: 'row', marginTop: spacing.medium, gap: spacing.medium },
+  acceptBtn: { flexDirection: 'row', backgroundColor: colors.brand, minHeight: 52, padding: 15, borderRadius: radius.control, flex: 1, justifyContent: 'center', alignItems: 'center' },
+  buttonIcon: { fontSize: 16, color: colors.surface, marginRight: 5, fontWeight: '800' },
+  rejectBtn: { flexDirection: 'row', borderWidth: 1, borderColor: colors.dangerSoft, backgroundColor: colors.dangerSoft, minHeight: 52, padding: 15, borderRadius: radius.control, flex: 1, justifyContent: 'center', alignItems: 'center' },
+  rejectIcon: { fontSize: 16, color: colors.danger, marginRight: 5, fontWeight: '800' },
+  acceptText: { color: colors.surface, fontSize: 15, fontWeight: '800' },
+  rejectText: { color: colors.danger, fontSize: 15, fontWeight: '800' },
+  buttonDisabled: { opacity: 0.55 },
+  errorContainer: { alignItems: 'center', padding: spacing.xlarge, marginBottom: spacing.medium, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.dangerSoft, backgroundColor: colors.surface },
+  errorText: { color: colors.danger, fontSize: 14, lineHeight: 19, textAlign: 'center' },
+  retryBtn: { marginTop: spacing.medium, minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.xlarge, paddingVertical: 13, borderRadius: radius.control, backgroundColor: colors.brand },
+  retryText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  loadingContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 56 },
+  loadingText: { marginTop: spacing.medium, color: colors.muted, fontSize: 14 },
+  emptyContainer: { alignItems: 'center', padding: spacing.xlarge, marginBottom: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, ...CARD_SHADOW },
+  emptyIcon: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.brandSoft, marginBottom: spacing.large },
+  emptyTitle: { fontSize: 17, fontWeight: '800', color: colors.text, marginBottom: spacing.small, textAlign: 'center' },
+  emptyText: { fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center' },
 });
 
 export default NewRequestsScreen;

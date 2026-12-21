@@ -15,11 +15,28 @@ import { appointmentsApi, requestsApi } from '../../api/api';
 import BottomNavigation from '../../components/BottomNavigation';
 import { AuthContext } from '../../context/AuthContext';
 import Logo from '../../assets/images/Logo';
-import { colors } from '../../theme';
+import { colors, radius, spacing, shadows } from '../../theme';
+
+// Preview-design tokens; fallbacks keep this screen correct until the
+// upgraded theme (hero/gold/borderSoft + shadows) lands.
+const HERO = colors.hero || '#0B4D33';
+const GOLD = colors.gold || '#E8A13A';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const HERO_SOFT_TEXT = '#BFE3CF';
+const CARD_SHADOW = (shadows && shadows.card) || {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 
 const Metric = ({ label, value, icon, accent }) => (
   <View style={styles.metric}>
-    <MaterialCommunityIcons name={icon} size={17} color={accent} />
+    <View style={styles.metricIcon}>
+      <MaterialCommunityIcons name={icon} size={18} color={accent} />
+    </View>
     <Text style={styles.metricValue}>{value}</Text>
     <Text style={styles.metricLabel}>{label}</Text>
   </View>
@@ -201,7 +218,7 @@ const AlimDashboardScreen = ({ navigation }) => {
           <View style={styles.errorBanner}>
             <MaterialCommunityIcons name="alert-circle-outline" size={20} color={colors.danger} />
             <Text style={styles.errorText}>{loadError}</Text>
-            <TouchableOpacity onPress={fetchDashboardData} accessibilityRole="button" accessibilityLabel="Retry dashboard loading">
+            <TouchableOpacity style={styles.iconButton} onPress={fetchDashboardData} accessibilityRole="button" accessibilityLabel="Retry dashboard loading">
               <MaterialCommunityIcons name="refresh" size={20} color={colors.brand} />
             </TouchableOpacity>
           </View>
@@ -209,7 +226,7 @@ const AlimDashboardScreen = ({ navigation }) => {
 
         <View style={styles.sectionHeadingRow}>
           <Text style={styles.sectionTitle}>Next session</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('AlimAppointments')}>
+          <TouchableOpacity style={styles.sectionLinkButton} accessibilityRole="button" onPress={() => navigation.navigate('AlimAppointments')}>
             <Text style={styles.sectionLink}>All appointments</Text>
           </TouchableOpacity>
         </View>
@@ -240,7 +257,7 @@ const AlimDashboardScreen = ({ navigation }) => {
               <Text style={styles.emptySessionText}>{loading ? 'Your next appointment will show here.' : 'Keep your availability current so students can find you.'}</Text>
             </View>
             {!loading && (
-              <TouchableOpacity onPress={() => navigation.navigate('AlimAvailability')} accessibilityRole="button" accessibilityLabel="Manage availability">
+              <TouchableOpacity style={styles.iconButton} onPress={() => navigation.navigate('AlimAvailability')} accessibilityRole="button" accessibilityLabel="Manage availability">
                 <MaterialCommunityIcons name="arrow-right" size={19} color={colors.brand} />
               </TouchableOpacity>
             )}
@@ -286,52 +303,57 @@ const AlimDashboardScreen = ({ navigation }) => {
 
 export default AlimDashboardScreen;
 
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.canvas },
-  scrollContent: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 20 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 18 },
-  brandMark: { width: 42, height: 42 },
+  scrollContent: { paddingHorizontal: spacing.large, paddingTop: spacing.large, paddingBottom: spacing.xlarge },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium, marginBottom: spacing.large },
+  brandMark: { width: 44, height: 44 },
   headerCopy: { flex: 1, minWidth: 0 },
-  brandLabel: { color: colors.brand, fontSize: 10, fontWeight: '800' },
-  title: { color: colors.text, fontSize: 19, lineHeight: 24, fontWeight: '800' },
-  dateLabel: { color: colors.muted, fontSize: 11, fontWeight: '600', marginTop: 2 },
-  profileButton: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.brandSoft, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  brandLabel: { color: colors.brand, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
+  title: { color: colors.text, fontSize: 20, lineHeight: 25, fontWeight: '800' },
+  dateLabel: { color: colors.muted, fontSize: 12, fontWeight: '600', marginTop: 2 },
+  profileButton: { width: 52, height: 52, borderRadius: radius.pill, backgroundColor: colors.brandSoft, borderWidth: 1, borderColor: BORDER_SOFT, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   profileInitials: { color: colors.brand, fontSize: 16, fontWeight: '800' },
-  profileSettings: { position: 'absolute', right: -2, bottom: -2, backgroundColor: colors.surface, borderRadius: 10, overflow: 'hidden' },
-  hero: { padding: 18, marginBottom: 20, borderRadius: 12, backgroundColor: colors.brandDark },
+  profileSettings: { position: 'absolute', right: -2, bottom: -2, backgroundColor: colors.surface, borderRadius: radius.small, overflow: 'hidden' },
+  hero: { padding: spacing.xlarge, marginBottom: spacing.xlarge, borderRadius: radius.surface, backgroundColor: HERO, ...CARD_SHADOW },
   heroTopline: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  heroEyebrow: { color: colors.brandSoft, fontSize: 10, fontWeight: '800' },
-  heroTitle: { color: colors.surface, fontSize: 21, fontWeight: '800', marginTop: 12 },
-  heroCopy: { color: colors.brandSoft, fontSize: 13, lineHeight: 19, marginTop: 5 },
-  heroAction: { minHeight: 42, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 13, marginTop: 15, borderRadius: 8, backgroundColor: colors.brandSoft },
-  heroActionText: { color: colors.brandDark, fontSize: 13, fontWeight: '700' },
-  sectionHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  heroEyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
+  heroTitle: { color: colors.surface, fontSize: 24, lineHeight: 29, fontWeight: '800', marginTop: spacing.medium },
+  heroCopy: { color: HERO_SOFT_TEXT, fontSize: 14, lineHeight: 20, marginTop: spacing.small },
+  heroAction: { minHeight: 48, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: spacing.small, paddingHorizontal: spacing.large, paddingVertical: 13, marginTop: spacing.large, borderRadius: radius.control, backgroundColor: colors.surface },
+  heroActionText: { color: HERO, fontSize: 14, fontWeight: '800' },
+  sectionHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.medium },
   sectionTitle: { color: colors.text, fontSize: 17, fontWeight: '800' },
-  sectionLink: { color: colors.brand, fontSize: 12, fontWeight: '700' },
-  metricsRow: { flexDirection: 'row', gap: 9, marginBottom: 21 },
-  metric: { flex: 1, minHeight: 92, justifyContent: 'center', paddingHorizontal: 11, paddingVertical: 12, borderRadius: 9, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  metricValue: { color: colors.text, fontSize: 23, fontWeight: '800', marginTop: 5 },
-  metricLabel: { color: colors.muted, fontSize: 11, fontWeight: '600', marginTop: 2 },
-  errorBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, marginBottom: 16, borderRadius: 8, backgroundColor: colors.dangerSoft },
-  errorText: { flex: 1, color: colors.danger, fontSize: 12, lineHeight: 17 },
-  sessionPanel: { minHeight: 90, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginBottom: 21, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  sessionDateBlock: { width: 42, height: 42, justifyContent: 'center', alignItems: 'center', borderRadius: 8, backgroundColor: colors.brandSoft },
+  sectionLinkButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.small },
+  sectionLink: { color: colors.brand, fontSize: 13, fontWeight: '700' },
+  iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.brandSoft },
+  metricsRow: { flexDirection: 'row', gap: spacing.medium, marginBottom: spacing.xlarge },
+  metric: { flex: 1, minHeight: 108, justifyContent: 'center', padding: spacing.medium, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, ...CARD_SHADOW },
+  metricIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.small, backgroundColor: colors.successSoft },
+  metricValue: { color: colors.text, fontSize: 24, fontWeight: '800', marginTop: spacing.small },
+  metricLabel: { color: colors.muted, fontSize: 11, fontWeight: '700', marginTop: 2 },
+  errorBanner: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium, padding: spacing.medium, marginBottom: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.dangerSoft, backgroundColor: colors.dangerSoft },
+  errorText: { flex: 1, color: colors.danger, fontSize: 13, lineHeight: 18 },
+  sessionPanel: { minHeight: 92, flexDirection: 'row', alignItems: 'center', gap: spacing.medium, padding: spacing.large, marginBottom: spacing.xlarge, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, ...CARD_SHADOW },
+  sessionDateBlock: { width: 48, height: 48, justifyContent: 'center', alignItems: 'center', borderRadius: radius.control, backgroundColor: colors.brandSoft },
   sessionInfo: { flex: 1 },
-  sessionService: { color: colors.text, fontSize: 14, fontWeight: '700' },
-  sessionStudent: { color: colors.textSecondary, fontSize: 12, marginTop: 3 },
-  sessionDate: { color: colors.muted, fontSize: 11, marginTop: 5 },
-  emptySession: { minHeight: 82, flexDirection: 'row', alignItems: 'center', gap: 11, padding: 13, marginBottom: 21, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  emptySessionIcon: { width: 39, height: 39, justifyContent: 'center', alignItems: 'center', borderRadius: 8, backgroundColor: colors.surfaceAlt },
+  sessionService: { color: colors.text, fontSize: 15, fontWeight: '800' },
+  sessionStudent: { color: colors.textSecondary, fontSize: 13, marginTop: 3 },
+  sessionDate: { color: colors.muted, fontSize: 12, marginTop: 5 },
+  emptySession: { minHeight: 88, flexDirection: 'row', alignItems: 'center', gap: spacing.medium, padding: spacing.large, marginBottom: spacing.xlarge, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, ...CARD_SHADOW },
+  emptySessionIcon: { width: 48, height: 48, justifyContent: 'center', alignItems: 'center', borderRadius: radius.control, backgroundColor: colors.surfaceAlt },
   emptySessionCopy: { flex: 1 },
-  emptySessionTitle: { color: colors.text, fontSize: 13, fontWeight: '700' },
-  emptySessionText: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 3 },
-  actionGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
-  actionTile: { width: '48.5%', minHeight: 136, padding: 13, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  emptySessionTitle: { color: colors.text, fontSize: 14, fontWeight: '800' },
+  emptySessionText: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 3 },
+  actionGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: spacing.medium },
+  actionTile: { width: '48.5%', minHeight: 148, padding: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, ...CARD_SHADOW },
   actionTopRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
-  actionIcon: { width: 37, height: 37, justifyContent: 'center', alignItems: 'center', borderRadius: 8, backgroundColor: colors.brandSoft },
-  actionBadge: { position: 'absolute', top: -2, right: -1, minWidth: 21, height: 21, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5, borderRadius: 11, backgroundColor: colors.warning },
-  actionBadgeText: { color: colors.surface, fontSize: 10, fontWeight: '800' },
-  actionTitle: { color: colors.text, fontSize: 13, fontWeight: '700', marginTop: 11 },
-  actionDescription: { color: colors.muted, fontSize: 11, lineHeight: 15, marginTop: 4, paddingRight: 10 },
-  actionArrow: { position: 'absolute', right: 12, bottom: 12 },
+  actionIcon: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center', borderRadius: radius.control, backgroundColor: colors.brandSoft },
+  actionBadge: { minWidth: 24, height: 24, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, borderRadius: radius.pill, backgroundColor: GOLD },
+  actionBadgeText: { color: colors.surface, fontSize: 11, fontWeight: '800' },
+  actionTitle: { color: colors.text, fontSize: 14, fontWeight: '800', marginTop: spacing.medium },
+  actionDescription: { color: colors.muted, fontSize: 12, lineHeight: 16, marginTop: spacing.xsmall, paddingRight: spacing.medium },
+  actionArrow: { position: 'absolute', right: spacing.medium, bottom: spacing.medium },
 });
+

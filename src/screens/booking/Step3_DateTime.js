@@ -1,4 +1,15 @@
-import { colors } from '../../theme';
+import { colors, radius, spacing } from '../../theme';
+const HERO = colors.hero || '#0B4D33';
+const GOLD = colors.gold || '#C9A227';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const CARD_SHADOW = {
+  shadowColor: colors.shadow,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
+};
+
 import React, { useState } from 'react';
 import {
   View,
@@ -76,15 +87,19 @@ const Step3_Time = ({ navigation, route }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+      <StatusBar backgroundColor={HERO} barStyle="light-content" />
 
       {/* HEADER */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => navigation.goBack()}>
           <Text style={styles.back}>‹</Text>
         </TouchableOpacity>
 
-        <View style={{ marginLeft: 10 }}>
+        <View style={styles.headerCopy}>
           <Text style={styles.title}>Service Request</Text>
           <Text style={styles.step}>Step 3 of 5</Text>
         </View>
@@ -113,8 +128,13 @@ const Step3_Time = ({ navigation, route }) => {
             style={styles.dateCard}
             onPress={() => setShowDatePicker(true)}
           >
-            <Text style={styles.dateText}>{selectedDate.toDateString()}</Text>
-            <Text style={styles.dateIcon}>📅</Text>
+            <View>
+              <Text style={styles.dateLabel}>Selected date</Text>
+              <Text style={styles.dateText}>{selectedDate.toDateString()}</Text>
+            </View>
+            <View style={styles.dateIconCircle}>
+              <Text style={styles.dateIcon}>📅</Text>
+            </View>
           </TouchableOpacity>
           {showDatePicker && (
             <DateTimePicker
@@ -126,7 +146,7 @@ const Step3_Time = ({ navigation, route }) => {
             />
           )}
 
-          <Text style={[styles.heading, { marginTop: 24 }]}>Select Time</Text>
+          <Text style={[styles.heading, styles.headingSpaced]}>Select Time</Text>
           <Text style={styles.subheading}>
             Choose your preferred hourly slot
           </Text>
@@ -139,6 +159,8 @@ const Step3_Time = ({ navigation, route }) => {
                 <TouchableOpacity
                   key={time}
                   style={[styles.timeCard, isActive && styles.activeCard]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: isActive }}
                   onPress={() => setSelectedTime(time)}
                 >
                   <Text
@@ -172,106 +194,61 @@ export default Step3_Time;
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.canvas },
-
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingTop: 18,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.medium,
+    backgroundColor: HERO, paddingHorizontal: spacing.large,
+    paddingTop: spacing.large, paddingBottom: spacing.xlarge,
+    borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
   },
-
-  back: { fontSize: 28, color: colors.text },
-
-  title: { fontSize: 20, fontWeight: '700', color: colors.text },
-
-  step: { fontSize: 13, color: colors.muted },
-
+  backButton: {
+    width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
+  },
+  back: { fontSize: 28, lineHeight: 30, color: colors.surface, fontWeight: '600' },
+  headerCopy: { flex: 1 },
+  title: { fontSize: 19, fontWeight: '800', color: colors.surface },
+  step: { fontSize: 12, fontWeight: '700', color: GOLD, marginTop: 2, textTransform: 'uppercase', letterSpacing: 0.6 },
   progressWrapper: {
-    flexDirection: 'row',
-    paddingHorizontal: 18,
-    marginTop: 15,
+    flexDirection: 'row', gap: 6, paddingHorizontal: spacing.large, marginTop: spacing.large,
   },
-
-  bar: {
-    flex: 1,
-    height: 5,
-    backgroundColor: colors.border,
-    borderRadius: 10,
-  },
-
-  spacing: { marginRight: 6 },
-
+  bar: { flex: 1, height: 6, backgroundColor: colors.brandSoft, borderRadius: radius.pill },
   active: { backgroundColor: colors.brand },
-
-  content: { padding: 18 },
-
+  spacing: { marginRight: 0 },
+  headingSpaced: { marginTop: spacing.xlarge },
+  content: { padding: spacing.large },
+  heading: { fontSize: 22, fontWeight: '800', color: colors.text, marginTop: spacing.small },
+  subheading: { fontSize: 14, color: colors.muted, marginTop: 4, marginBottom: spacing.large, lineHeight: 20 },
   dateCard: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    paddingVertical: 18,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 18,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: BORDER_SOFT,
+    borderRadius: radius.surface, paddingVertical: 15, paddingHorizontal: spacing.large,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    marginBottom: spacing.large, minHeight: 72, ...CARD_SHADOW,
   },
-
-  dateText: {
-    fontSize: 16,
-    color: colors.text,
-    fontWeight: '600',
+  dateLabel: {
+    fontSize: 11, fontWeight: '800', color: colors.brand, textTransform: 'uppercase',
+    letterSpacing: 0.6, marginBottom: 4,
   },
-
-  dateIcon: {
-    fontSize: 18,
+  dateText: { fontSize: 16, color: colors.text, fontWeight: '800' },
+  dateIconCircle: {
+    width: 44, height: 44, borderRadius: radius.pill, backgroundColor: colors.brandSoft,
+    alignItems: 'center', justifyContent: 'center',
   },
-
-  heading: { fontSize: 22, fontWeight: '700', color: colors.text },
-
-  subheading: { fontSize: 14, color: colors.muted, marginBottom: 20 },
-
-  timeGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-  },
-
+  dateIcon: { fontSize: 19 },
+  timeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   timeCard: {
-    width: '31%',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: 'center',
-    marginBottom: 10,
+    width: '31.5%', minHeight: 44, backgroundColor: colors.surface, borderWidth: 1,
+    borderColor: BORDER_SOFT, borderRadius: radius.pill, paddingVertical: 12,
+    paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center',
   },
-
-  activeCard: {
-    backgroundColor: colors.brandSoft,
-    borderColor: colors.brand,
-  },
-
-  timeText: { fontSize: 13 },
-
-  activeText: { color: colors.brand, fontWeight: '700' },
-
-  footer: { padding: 18 },
-
+  activeCard: { backgroundColor: colors.brand, borderColor: colors.brand },
+  timeText: { fontSize: 13, color: colors.textSecondary, fontWeight: '600' },
+  activeText: { color: colors.surface, fontWeight: '800' },
+  disabledButton: { opacity: 0.45 },
+  footer: { paddingHorizontal: spacing.large, paddingTop: spacing.small, paddingBottom: spacing.large },
   button: {
-    height: 55,
-    backgroundColor: colors.brand,
-    borderRadius: 10,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
+    minHeight: 54, padding: 15, backgroundColor: colors.brand, borderRadius: radius.control,
+    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, ...CARD_SHADOW,
   },
-
-  disabledButton: { opacity: 0.5 },
-
   buttonText: { color: colors.surface, fontSize: 16, fontWeight: '700' },
-
-  arrow: { color: colors.surface, fontSize: 20, marginLeft: 6 },
+  arrow: { color: colors.surface, fontSize: 20, fontWeight: '700' },
 });

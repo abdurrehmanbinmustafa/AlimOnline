@@ -1,9 +1,7 @@
-import { colors } from '../theme';
-import React, { useState, useContext } from 'react';
+import React, {useState, useContext} from 'react';
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
@@ -11,15 +9,17 @@ import {
   ScrollView,
   Alert,
 } from 'react-native';
-import { AuthContext } from '../context/AuthContext';
+import {AuthContext} from '../context/AuthContext';
 import Logo from '../assets/images/Logo';
+import {Card, PrimaryButton, ScreenHeader, TextField} from '../components/ui';
+import {colors, radius, shadows, spacing, typography} from '../theme';
 
-const LoginScreen = ({ navigation }) => {
+const LoginScreen = ({navigation}) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const { login } = useContext(AuthContext);
+  const {login} = useContext(AuthContext);
 
   const handleLogin = async () => {
     if (!email.trim() || !password) {
@@ -50,94 +50,97 @@ const LoginScreen = ({ navigation }) => {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Back Button */}
-        <TouchableOpacity 
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={styles.backButtonText}>← Back</Text>
-        </TouchableOpacity>
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled">
+        <ScreenHeader onBack={() => navigation.goBack()} style={styles.topBar} />
 
-        {/* Logo/Title */}
+        {/* Logo / Title */}
         <View style={styles.headerContainer}>
-          <Logo size={88} style={styles.headerLogo} />
+          <View style={styles.logoCircle}>
+            <Logo size={72} />
+          </View>
           <Text style={styles.title}>Alim Online</Text>
           <Text style={styles.welcomeText}>Welcome back</Text>
         </View>
 
         {/* Login Form */}
-        <View style={styles.formContainer}>
-          {/* Email Input */}
-          <View style={styles.inputContainer}>
-            <Text style={styles.label}>Email</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter your email"
-              placeholderTextColor={colors.muted}
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
-          </View>
+        <Card style={styles.formCard}>
+          <TextField
+            label="Email"
+            placeholder="Enter your email"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            textContentType="emailAddress"
+            returnKeyType="next"
+          />
 
-          {/* Password Input */}
-          <View style={styles.inputContainer}>
-            <Text style={styles.label}>Password</Text>
-            <View style={styles.passwordContainer}>
-              <TextInput
-                style={[styles.input, styles.passwordInput]}
-                placeholder="Enter your password"
-                placeholderTextColor={colors.muted}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry={!showPassword}
-              />
+          <TextField
+            label="Password"
+            placeholder="Enter your password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry={!showPassword}
+            autoComplete="password"
+            textContentType="password"
+            returnKeyType="done"
+            onSubmitEditing={handleLogin}
+            style={styles.passwordField}
+            rightAccessory={
               <TouchableOpacity
-                style={styles.eyeIcon}
+                style={styles.eyeButton}
                 onPress={() => setShowPassword(!showPassword)}
-              >
-                <Text>{showPassword ? '👁️' : '👁️‍🗨️'}</Text>
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                accessibilityState={{selected: showPassword}}>
+                <Text style={styles.eyeButtonText}>
+                  {showPassword ? 'Hide' : 'Show'}
+                </Text>
               </TouchableOpacity>
-            </View>
-          </View>
+            }
+          />
 
-          {/* Login Button */}
           <TouchableOpacity
-            style={[styles.loginButton, loading && styles.disabledButton]}
-            onPress={handleLogin}
-            disabled={loading}
-          >
-            <Text style={styles.loginButtonText}>{loading ? 'Logging in...' : 'Login'}</Text>
-          </TouchableOpacity>
-
-          {/* Forgot Password */}
-          <TouchableOpacity 
             style={styles.forgotPassword}
             onPress={() => Alert.alert('Reset Password', 'Feature coming soon!')}
-          >
+            accessibilityRole="button"
+            accessibilityLabel="Forgot password">
             <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
           </TouchableOpacity>
 
-          {/* Create New Account */}
-          <View style={styles.signupContainer}>
-            <Text style={styles.signupText}>Don't have an account? </Text>
-            <TouchableOpacity onPress={() => navigation.navigate('Signup')}>
-              <Text style={styles.signupLink}>Create New Account</Text>
-            </TouchableOpacity>
-          </View>
+          <PrimaryButton
+            title={loading ? 'Logging in...' : 'Login'}
+            onPress={handleLogin}
+            disabled={loading}
+            loading={loading}
+          />
+        </Card>
 
-          {/* Back to Home Button */}
-          <TouchableOpacity 
-            style={styles.backToHomeButton}
-            onPress={() => navigation.navigate('Splash')}
-          >
-            <Text style={styles.backToHomeText}>-- Back to Home</Text>
+        {/* Create New Account */}
+        <View style={styles.signupContainer}>
+          <Text style={styles.signupText}>Don't have an account? </Text>
+          <TouchableOpacity
+            style={styles.linkButton}
+            onPress={() => navigation.navigate('Signup')}
+            accessibilityRole="button"
+            accessibilityLabel="Create new account">
+            <Text style={styles.signupLink}>Create New Account</Text>
           </TouchableOpacity>
         </View>
+
+        {/* Back to Home Button */}
+        <TouchableOpacity
+          style={styles.backToHomeButton}
+          onPress={() => navigation.navigate('Splash')}
+          accessibilityRole="button"
+          accessibilityLabel="Back to home">
+          <Text style={styles.backToHomeText}>← Back to Home</Text>
+        </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -148,117 +151,100 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.canvas,
   },
-  backButton: {
-    marginTop: 50,
-    marginLeft: 20,
-    padding: 10,
+  scrollContent: {
+    paddingBottom: spacing.xxlarge,
   },
-  backButtonText: {
-    fontSize: 16,
-    color: colors.brand,
-    fontWeight: '600',
+  topBar: {
+    paddingTop: 50,
+    paddingBottom: 0,
   },
   headerContainer: {
     alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 32,
+    marginTop: spacing.large,
+    marginBottom: spacing.xlarge,
+    paddingHorizontal: spacing.xlarge,
   },
-  headerLogo: {
-    marginBottom: 12,
+  logoCircle: {
+    width: 104,
+    height: 104,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    marginBottom: spacing.large,
+    ...shadows.card,
   },
   title: {
-    fontSize: 32,
-    fontWeight: 'bold',
+    ...typography.h1,
     color: colors.brand,
-    marginBottom: 10,
+    marginBottom: 6,
   },
   welcomeText: {
-    fontSize: 18,
+    ...typography.body,
     color: colors.muted,
   },
-  formContainer: {
-    paddingHorizontal: 25,
+  formCard: {
+    marginHorizontal: 20,
+    padding: spacing.xlarge,
   },
-  inputContainer: {
-    marginBottom: 20,
+  passwordField: {
+    marginBottom: 0,
   },
-  label: {
-    fontSize: 14,
-    color: colors.text,
-    marginBottom: 8,
-    fontWeight: '500',
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    paddingHorizontal: 15,
-    paddingVertical: 12,
-    fontSize: 16,
-    backgroundColor: colors.surface,
-  },
-  passwordContainer: {
-    position: 'relative',
-  },
-  passwordInput: {
-    paddingRight: 50,
-  },
-  eyeIcon: {
-    position: 'absolute',
-    right: 15,
-    top: 12,
-  },
-  loginButton: {
-    backgroundColor: colors.brand,
-    paddingVertical: 15,
-    borderRadius: 10,
+  eyeButton: {
+    minWidth: 48,
+    minHeight: 44,
     alignItems: 'center',
-    marginTop: 10,
-    marginBottom: 15,
-    shadowColor: colors.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    justifyContent: 'center',
+    paddingLeft: spacing.small,
   },
-  loginButtonText: {
-    color: colors.surface,
-    fontSize: 18,
-    fontWeight: '600',
+  eyeButtonText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.brand,
   },
   forgotPassword: {
-    alignItems: 'center',
-    marginBottom: 25,
+    alignSelf: 'flex-end',
+    minHeight: 44,
+    justifyContent: 'center',
+    marginBottom: spacing.small,
   },
   forgotPasswordText: {
     color: colors.brand,
     fontSize: 14,
+    fontWeight: '600',
   },
   signupContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 20,
+    marginTop: spacing.large,
+    paddingHorizontal: 20,
   },
   signupText: {
     color: colors.muted,
     fontSize: 14,
   },
+  linkButton: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
   signupLink: {
     color: colors.brand,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   backToHomeButton: {
-    alignItems: 'center',
-    paddingVertical: 15,
-  },
-  disabledButton: {
-    opacity: 0.6,
+    alignSelf: 'center',
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.large,
   },
   backToHomeText: {
     color: colors.muted,
     fontSize: 14,
+    fontWeight: '600',
   },
 });
 
