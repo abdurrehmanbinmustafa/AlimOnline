@@ -28,7 +28,10 @@ import {
   estimateLabel,
   formatRukuDate,
   juzState,
+  juzForRuku,
   lessonLabel,
+  portionLabel,
+  rukuState as rukuLessonState,
   nextRukuNumber,
   normalizeRukuSummary,
   rukuRangeForJuz,
@@ -95,6 +98,7 @@ const RukuProgressCard = ({
   lastMarkedLabel,
   onMarkComplete,
   onRetry,
+  onOpenLesson,
 }) => {
   if (!summary) {
     return (
@@ -131,6 +135,9 @@ const RukuProgressCard = ({
           {summary.completedRukus} / {summary.totalRukus || TOTAL_RUKUS} rukus
         </Text>
       </View>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Open current lesson"
+        disabled={summary.isComplete || !onOpenLesson}
+        onPress={() => onOpenLesson && onOpenLesson(summary.currentRukuOverall)}>
       <Text style={styles.currentLessonTitle}>
         {summary.isComplete
           ? 'All 556 rukus completed'
@@ -138,6 +145,8 @@ const RukuProgressCard = ({
             RUKU_PER_JUZ[summary.currentJuz - 1] || '—'
           } · جز ${summary.currentJuz} · رکوع ${summary.currentRukuInJuz}`}
       </Text>
+      {!summary.isComplete ? <Text style={styles.openLessonHint}>Tap to open lesson ›</Text> : null}
+      </TouchableOpacity>
       <Text style={styles.rukuOverallText}>
         {summary.isComplete
           ? 'MashaAllah — the full Quran has been completed ruku by ruku.'
@@ -233,6 +242,9 @@ const QuranTeachingScreen = ({ navigation }) => {
   const [lastMarkedLabel, setLastMarkedLabel] = useState('');
   const [selectedTutor, setSelectedTutor] = useState('');
   const [showTutorPicker, setShowTutorPicker] = useState(false);
+  const [selectedJuz, setSelectedJuz] = useState(null);
+  const [selectedRuku, setSelectedRuku] = useState(null);
+  const [repeatCounts, setRepeatCounts] = useState({});
   const markingRef = useRef(false);
 
   const customerId = user?.customerId || user?.userId;
@@ -374,6 +386,7 @@ const QuranTeachingScreen = ({ navigation }) => {
       lastMarkedLabel={lastMarkedLabel}
       onMarkComplete={markRukuComplete}
       onRetry={loadRukuSummary}
+      onOpenLesson={(overall) => { setSelectedJuz(null); setSelectedRuku(overall); }}
     />
   );
 
@@ -388,7 +401,10 @@ const QuranTeachingScreen = ({ navigation }) => {
         ? `Current — ${doneInJuz}/${range.count} rukus`
         : 'Upcoming';
     return (
-      <View
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={`Open Juz ${juz} lessons`}
+        onPress={() => { setSelectedRuku(null); setSelectedJuz(juz); }}
         style={[
           styles.juzRow,
           state === 'current' && styles.juzRowCurrent,
@@ -413,7 +429,7 @@ const QuranTeachingScreen = ({ navigation }) => {
           ]}>
           {badgeText}
         </Text>
-      </View>
+      </TouchableOpacity>
     );
   };
 
@@ -657,6 +673,107 @@ const QuranTeachingScreen = ({ navigation }) => {
           </View>
         </View>
       </Modal>
+
+      <Modal
+        visible={selectedJuz !== null || selectedRuku !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => { setSelectedJuz(null); setSelectedRuku(null); }}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.lessonModal}>
+            <View style={styles.sheetHandle} />
+            {selectedRuku !== null ? (() => {
+              const loc = juzForRuku(selectedRuku);
+              const completed = rukuSummary?.completedRukus || 0;
+              const state = rukuLessonState(selectedRuku, completed);
+              const repeats = repeatCounts[selectedRuku] || 0;
+              return (
+                <>
+                  <Text style={styles.lessonEyebrow}>
+                    {state === 'completed' ? 'COMPLETED LESSON' : state === 'current' ? 'CURRENT LESSON' : 'UPCOMING LESSON 🔒'}
+                  </Text>
+                  <Text style={styles.lessonTitle}>
+                    Juz {loc.juz} — Ruku {loc.rukuInJuz} of {loc.rukusInJuz} · جز {loc.juz} · رکوع {loc.rukuInJuz}
+                  </Text>
+                  <Text style={styles.lessonPortionTitle}>Kitna parhna hai</Text>
+                  <Text style={styles.lessonPortion}>{portionLabel(selectedRuku)}</Text>
+                  {repeats > 0 ? (
+                    <Text style={styles.repeatText}>Repeat kiya: {repeats} dafa</Text>
+                  ) : null}
+                  {state === 'upcoming' ? (
+                    <Text style={styles.lockedText}>
+                      Pehle current ruku complete karein, phir ye lesson khule ga.
+                    </Text>
+                  ) : null}
+                  <View style={styles.lessonButtons}>
+                    <TouchableOpacity
+                      style={[styles.repeatButton, state === 'upcoming' && styles.disabledAction]}
+                      disabled={state === 'upcoming'}
+                      accessibilityRole="button"
+                      onPress={() => setRepeatCounts((prev) => ({
+                        ...prev, [selectedRuku]: (prev[selectedRuku] || 0) + 1,
+                      }))}>
+                      <Text style={styles.repeatButtonText}>↻ Repeat</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.completedButton,
+                        (state !== 'current' || markingRuku) && styles.disabledAction]}
+                      disabled={state !== 'current' || markingRuku}
+                      accessibilityRole="button"
+                      onPress={async () => { await markRukuComplete(); setSelectedRuku(null); }}>
+                      <Text style={styles.completedButtonText}>
+                        {state === 'completed' ? 'Completed ✓' : '✓ Completed'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              );
+            })() : (
+              <>
+                <Text style={styles.lessonTitle}>Juz {selectedJuz} · جز {selectedJuz}</Text>
+                <Text style={styles.lessonPortion}>
+                  Ruku par tap karein — lesson khul jayega, kitna parhna hai likha hoga.
+                </Text>
+                <FlatList
+                  data={Array.from(
+                    { length: rukuRangeForJuz(selectedJuz)?.count || 0 },
+                    (_, i) => (rukuRangeForJuz(selectedJuz)?.startOverall || 1) + i,
+                  )}
+                  keyExtractor={(overall) => String(overall)}
+                  style={styles.rukuList}
+                  renderItem={({ item: overall }) => {
+                    const loc = juzForRuku(overall);
+                    const state = rukuLessonState(overall, rukuSummary?.completedRukus || 0);
+                    return (
+                      <TouchableOpacity
+                        style={styles.rukuRow}
+                        accessibilityRole="button"
+                        onPress={() => setSelectedRuku(overall)}>
+                        <Text style={styles.rukuRowText}>
+                          Ruku {loc.rukuInJuz} · رکوع {loc.rukuInJuz} (overall {overall})
+                        </Text>
+                        <Text style={styles.rukuRowState}>
+                          {state === 'completed' ? 'Completed ✓' : state === 'current' ? 'Current' : 'Upcoming 🔒'}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  }}
+                />
+              </>
+            )}
+            <TouchableOpacity
+              style={styles.modalClose}
+              onPress={() => {
+                if (selectedRuku !== null && selectedJuz !== null) setSelectedRuku(null);
+                else { setSelectedJuz(null); setSelectedRuku(null); }
+              }}>
+              <Text style={styles.modalCloseText}>
+                {selectedRuku !== null && selectedJuz !== null ? '‹ Back to Juz' : 'Close'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -894,4 +1011,35 @@ const styles = StyleSheet.create({
   emptyText: {
     color: colors.muted, fontSize: 13, textAlign: 'center', marginTop: 8, lineHeight: 19,
   },
+
+  openLessonHint: { color: colors.brand, fontSize: 14, fontWeight: '800', marginTop: 4 },
+  lessonModal: {
+    backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    padding: spacing.large, maxHeight: '88%',
+  },
+  lessonEyebrow: { color: GOLD, fontSize: 13, fontWeight: '800', letterSpacing: 1 },
+  lessonTitle: { color: HERO, fontSize: 24, lineHeight: 32, fontWeight: '800', marginTop: 6 },
+  lessonPortionTitle: { color: HERO, fontSize: 17, fontWeight: '800', marginTop: spacing.medium },
+  lessonPortion: { color: colors.textSecondary, fontSize: 16, lineHeight: 24, fontWeight: '600', marginTop: 6 },
+  repeatText: { color: colors.brand, fontSize: 15, fontWeight: '800', marginTop: spacing.medium },
+  lockedText: { color: colors.textSecondary, fontSize: 15, fontWeight: '700', marginTop: spacing.medium },
+  lessonButtons: { flexDirection: 'row', gap: spacing.medium, marginTop: spacing.large },
+  repeatButton: {
+    flex: 1, minHeight: 52, borderRadius: radius.control, alignItems: 'center',
+    justifyContent: 'center', borderWidth: 2, borderColor: colors.brand,
+    backgroundColor: colors.brandSoft,
+  },
+  repeatButtonText: { color: HERO, fontSize: 16, fontWeight: '800' },
+  completedButton: {
+    flex: 1, minHeight: 52, borderRadius: radius.control, alignItems: 'center',
+    justifyContent: 'center', backgroundColor: colors.brand,
+  },
+  completedButtonText: { color: colors.surface, fontSize: 16, fontWeight: '800' },
+  rukuList: { marginTop: spacing.medium },
+  rukuRow: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    minHeight: 52, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: BORDER_SOFT,
+  },
+  rukuRowText: { color: HERO, fontSize: 16, fontWeight: '700' },
+  rukuRowState: { color: colors.textSecondary, fontSize: 14, fontWeight: '800' },
 });

@@ -219,3 +219,17 @@ describe('normalizeRukuSummary', () => {
     expect(estimateLabel(null)).toBe('');
   });
 });
+
+describe('lesson detail helpers', () => {
+  const { JUZ_AYAH_RANGES, rukuState, portionLabel } = require('../src/utils/quranRuku');
+  it('has 30 juz ranges', () => { expect(JUZ_AYAH_RANGES).toHaveLength(30); });
+  it('states by completed count', () => {
+    expect(rukuState(87, 87)).toBe('completed');
+    expect(rukuState(88, 87)).toBe('current');
+    expect(rukuState(89, 87)).toBe('upcoming');
+  });
+  it('portion label for ruku 88', () => {
+    expect(portionLabel(88)).toContain('Juz 6 ka Ruku 6');
+    expect(portionLabel(88)).toContain('4:148–5:81');
+  });
+});
