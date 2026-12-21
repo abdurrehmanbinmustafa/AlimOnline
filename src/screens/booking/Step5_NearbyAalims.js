@@ -96,6 +96,9 @@ const transformAlim = (
   };
 };
 
+// Radius filter options (km); null means "All" distances.
+const RADIUS_OPTIONS = [1, 2, 5, 10, 15, 20, 50, null];
+
 const Step5_NearbyAalims = ({ navigation, route }) => {
   const params = route?.params || {};
   const { service, date, time, latitude, longitude } = params;
@@ -109,6 +112,8 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
   const [error, setError] = useState(null);
   const [selectedAlim, setSelectedAlim] = useState(null);
   const [sortBy, setSortBy] = useState('distance');
+  const [radiusFilter, setRadiusFilter] = useState(50); // km, null = All
+  const [showRadiusPicker, setShowRadiusPicker] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [profileAlim, setProfileAlim] = useState(null);
 
@@ -242,7 +247,16 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
 
   const getSortedAlims = () => {
     const source = showFavorites ? favoriteAlims : nearbyAlims;
-    let sorted = [...source];
+    // Radius filter: only Aalims within the selected km range.
+    let sorted =
+      radiusFilter === null
+        ? [...source]
+        : source.filter(
+            alim =>
+              alim.distance !== null &&
+              alim.distance !== undefined &&
+              alim.distance <= radiusFilter,
+          );
 
     if (sortBy === 'distance') {
       sorted.sort(
@@ -455,7 +469,7 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
       </View>
 
       {/* SORT BAR */}
-      {sortedAlims.length > 0 && (
+      {(nearbyAlims.length > 0 || favoriteAlims.length > 0) && (
         <View style={styles.sortRow}>
           <Text style={styles.sortLabel}>Sort By:</Text>
 
@@ -477,6 +491,18 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
                 ⭐ Rating
               </Text>
             </TouchableOpacity>
+
+            {/* Radius dropdown */}
+            <TouchableOpacity
+              style={[styles.btn, styles.radiusBtn]}
+              onPress={() => setShowRadiusPicker(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Select search radius"
+            >
+              <Text style={styles.radiusBtnText}>
+                🎯 {radiusFilter === null ? 'All' : `${radiusFilter} km`} ▾
+              </Text>
+            </TouchableOpacity>
           </View>
 
           <Text style={styles.count}>{sortedAlims.length} Found</Text>
@@ -494,13 +520,73 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
             <View style={styles.emptyBox}>
               <Text style={styles.emptyText}>
                 {showFavorites
-                  ? 'No favorite Alims yet. Tap the heart on an Alim to save them.'
-                  : `No service areas cover this pin within ${searchRadius.toLocaleString()} km.`}
+                  ? radiusFilter === null
+                    ? 'No favorite Alims yet. Tap the heart on an Alim to save them.'
+                    : `No favorite Alims within ${radiusFilter} km. Increase the radius to see more.`
+                  : radiusFilter === null
+                  ? `No service areas cover this pin within ${searchRadius.toLocaleString()} km.`
+                  : `No Alims found within ${radiusFilter} km of this pin. Increase the radius to see more.`}
               </Text>
             </View>
           ) : null
         }
       />
+
+      {/* RADIUS PICKER MODAL */}
+      <Modal
+        visible={showRadiusPicker}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowRadiusPicker(false)}
+      >
+        <View style={styles.pickerOverlay}>
+          <View style={styles.pickerSheet}>
+            <View style={styles.modalHeader}>
+              <TouchableOpacity onPress={() => setShowRadiusPicker(false)}>
+                <Text style={styles.closeBtn}>✕</Text>
+              </TouchableOpacity>
+              <Text style={styles.modalTitle}>Search Radius</Text>
+              <View style={styles.modalHeaderSpacer} />
+            </View>
+            {RADIUS_OPTIONS.map(option => {
+              const isSelected = radiusFilter === option;
+              return (
+                <TouchableOpacity
+                  key={option === null ? 'all' : option}
+                  style={[
+                    styles.pickerOption,
+                    isSelected && styles.pickerOptionActive,
+                  ]}
+                  onPress={() => {
+                    setRadiusFilter(option);
+                    setShowRadiusPicker(false);
+                    // Clear selection if it falls outside the new radius.
+                    if (
+                      option !== null &&
+                      selectedAlim &&
+                      (selectedAlim.distance === null ||
+                        selectedAlim.distance === undefined ||
+                        selectedAlim.distance > option)
+                    ) {
+                      setSelectedAlim(null);
+                    }
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.pickerOptionText,
+                      isSelected && styles.pickerOptionTextActive,
+                    ]}
+                  >
+                    {option === null ? 'All distances' : `Within ${option} km`}
+                  </Text>
+                  {isSelected && <Text style={styles.pickerCheck}>✓</Text>}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      </Modal>
 
       {/* ALIM PROFILE MODAL */}
       <Modal visible={showProfile} animationType="slide">
@@ -727,6 +813,51 @@ const styles = StyleSheet.create({
   },
 
   activeText: { color: colors.surface },
+
+  radiusBtn: {
+    borderWidth: 1,
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSoft,
+  },
+
+  radiusBtnText: { color: colors.brand, fontWeight: '600' },
+
+  pickerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+
+  pickerSheet: {
+    backgroundColor: colors.canvas,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingBottom: 24,
+  },
+
+  pickerOption: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    padding: 16,
+    marginHorizontal: 16,
+    marginTop: 10,
+  },
+
+  pickerOptionActive: {
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSoft,
+  },
+
+  pickerOptionText: { fontSize: 16, color: colors.text },
+
+  pickerOptionTextActive: { color: colors.brand, fontWeight: '700' },
+
+  pickerCheck: { color: colors.brand, fontSize: 16, fontWeight: '700' },
 
   count: {
     position: 'absolute',
