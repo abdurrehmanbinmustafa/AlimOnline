@@ -14,10 +14,14 @@ public class TeachingAttendanceController : ControllerBase
 {
     private const string QuranTeachingServiceName = "Quran Teaching";
     private readonly ApplicationDbContext _dbContext;
+    private readonly IQuranProgressService _quranProgressService;
 
-    public TeachingAttendanceController(ApplicationDbContext dbContext)
+    public TeachingAttendanceController(
+        ApplicationDbContext dbContext,
+        IQuranProgressService quranProgressService)
     {
         _dbContext = dbContext;
+        _quranProgressService = quranProgressService;
     }
 
     [HttpGet("customer/{customerId:int}")]
@@ -146,13 +150,19 @@ public class TeachingAttendanceController : ControllerBase
                 lesson.AttendanceStatus))
             .ToList();
 
+        // Same ruku summary the customer sees; the student was verified
+        // above, so it is never null here.
+        var rukuSummary = await _quranProgressService.GetRukuSummaryAsync(
+            customerId, cancellationToken);
+
         return Ok(new AlimStudentProfileResponse(
             student.CustomerId,
             student.FullName,
             student.PhoneNumber,
             student.City,
             latestQuranProgress,
-            recentLessons));
+            recentLessons,
+            rukuSummary!));
     }
 
     [HttpPut("appointment/{appointmentId:int}")]
@@ -214,7 +224,8 @@ public sealed record AlimStudentProfileResponse(
     string PhoneNumber,
     string? City,
     QuranReadingProgressResponse? LatestQuranProgress,
-    IReadOnlyList<AlimStudentLessonResponse> RecentLessons);
+    IReadOnlyList<AlimStudentLessonResponse> RecentLessons,
+    QuranRukuSummaryResponse RukuSummary);
 
 /// <summary>A recent Quran Teaching session for a student.</summary>
 public sealed record AlimStudentLessonResponse(

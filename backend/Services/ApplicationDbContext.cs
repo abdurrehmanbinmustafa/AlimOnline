@@ -21,6 +21,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<FavoriteAlim> FavoriteAlims => Set<FavoriteAlim>();
     public DbSet<AlimRating> AlimRatings => Set<AlimRating>();
     public DbSet<QuranReadingProgress> QuranReadingProgress => Set<QuranReadingProgress>();
+    public DbSet<QuranRukuProgress> QuranRukuProgress => Set<QuranRukuProgress>();
 
     public void EnsureSupportedServices()
     {
@@ -141,6 +142,39 @@ public class ApplicationDbContext : DbContext
                         CHECK (StartAyah > 0 AND LastAyah >= StartAyah AND TotalAyahs >= LastAyah),
                     CONSTRAINT CK_QuranReadingProgress_SurahNumber
                         CHECK (SurahNumber BETWEEN 1 AND 114)
+                );
+            END");
+    }
+
+    public void EnsureQuranRukuProgress()
+    {
+        // EnsureCreated never adds tables to an existing database, so the
+        // ruku-wise progress table is created idempotently here (same
+        // pattern as EnsureQuranReadingProgress). No EF migration needed:
+        // existing databases gain the table on next startup, fresh ones
+        // get it from the model in OnModelCreating.
+        Database.ExecuteSqlRaw(@"
+            IF OBJECT_ID(N'dbo.QuranRukuProgress', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.QuranRukuProgress (
+                    Id int IDENTITY(1,1) NOT NULL
+                        CONSTRAINT PK_QuranRukuProgress PRIMARY KEY,
+                    CustomerId int NOT NULL,
+                    CompletedRukus int NOT NULL
+                        CONSTRAINT DF_QuranRukuProgress_CompletedRukus DEFAULT (0),
+                    StartDate date NULL,
+                    LastLessonDate date NULL,
+                    UpdatedAt datetimeoffset NOT NULL,
+                    CONSTRAINT FK_QuranRukuProgress_Customers
+                        FOREIGN KEY (CustomerId) REFERENCES dbo.Customers(CustomerId)
+                        ON DELETE CASCADE,
+                    CONSTRAINT UQ_QuranRukuProgress_Customer
+                        UNIQUE (CustomerId),
+                    CONSTRAINT CK_QuranRukuProgress_CompletedRukus
+                        CHECK (CompletedRukus BETWEEN 0 AND 556),
+                    CONSTRAINT CK_QuranRukuProgress_Dates
+                        CHECK (StartDate IS NULL OR LastLessonDate IS NULL
+                            OR LastLessonDate >= StartDate)
                 );
             END");
     }
@@ -281,6 +315,25 @@ public class ApplicationDbContext : DbContext
             entity.Property(progress => progress.SurahName)
                 .HasMaxLength(100)
                 .IsRequired();
+            entity.HasOne(progress => progress.Customer)
+                .WithMany()
+                .HasForeignKey(progress => progress.CustomerId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<QuranRukuProgress>(entity =>
+        {
+            entity.ToTable("QuranRukuProgress");
+            entity.HasKey(progress => progress.Id);
+            // One ruku progress row per customer.
+            entity.HasIndex(progress => progress.CustomerId)
+                .IsUnique();
+            entity.Property(progress => progress.CompletedRukus)
+                .HasDefaultValue(0);
+            entity.Property(progress => progress.StartDate)
+                .HasColumnType("date");
+            entity.Property(progress => progress.LastLessonDate)
+                .HasColumnType("date");
             entity.HasOne(progress => progress.Customer)
                 .WithMany()
                 .HasForeignKey(progress => progress.CustomerId)

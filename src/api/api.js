@@ -282,6 +282,19 @@ export const teachingApi = {
       'PUT',
       progress,
     ),
+  // Ruku-wise progress summary (556 rukus across 30 juz). The
+  // current* fields point at the NEXT lesson to teach.
+  getRukuSummary: async (customerId) =>
+    request(`/api/teaching/quran-progress/customer/${customerId}/ruku-summary`),
+  // Marks the next ruku complete, in sequence. rukuNumber is optional;
+  // when sent it must be the next ruku or the backend replies 409.
+  // Returns the updated ruku summary.
+  markRukuComplete: async (customerId, rukuNumber) =>
+    request(
+      `/api/teaching/quran-progress/customer/${customerId}/ruku/complete`,
+      'POST',
+      rukuNumber === undefined || rukuNumber === null ? {} : { rukuNumber },
+    ),
 };
 
 export const availabilityApi = {

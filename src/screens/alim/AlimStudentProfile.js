@@ -13,9 +13,10 @@ const CARD_SHADOW = (shadows && shadows.card) || {
   elevation: 2,
 };
 
-import React, { useCallback, useContext, useState } from 'react';
+import React, { useCallback, useContext, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -28,6 +29,15 @@ import { useFocusEffect } from '@react-navigation/native';
 import { AuthContext } from '../../context/AuthContext';
 import { teachingApi } from '../../api/api';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import {
+  RUKU_PER_JUZ,
+  TOTAL_RUKUS,
+  estimateLabel,
+  formatRukuDate,
+  lessonLabel,
+  nextRukuNumber,
+  normalizeRukuSummary,
+} from '../../utils/quranRuku';
 
 const formatDate = (value) => {
   const date = new Date(value);
@@ -54,6 +64,9 @@ const AlimStudentProfile = ({ navigation, route }) => {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [markingRuku, setMarkingRuku] = useState(false);
+  const [lastMarkedLabel, setLastMarkedLabel] = useState('');
+  const markingRef = useRef(false);
 
   const loadProfile = useCallback(async () => {
     const alimId = user?.alimId || user?.userId;
@@ -67,7 +80,17 @@ const AlimStudentProfile = ({ navigation, route }) => {
       setLoading(true);
       setError('');
       const result = await teachingApi.getStudentProfile(alimId, customerId);
-      setProfile(result && typeof result === 'object' ? result : {});
+      const nextProfile = result && typeof result === 'object' ? result : {};
+      // Student profile carries rukuSummary; fall back to the summary
+      // endpoint if an older backend response does not include it.
+      if (!nextProfile.rukuSummary) {
+        try {
+          nextProfile.rukuSummary = await teachingApi.getRukuSummary(customerId);
+        } catch (summaryError) {
+          nextProfile.rukuSummary = null;
+        }
+      }
+      setProfile(nextProfile);
     } catch (requestError) {
       setError(requestError.message || 'Could not load this student profile.');
     } finally {
@@ -86,7 +109,45 @@ const AlimStudentProfile = ({ navigation, route }) => {
   const lastCompletedLesson = recentLessons.find(
     (lesson) => lesson.status?.toLowerCase() === 'completed',
   );
-  const progress = profile?.latestQuranProgress;
+  const rukuSummary = normalizeRukuSummary(profile?.rukuSummary);
+
+  const markRukuComplete = async () => {
+    // Double-submit guard: one tap = one ruku.
+    if (markingRef.current || !customerId || !rukuSummary) {
+      return;
+    }
+    const rukuNumber = nextRukuNumber(rukuSummary);
+    if (rukuNumber === null) {
+      Alert.alert('Quran completed', 'All 556 rukus are already completed.');
+      return;
+    }
+    try {
+      markingRef.current = true;
+      setMarkingRuku(true);
+      const updated = await teachingApi.markRukuComplete(customerId, rukuNumber);
+      setProfile((current) => ({
+        ...(current || {}),
+        rukuSummary: normalizeRukuSummary(updated) || current?.rukuSummary,
+      }));
+      if (!normalizeRukuSummary(updated)) {
+        loadProfile();
+      }
+      setLastMarkedLabel(`✓ Ruku ${rukuNumber} complete · ${lessonLabel(rukuNumber)}`);
+    } catch (requestError) {
+      Alert.alert(
+        'Could not mark ruku complete',
+        requestError.status === 409
+          ? 'This ruku is out of sequence. The profile has been refreshed — please mark the current ruku.'
+          : requestError.message || 'Please try again.',
+      );
+      if (requestError.status === 409) {
+        loadProfile();
+      }
+    } finally {
+      markingRef.current = false;
+      setMarkingRuku(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -147,22 +208,88 @@ const AlimStudentProfile = ({ navigation, route }) => {
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Latest saved Quran progress</Text>
-            {progress && progress.surahName ? (
+            <Text style={styles.sectionTitle}>Ruku-wise Quran progress</Text>
+            {rukuSummary ? (
               <>
-                <Text style={styles.detailValue}>{progress.surahName}</Text>
-                {Number.isFinite(Number(progress.lastAyah)) && progress.lastAyah !== null ? (
-                  <Text style={styles.ayahValue}>
-                    Ayah {Math.max(1, Number(progress.startAyah) || 1)}–{Math.max(1, Number(progress.lastAyah))}
-                    {Number.isFinite(Number(progress.totalAyahs)) && Number(progress.totalAyahs) > 0
-                      ? ` of ${Number(progress.totalAyahs)}`
-                      : ''}
+                <Text style={styles.detailValue}>
+                  {rukuSummary.isComplete
+                    ? 'All 556 rukus completed'
+                    : `Current lesson: Juz ${rukuSummary.currentJuz} · Ruku ${rukuSummary.currentRukuInJuz} of ${RUKU_PER_JUZ[rukuSummary.currentJuz - 1] || '—'}`}
+                </Text>
+                <Text style={styles.detailCaption}>
+                  {rukuSummary.completedRukus} of {rukuSummary.totalRukus || TOTAL_RUKUS} rukus completed
+                  {rukuSummary.isComplete ? '' : ` · overall ruku ${rukuSummary.currentRukuOverall} next`}
+                  {` · ${rukuSummary.remainingRukus} remaining`}
+                </Text>
+                <View style={styles.rateLabelRow}>
+                  <Text style={styles.detailCaption}>Quran progress</Text>
+                  <Text style={styles.rateValue}>
+                    {Number.isInteger(rukuSummary.percentComplete)
+                      ? rukuSummary.percentComplete
+                      : Number(rukuSummary.percentComplete || 0).toFixed(1)}%
                   </Text>
+                </View>
+                <View style={styles.rateTrack}>
+                  <View
+                    style={[
+                      styles.rateFill,
+                      { width: `${Math.max(0, Math.min(100, rukuSummary.percentComplete || 0))}%` },
+                    ]}
+                  />
+                </View>
+                <View style={styles.statsGrid}>
+                  <View style={styles.statTile}>
+                    <Text style={styles.statValue}>{rukuSummary.totalStudyDays}</Text>
+                    <Text style={styles.statLabel}>Days studied (din padha)</Text>
+                  </View>
+                  <View style={[styles.statTile, styles.absentTile]}>
+                    <Text style={[styles.statValue, styles.absentStat]}>{rukuSummary.absentDays}</Text>
+                    <Text style={[styles.statLabel, styles.absentStat]}>Holidays / absent days (chhuttiyan)</Text>
+                  </View>
+                  <View style={styles.statTile}>
+                    <Text style={styles.statValue}>{rukuSummary.presentLessons}</Text>
+                    <Text style={styles.statLabel}>Present lessons</Text>
+                  </View>
+                  <View style={styles.statTile}>
+                    <Text style={styles.statValue}>
+                      {rukuSummary.estimatedStudyDaysRemaining === null
+                        ? '—'
+                        : Math.ceil(rukuSummary.estimatedStudyDaysRemaining)}
+                    </Text>
+                    <Text style={styles.statLabel}>Est. study days to complete</Text>
+                  </View>
+                </View>
+                <Text style={styles.detailCaption}>
+                  Start {formatRukuDate(rukuSummary.startDate)} · Last lesson {formatRukuDate(rukuSummary.lastLessonDate)}
+                </Text>
+                <Text style={styles.detailCaption}>
+                  Estimated completion: {rukuSummary.isComplete ? 'Completed' : formatRukuDate(rukuSummary.expectedCompletionDate)}
+                </Text>
+                {estimateLabel(rukuSummary) ? (
+                  <Text style={styles.estimateText}>{estimateLabel(rukuSummary)}</Text>
                 ) : null}
-                <Text style={styles.detailCaption}>Updated {formatDate(progress.updatedAt)}</Text>
+                {lastMarkedLabel ? (
+                  <Text style={styles.markedFeedback}>{lastMarkedLabel}</Text>
+                ) : null}
+                {!rukuSummary.isComplete ? (
+                  <TouchableOpacity
+                    style={[styles.markRukuButton, markingRuku && styles.buttonDisabled]}
+                    disabled={markingRuku}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: markingRuku, busy: markingRuku }}
+                    onPress={markRukuComplete}>
+                    {markingRuku ? (
+                      <ActivityIndicator color={colors.surface} />
+                    ) : (
+                      <Text style={styles.markRukuText}>
+                        Mark ruku complete · Ruku {rukuSummary.currentRukuOverall}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                ) : null}
               </>
             ) : (
-              <Text style={styles.emptyText}>No Quran reading progress has been saved yet.</Text>
+              <Text style={styles.emptyText}>No ruku progress has been recorded yet.</Text>
             )}
           </View>
 
@@ -210,7 +337,21 @@ const styles = StyleSheet.create({
   section: { padding: spacing.large, marginBottom: spacing.medium, backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW },
   sectionTitle: { color: colors.brand, fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginBottom: spacing.medium },
   detailValue: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  ayahValue: { color: HERO, fontSize: 17, fontWeight: '800', marginTop: spacing.small },
+  rateLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.medium },
+  rateValue: { color: HERO, fontSize: 12, fontWeight: '800' },
+  rateTrack: { height: 6, overflow: 'hidden', marginTop: 7, borderRadius: radius.pill, backgroundColor: colors.brandSoft },
+  rateFill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.brand },
+  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: spacing.medium, marginBottom: spacing.small },
+  statTile: { width: '48.5%', minHeight: 72, alignItems: 'center', justifyContent: 'center', borderRadius: radius.control, backgroundColor: colors.canvas, borderWidth: 1, borderColor: BORDER_SOFT, paddingHorizontal: 8, paddingVertical: 10 },
+  absentTile: { backgroundColor: colors.dangerSoft, borderColor: colors.dangerSoft },
+  statValue: { color: colors.text, fontSize: 20, fontWeight: '800' },
+  statLabel: { color: colors.muted, fontSize: 11, marginTop: 2, fontWeight: '600', textAlign: 'center' },
+  absentStat: { color: colors.danger },
+  estimateText: { color: HERO, fontSize: 12, fontWeight: '700', marginTop: spacing.small, lineHeight: 18 },
+  markedFeedback: { color: HERO, fontSize: 12, fontWeight: '700', marginTop: spacing.medium, backgroundColor: colors.brandSoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden', alignSelf: 'flex-start' },
+  markRukuButton: { minHeight: 52, justifyContent: 'center', alignItems: 'center', padding: 15, marginTop: spacing.medium, borderRadius: radius.control, backgroundColor: colors.brand },
+  markRukuText: { color: colors.surface, fontSize: 14, fontWeight: '800', textAlign: 'center' },
+  buttonDisabled: { opacity: 0.45 },
   detailCaption: { color: colors.muted, fontSize: 13, marginTop: 5 },
   emptyText: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   lessonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.medium, paddingVertical: spacing.medium, borderTopWidth: 1, borderTopColor: BORDER_SOFT },

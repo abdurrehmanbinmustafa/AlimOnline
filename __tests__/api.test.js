@@ -94,6 +94,34 @@ describe('authApi.register', () => {
     );
   });
 
+  it('loads the ruku summary and marks the next ruku complete', async () => {
+    await teachingApi.getRukuSummary(12);
+    let lastCall = global.fetch.mock.calls.at(-1);
+    expect(lastCall[0]).toContain(
+      '/api/teaching/quran-progress/customer/12/ruku-summary',
+    );
+    expect(lastCall[1]).toEqual(expect.objectContaining({ method: 'GET' }));
+
+    await teachingApi.markRukuComplete(12, 88);
+    lastCall = global.fetch.mock.calls.at(-1);
+    expect(lastCall[0]).toContain(
+      '/api/teaching/quran-progress/customer/12/ruku/complete',
+    );
+    expect(lastCall[1]).toEqual(
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ rukuNumber: 88 }),
+      }),
+    );
+
+    // rukuNumber is optional: omitted means "complete the next ruku".
+    await teachingApi.markRukuComplete(12);
+    lastCall = global.fetch.mock.calls.at(-1);
+    expect(lastCall[1]).toEqual(
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({}) }),
+    );
+  });
+
   it('loads an assigned Quran student profile for the Alim', async () => {
     await teachingApi.getStudentProfile(7, 12);
 

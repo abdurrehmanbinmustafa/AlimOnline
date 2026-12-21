@@ -1,0 +1,221 @@
+import {
+  RUKU_PER_JUZ,
+  TOTAL_JUZ,
+  TOTAL_RUKUS,
+  completedInJuz,
+  estimateLabel,
+  juzForRuku,
+  juzState,
+  lessonLabel,
+  nextRukuNumber,
+  normalizeRukuSummary,
+  percentComplete,
+  rukuRangeForJuz,
+} from '../src/utils/quranRuku';
+
+describe('ruku counts', () => {
+  it('has 30 juz totalling 556 rukus', () => {
+    expect(RUKU_PER_JUZ).toHaveLength(30);
+    expect(TOTAL_JUZ).toBe(30);
+    expect(RUKU_PER_JUZ.reduce((sum, count) => sum + count, 0)).toBe(556);
+    expect(TOTAL_RUKUS).toBe(556);
+  });
+
+  it('matches the agreed per-juz counts', () => {
+    expect([...RUKU_PER_JUZ]).toEqual([
+      17, 17, 17, 14, 17, 14, 18, 18, 18, 17,
+      16, 16, 18, 22, 22, 16, 17, 17, 19, 16,
+      18, 18, 16, 20, 19, 19, 19, 20, 22, 39,
+    ]);
+  });
+});
+
+describe('juzForRuku', () => {
+  it('locates the first ruku in juz 1', () => {
+    expect(juzForRuku(1)).toEqual({
+      juz: 1,
+      rukuInJuz: 1,
+      rukusInJuz: 17,
+      overall: 1,
+    });
+  });
+
+  it('locates juz boundaries', () => {
+    expect(juzForRuku(17)).toMatchObject({ juz: 1, rukuInJuz: 17 });
+    expect(juzForRuku(18)).toMatchObject({ juz: 2, rukuInJuz: 1 });
+    // Juz 1-5 hold 17+17+17+14+17 = 82 rukus, so 83 starts juz 6.
+    expect(juzForRuku(82)).toMatchObject({ juz: 5, rukuInJuz: 17 });
+    expect(juzForRuku(83)).toMatchObject({ juz: 6, rukuInJuz: 1, rukusInJuz: 14 });
+    expect(juzForRuku(88)).toMatchObject({ juz: 6, rukuInJuz: 6 });
+  });
+
+  it('locates the last ruku in juz 30', () => {
+    expect(juzForRuku(556)).toEqual({
+      juz: 30,
+      rukuInJuz: 39,
+      rukusInJuz: 39,
+      overall: 556,
+    });
+    expect(juzForRuku(518)).toMatchObject({ juz: 30, rukuInJuz: 1 });
+    expect(juzForRuku(517)).toMatchObject({ juz: 29, rukuInJuz: 22 });
+  });
+
+  it('rejects out-of-range and non-integer rukus', () => {
+    expect(juzForRuku(0)).toBeNull();
+    expect(juzForRuku(557)).toBeNull();
+    expect(juzForRuku(-1)).toBeNull();
+    expect(juzForRuku(1.5)).toBeNull();
+    expect(juzForRuku(null)).toBeNull();
+    expect(juzForRuku(undefined)).toBeNull();
+    expect(juzForRuku('abc')).toBeNull();
+  });
+});
+
+describe('rukuRangeForJuz', () => {
+  it('gives overall ranges for first, middle and last juz', () => {
+    expect(rukuRangeForJuz(1)).toEqual({
+      juz: 1, count: 17, startOverall: 1, endOverall: 17,
+    });
+    expect(rukuRangeForJuz(6)).toEqual({
+      juz: 6, count: 14, startOverall: 83, endOverall: 96,
+    });
+    expect(rukuRangeForJuz(30)).toEqual({
+      juz: 30, count: 39, startOverall: 518, endOverall: 556,
+    });
+  });
+
+  it('ranges tile 1..556 with no gaps', () => {
+    let expectedStart = 1;
+    for (let juz = 1; juz <= 30; juz += 1) {
+      const range = rukuRangeForJuz(juz);
+      expect(range.startOverall).toBe(expectedStart);
+      expect(range.endOverall - range.startOverall + 1).toBe(range.count);
+      expectedStart = range.endOverall + 1;
+    }
+    expect(expectedStart).toBe(557);
+  });
+
+  it('rejects invalid juz numbers', () => {
+    expect(rukuRangeForJuz(0)).toBeNull();
+    expect(rukuRangeForJuz(31)).toBeNull();
+    expect(rukuRangeForJuz('x')).toBeNull();
+  });
+});
+
+describe('juz progress state', () => {
+  it('counts completed rukus inside a juz', () => {
+    expect(completedInJuz(1, 0)).toBe(0);
+    expect(completedInJuz(1, 17)).toBe(17);
+    expect(completedInJuz(6, 87)).toBe(5);
+    expect(completedInJuz(6, 556)).toBe(14);
+    expect(completedInJuz(30, 556)).toBe(39);
+  });
+
+  it('marks juz rows completed, current or upcoming', () => {
+    expect(juzState(1, 0)).toBe('current');
+    expect(juzState(2, 0)).toBe('upcoming');
+    expect(juzState(5, 87)).toBe('completed');
+    expect(juzState(6, 87)).toBe('current');
+    expect(juzState(7, 87)).toBe('upcoming');
+    expect(juzState(30, 556)).toBe('completed');
+  });
+
+  it('computes percent complete', () => {
+    expect(percentComplete(0)).toBe(0);
+    expect(percentComplete(278)).toBe(50);
+    expect(percentComplete(556)).toBe(100);
+    expect(percentComplete(999)).toBe(100);
+  });
+});
+
+describe('lessonLabel', () => {
+  it('labels an overall ruku number', () => {
+    expect(lessonLabel(1)).toBe('Juz 1 · Ruku 1 of 17 · Ruku 1 of 556');
+    expect(lessonLabel(88)).toBe('Juz 6 · Ruku 6 of 14 · Ruku 88 of 556');
+    expect(lessonLabel(556)).toBe('Juz 30 · Ruku 39 of 39 · Ruku 556 of 556');
+  });
+
+  it('labels a backend summary by its next lesson', () => {
+    expect(lessonLabel({
+      completedRukus: 87,
+      currentJuz: 6,
+      currentRukuInJuz: 6,
+      currentRukuOverall: 88,
+      isComplete: false,
+    })).toBe('Juz 6 · Ruku 6 of 14 · Ruku 88 of 556');
+  });
+
+  it('labels a completed Quran', () => {
+    expect(lessonLabel({ completedRukus: 556, isComplete: true }))
+      .toBe('Quran completed · 556 of 556 rukus');
+  });
+});
+
+describe('normalizeRukuSummary', () => {
+  it('derives next lesson, remaining and percent from completed count', () => {
+    const summary = normalizeRukuSummary({ customerId: 12, completedRukus: 87 });
+    expect(summary).toMatchObject({
+      customerId: 12,
+      totalRukus: 556,
+      completedRukus: 87,
+      remainingRukus: 469,
+      currentJuz: 6,
+      currentRukuInJuz: 6,
+      currentRukuOverall: 88,
+      isComplete: false,
+    });
+    expect(summary.percentComplete).toBeCloseTo(15.6, 1);
+    expect(nextRukuNumber(summary)).toBe(88);
+  });
+
+  it('keeps backend stats and estimate fields', () => {
+    const summary = normalizeRukuSummary({
+      customerId: 12,
+      totalRukus: 556,
+      completedRukus: 87,
+      remainingRukus: 469,
+      percentComplete: 15.65,
+      currentJuz: 6,
+      currentRukuInJuz: 6,
+      currentRukuOverall: 88,
+      isComplete: false,
+      startDate: '2026-11-02',
+      lastLessonDate: '2026-12-20',
+      totalStudyDays: 42,
+      absentDays: 6,
+      presentLessons: 42,
+      absentLessons: 6,
+      rukusPerStudyDay: 2.07,
+      estimatedStudyDaysRemaining: 227,
+      estimatedCalendarDaysRemaining: 260,
+      expectedCompletionDate: '2027-09-07',
+    });
+    expect(summary.totalStudyDays).toBe(42);
+    expect(summary.absentDays).toBe(6);
+    expect(summary.estimatedStudyDaysRemaining).toBe(227);
+    expect(estimateLabel(summary)).toContain('About 227 study days left');
+    expect(estimateLabel(summary)).toContain('Expected completion');
+  });
+
+  it('handles a brand-new student and a finished Quran', () => {
+    expect(normalizeRukuSummary({ completedRukus: 0 })).toMatchObject({
+      currentJuz: 1,
+      currentRukuInJuz: 1,
+      currentRukuOverall: 1,
+      percentComplete: 0,
+    });
+    const done = normalizeRukuSummary({ completedRukus: 556, isComplete: true });
+    expect(done.isComplete).toBe(true);
+    expect(done.currentRukuOverall).toBeNull();
+    expect(done.remainingRukus).toBe(0);
+    expect(nextRukuNumber(done)).toBeNull();
+    expect(estimateLabel(done)).toBe('All 556 rukus completed');
+  });
+
+  it('returns null without a summary object', () => {
+    expect(normalizeRukuSummary(null)).toBeNull();
+    expect(normalizeRukuSummary(undefined)).toBeNull();
+    expect(nextRukuNumber(null)).toBeNull();
+    expect(estimateLabel(null)).toBe('');
+  });
+});

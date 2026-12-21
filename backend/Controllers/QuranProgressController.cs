@@ -72,4 +72,105 @@ public sealed class QuranProgressController : ControllerBase
 
         return Ok(result.Progress);
     }
+
+    /// <summary>
+    /// Ruku-wise progress summary: current juz/ruku (the next lesson),
+    /// study/absent days from Quran Teaching attendance, pace and the
+    /// estimated completion date. The customer themself or their Quran
+    /// Teaching Alim may read it.
+    /// </summary>
+    [HttpGet("customer/{customerId:int}/ruku-summary")]
+    [ProducesResponseType(typeof(QuranRukuSummaryResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<QuranRukuSummaryResponse>> GetRukuSummary(
+        int customerId,
+        CancellationToken cancellationToken)
+    {
+        var accessError = await CheckRukuAccess(customerId, cancellationToken);
+        if (accessError is not null) return accessError;
+
+        var summary = await _progressService.GetRukuSummaryAsync(
+            customerId,
+            cancellationToken);
+        if (summary is null)
+        {
+            return NotFound(new { message = "Customer not found." });
+        }
+        return Ok(summary);
+    }
+
+    /// <summary>
+    /// Completes the next ruku in sequence and returns the updated
+    /// summary. The body is optional; when rukuNumber is supplied it
+    /// must be the next expected ruku, otherwise 409 reports
+    /// expectedRukuNumber and nothing changes. The customer themself or
+    /// their Quran Teaching Alim may complete a ruku.
+    /// </summary>
+    [HttpPost("customer/{customerId:int}/ruku/complete")]
+    [ProducesResponseType(typeof(QuranRukuSummaryResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<QuranRukuSummaryResponse>> CompleteRuku(
+        int customerId,
+        [FromBody] CompleteRukuRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var accessError = await CheckRukuAccess(customerId, cancellationToken);
+        if (accessError is not null) return accessError;
+
+        var result = await _progressService.CompleteRukuAsync(
+            customerId,
+            request?.RukuNumber,
+            cancellationToken);
+
+        if (!result.CustomerExists)
+        {
+            return NotFound(new { message = "Customer not found." });
+        }
+        if (result.AlreadyComplete)
+        {
+            return Conflict(new
+            {
+                message = "All 556 rukus are already complete.",
+                isComplete = true,
+                completedRukus = QuranRuku.TotalRukus,
+                totalRukus = QuranRuku.TotalRukus,
+            });
+        }
+        if (result.ExpectedRukuNumber.HasValue)
+        {
+            return Conflict(new
+            {
+                message = $"Complete ruku {result.ExpectedRukuNumber.Value} next.",
+                expectedRukuNumber = result.ExpectedRukuNumber.Value,
+            });
+        }
+
+        return Ok(result.Summary);
+    }
+
+    /// <summary>
+    /// Null when the caller may access this customer's ruku progress
+    /// (the customer themself, or an Alim with a non-cancelled Quran
+    /// Teaching appointment with them); otherwise the 403/404 to return.
+    /// </summary>
+    private async Task<ActionResult<QuranRukuSummaryResponse>?> CheckRukuAccess(
+        int customerId,
+        CancellationToken cancellationToken)
+    {
+        var access = await _progressService.CheckRukuAccessAsync(
+            customerId,
+            User.OwnsCustomer(customerId),
+            User.IsAlim() ? User.AlimId() : null,
+            cancellationToken);
+        if (access == QuranRukuAccess.Allowed) return null;
+        if (access == QuranRukuAccess.CustomerNotFound)
+        {
+            return NotFound(new { message = "Customer not found." });
+        }
+        return StatusCode(
+            StatusCodes.Status403Forbidden, new { message = "Forbidden" });
+    }
 }

@@ -5,6 +5,7 @@ namespace AlimOnlineBackend.Services;
 
 public sealed class QuranProgressService : IQuranProgressService
 {
+    private const string QuranTeachingServiceName = "Quran Teaching";
     private static readonly TimeSpan PakistanOffset = TimeSpan.FromHours(5);
     private readonly ApplicationDbContext _dbContext;
 
@@ -97,6 +98,146 @@ public sealed class QuranProgressService : IQuranProgressService
             true,
             null,
             ToResponse(dailyProgress));
+    }
+
+    public async Task<QuranRukuAccess> CheckRukuAccessAsync(
+        int customerId,
+        bool callerOwnsCustomer,
+        int? callerAlimId,
+        CancellationToken cancellationToken)
+    {
+        var customerExists = await _dbContext.Customers
+            .AnyAsync(customer => customer.CustomerId == customerId, cancellationToken);
+        if (!customerExists)
+        {
+            return QuranRukuAccess.CustomerNotFound;
+        }
+        if (callerOwnsCustomer)
+        {
+            return QuranRukuAccess.Allowed;
+        }
+        if (callerAlimId.HasValue)
+        {
+            // The student's Alim: any non-cancelled Quran Teaching
+            // appointment (scheduled or completed) links them.
+            var isStudentsAlim = await _dbContext.Appointments
+                .AnyAsync(appointment => appointment.AlimId == callerAlimId.Value
+                    && appointment.CustomerId == customerId
+                    && appointment.Service.ServiceName == QuranTeachingServiceName
+                    && appointment.Status.ToLower() != "cancelled",
+                    cancellationToken);
+            if (isStudentsAlim)
+            {
+                return QuranRukuAccess.Allowed;
+            }
+        }
+        return QuranRukuAccess.Forbidden;
+    }
+
+    public async Task<QuranRukuSummaryResponse?> GetRukuSummaryAsync(
+        int customerId,
+        CancellationToken cancellationToken)
+    {
+        var customerExists = await _dbContext.Customers
+            .AnyAsync(customer => customer.CustomerId == customerId, cancellationToken);
+        if (!customerExists)
+        {
+            return null;
+        }
+        return await BuildRukuSummaryAsync(customerId, cancellationToken);
+    }
+
+    public async Task<QuranRukuCompleteResult> CompleteRukuAsync(
+        int customerId,
+        int? rukuNumber,
+        CancellationToken cancellationToken)
+    {
+        var customerExists = await _dbContext.Customers
+            .AnyAsync(customer => customer.CustomerId == customerId, cancellationToken);
+        if (!customerExists)
+        {
+            return new QuranRukuCompleteResult(false, false, null, null);
+        }
+
+        var progress = await _dbContext.QuranRukuProgress
+            .FirstOrDefaultAsync(
+                item => item.CustomerId == customerId, cancellationToken);
+        var completed = progress?.CompletedRukus ?? 0;
+        if (completed >= QuranRuku.TotalRukus)
+        {
+            return new QuranRukuCompleteResult(true, true, null, null);
+        }
+
+        // Sequential only: the one ruku that may be completed next.
+        var expectedRukuNumber = completed + 1;
+        if (rukuNumber.HasValue && rukuNumber.Value != expectedRukuNumber)
+        {
+            return new QuranRukuCompleteResult(
+                true, false, expectedRukuNumber, null);
+        }
+
+        var pakistanNow = DateTimeOffset.UtcNow.ToOffset(PakistanOffset);
+        var today = DateOnly.FromDateTime(pakistanNow.DateTime);
+        if (progress is null)
+        {
+            progress = new QuranRukuProgress { CustomerId = customerId };
+            _dbContext.QuranRukuProgress.Add(progress);
+        }
+        progress.CompletedRukus = expectedRukuNumber;
+        progress.StartDate ??= today;
+        progress.LastLessonDate = today;
+        progress.UpdatedAt = pakistanNow;
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        var summary = await BuildRukuSummaryAsync(customerId, cancellationToken);
+        return new QuranRukuCompleteResult(true, false, null, summary);
+    }
+
+    /// <summary>
+    /// Loads the progress row and Quran Teaching attendance for a
+    /// customer and computes the summary via
+    /// <see cref="QuranRukuSummaryCalculator"/> (see there for how each
+    /// statistic is derived). Caller must already know the customer
+    /// exists.
+    /// </summary>
+    private async Task<QuranRukuSummaryResponse> BuildRukuSummaryAsync(
+        int customerId,
+        CancellationToken cancellationToken)
+    {
+        var progress = await _dbContext.QuranRukuProgress
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                item => item.CustomerId == customerId, cancellationToken);
+
+        // Only completed Quran Teaching lessons with an attendance mark
+        // count towards study/absent days.
+        var attendance = await _dbContext.Appointments
+            .AsNoTracking()
+            .Where(appointment => appointment.CustomerId == customerId
+                && appointment.Service.ServiceName == QuranTeachingServiceName
+                && appointment.Status.ToLower() == "completed"
+                && appointment.AttendanceStatus != null)
+            .Select(appointment => new
+            {
+                appointment.AppointmentDate,
+                appointment.AttendanceStatus,
+            })
+            .ToListAsync(cancellationToken);
+
+        var presentLessonDates = attendance
+            .Where(lesson => string.Equals(
+                lesson.AttendanceStatus, "present", StringComparison.OrdinalIgnoreCase))
+            .Select(lesson => DateOnly.FromDateTime(lesson.AppointmentDate))
+            .ToList();
+        var absentLessonDates = attendance
+            .Where(lesson => string.Equals(
+                lesson.AttendanceStatus, "absent", StringComparison.OrdinalIgnoreCase))
+            .Select(lesson => DateOnly.FromDateTime(lesson.AppointmentDate))
+            .ToList();
+
+        var today = DateOnly.FromDateTime(PakistanTime.Today);
+        return QuranRukuSummaryCalculator.Compute(
+            customerId, progress, presentLessonDates, absentLessonDates, today);
     }
 
     private static QuranReadingProgressResponse ToResponse(

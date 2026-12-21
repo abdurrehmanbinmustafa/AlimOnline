@@ -29,6 +29,10 @@ import { useFocusEffect } from '@react-navigation/native';
 import { AuthContext } from '../../context/AuthContext';
 import { appointmentsApi, teachingApi } from '../../api/api';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import {
+  lessonLabel,
+  normalizeRukuSummary,
+} from '../../utils/quranRuku';
 
 const formatDate = (value) => {
   const date = new Date(`${String(value || '').slice(0, 10)}T12:00:00`);
@@ -46,7 +50,11 @@ const AlimTeachingAttendance = ({ navigation }) => {
   const [loading, setLoading] = useState(true);
   const [savingAppointmentId, setSavingAppointmentId] = useState(null);
   const [loadError, setLoadError] = useState('');
+  const [markingRukuId, setMarkingRukuId] = useState(null);
+  // appointmentId -> feedback line, once that lesson's ruku is marked.
+  const [rukuFeedback, setRukuFeedback] = useState({});
   const savingRef = useRef(null);
+  const markingRukuRef = useRef(null);
 
   const loadLessons = useCallback(async () => {
     const alimId = user?.alimId || user?.userId;
@@ -116,12 +124,50 @@ const AlimTeachingAttendance = ({ navigation }) => {
     }
   };
 
+  // Mark the student's next ruku complete from a completed + present
+  // lesson. Sequential on the backend (409 if out of sequence); the
+  // ref guard plus per-lesson feedback stop double-taps double-counting.
+  const markRukuComplete = async (lesson) => {
+    if (!lesson.customerId || !lesson.appointmentId) return;
+    if (markingRukuRef.current || rukuFeedback[lesson.appointmentId]) return;
+    if (String(lesson.status || '').toLowerCase() !== 'completed') return;
+    if (String(lesson.attendanceStatus || '').toLowerCase() !== 'present') return;
+    try {
+      markingRukuRef.current = lesson.appointmentId;
+      setMarkingRukuId(lesson.appointmentId);
+      const updated = await teachingApi.markRukuComplete(lesson.customerId);
+      const summary = normalizeRukuSummary(updated);
+      const feedback = summary
+        ? summary.isComplete
+          ? '✓ Ruku complete · All 556 rukus completed'
+          : `✓ Ruku complete · ${summary.completedRukus}/556 done · Next: ${lessonLabel(summary)}`
+        : '✓ Ruku marked complete';
+      setRukuFeedback((current) => ({
+        ...current,
+        [lesson.appointmentId]: feedback,
+      }));
+    } catch (error) {
+      Alert.alert(
+        'Could not mark ruku complete',
+        error.status === 409
+          ? 'This ruku is out of sequence. Refresh and mark the current ruku from the student profile.'
+          : error.message || 'Try again.',
+      );
+    } finally {
+      markingRukuRef.current = null;
+      setMarkingRukuId(null);
+    }
+  };
+
   const renderLesson = ({ item }) => {
     const status = String(item.status || '').toLowerCase();
     const completed = status === 'completed';
     const canComplete = ['scheduled', 'accepted'].includes(status);
     const attendance = String(item.attendanceStatus || '').toLowerCase();
     const saving = savingAppointmentId === item.appointmentId;
+    const markingRuku = markingRukuId === item.appointmentId;
+    const rukuDone = rukuFeedback[item.appointmentId];
+    const canMarkRuku = completed && attendance === 'present' && Boolean(item.customerId);
 
     return (
       <View style={styles.lessonRow}>
@@ -170,7 +216,32 @@ const AlimTeachingAttendance = ({ navigation }) => {
               <Text style={[styles.actionText, styles.absentText, attendance === 'absent' && styles.selectedActionText]}>{saving ? 'Saving...' : 'Absent'}</Text>
             </TouchableOpacity>
           </View>
-        ) : canComplete ? (
+        ) : null}
+        {canMarkRuku ? (
+          <>
+            <TouchableOpacity
+              style={[styles.rukuButton, (markingRuku || rukuDone) && styles.buttonDisabled]}
+              onPress={() => markRukuComplete(item)}
+              disabled={markingRuku || Boolean(rukuDone)}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: markingRuku || Boolean(rukuDone), busy: markingRuku }}
+            >
+              {markingRuku ? (
+                <ActivityIndicator color={colors.surface} />
+              ) : (
+                <Text style={styles.rukuButtonText}>
+                  {rukuDone ? 'Ruku marked complete ✓' : 'Mark ruku complete'}
+                </Text>
+              )}
+            </TouchableOpacity>
+            {rukuDone ? <Text style={styles.rukuFeedback}>{rukuDone}</Text> : null}
+          </>
+        ) : completed && attendance !== 'present' ? (
+          <Text style={styles.rukuHint}>
+            Mark the student Present to complete this lesson's ruku.
+          </Text>
+        ) : null}
+        {completed ? null : canComplete ? (
           <TouchableOpacity
             style={styles.completeButton}
             onPress={() => completeLesson(item)}
@@ -266,6 +337,10 @@ const styles = StyleSheet.create({
   retryButtonText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
   completeButton: { minHeight: 52, justifyContent: 'center', alignItems: 'center', padding: 15, borderRadius: radius.control, backgroundColor: colors.brand },
   completeButtonText: { color: colors.surface, fontSize: 15, fontWeight: '800' },
+  rukuButton: { minHeight: 52, justifyContent: 'center', alignItems: 'center', padding: 15, marginTop: spacing.medium, borderRadius: radius.control, backgroundColor: HERO },
+  rukuButtonText: { color: colors.surface, fontSize: 14, fontWeight: '800', textAlign: 'center' },
+  rukuFeedback: { color: HERO, fontSize: 12, fontWeight: '700', marginTop: spacing.small, backgroundColor: colors.brandSoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden', alignSelf: 'flex-start' },
+  rukuHint: { color: colors.muted, fontSize: 12, marginTop: spacing.small },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.xlarge, margin: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface },
   emptyTitle: { color: colors.text, fontSize: 17, fontWeight: '800', textAlign: 'center' },
   emptyText: { color: colors.muted, fontSize: 14, textAlign: 'center', marginTop: spacing.small, lineHeight: 20 },
