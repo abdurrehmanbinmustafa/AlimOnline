@@ -1,5 +1,6 @@
 using AlimOnlineBackend.Models;
 using AlimOnlineBackend.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,18 +11,43 @@ namespace AlimOnlineBackend.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly ApplicationDbContext _dbContext;
+    private readonly JwtTokenService _jwtTokenService;
 
-    public AuthController(ApplicationDbContext dbContext)
+    public AuthController(ApplicationDbContext dbContext, JwtTokenService jwtTokenService)
     {
         _dbContext = dbContext;
+        _jwtTokenService = jwtTokenService;
     }
 
+    private (int? CustomerId, int? AlimId) GetRoleRecordIds(User user)
+    {
+        if (user.Role.Equals("customer", StringComparison.OrdinalIgnoreCase))
+        {
+            return (_dbContext.Customers
+                .Where(c => c.UserId == user.UserId)
+                .Select(c => (int?)c.CustomerId)
+                .FirstOrDefault(), null);
+        }
+
+        if (user.Role.Equals("alim", StringComparison.OrdinalIgnoreCase))
+        {
+            return (null, _dbContext.Alims
+                .Where(a => a.UserId == user.UserId)
+                .Select(a => (int?)a.AlimId)
+                .FirstOrDefault());
+        }
+
+        return (null, null);
+    }
+
+    [AllowAnonymous]
     [HttpGet("health")]
     public IActionResult Health()
     {
         return Ok(new { message = "Backend is healthy", timestamp = DateTime.UtcNow, baseUrl = $"{Request.Scheme}://{Request.Host}" });
     }
 
+    [AllowAnonymous]
     [HttpPost("register")]
     public IActionResult Register(RegisterRequest request)
     {
@@ -71,15 +97,23 @@ public class AuthController : ControllerBase
 
             _dbContext.SaveChanges();
 
-            return CreatedAtAction(nameof(GetProfile), new { id = user.UserId }, new UserDto
+            var (customerId, alimId) = GetRoleRecordIds(user);
+            var (token, expiresAtUtc) = _jwtTokenService.CreateToken(user, customerId, alimId);
+
+            return CreatedAtAction(nameof(GetProfile), new { id = user.UserId }, new
             {
-                UserId = user.UserId,
-                FullName = user.FullName,
-                Email = user.Email,
-                PhoneNumber = user.PhoneNumber,
-                City = user.City,
-                Role = user.Role,
-                IsActive = user.IsActive
+                userId = user.UserId,
+                fullName = user.FullName,
+                email = user.Email,
+                phoneNumber = user.PhoneNumber,
+                city = user.City,
+                role = user.Role,
+                isActive = user.IsActive,
+                customerId,
+                alimId,
+                token,
+                tokenType = "Bearer",
+                expiresAt = expiresAtUtc,
             });
         }
         catch (DbUpdateException ex)
@@ -102,22 +136,47 @@ public class AuthController : ControllerBase
         }
     }
 
+    [AllowAnonymous]
     [HttpPost("login")]
     public IActionResult Login(LoginRequest request)
     {
         var normalizedEmail = request.Email.ToLower();
         var user = _dbContext.Users.FirstOrDefault(u => u.Email.ToLower() == normalizedEmail);
-        if (user == null || !PasswordHasher.Verify(request.Password, user.PasswordHash))
+        if (user == null || !user.IsActive || !PasswordHasher.Verify(request.Password, user.PasswordHash))
         {
             return Unauthorized(new { message = "Invalid credentials." });
         }
 
-        return Ok(new { message = "Login successful", userId = user.UserId, role = user.Role });
+        // Transparently upgrade legacy (unsalted SHA-256) hashes to PBKDF2.
+        if (PasswordHasher.NeedsRehash(user.PasswordHash))
+        {
+            user.PasswordHash = PasswordHasher.Hash(request.Password);
+            user.UpdatedAt = DateTime.UtcNow;
+            _dbContext.SaveChanges();
+        }
+
+        var (customerId, alimId) = GetRoleRecordIds(user);
+        var (token, expiresAtUtc) = _jwtTokenService.CreateToken(user, customerId, alimId);
+
+        return Ok(new
+        {
+            message = "Login successful",
+            userId = user.UserId,
+            role = user.Role,
+            customerId,
+            alimId,
+            token,
+            tokenType = "Bearer",
+            expiresAt = expiresAtUtc,
+        });
     }
 
+    [Authorize]
     [HttpGet("profile/{id}")]
     public IActionResult GetProfile(int id)
     {
+        if (!User.OwnsUser(id)) return StatusCode(403, new { message = "Forbidden" });
+
         var user = _dbContext.Users.FirstOrDefault(u => u.UserId == id);
         if (user == null) return NotFound(new { message = "User not found." });
         
@@ -167,9 +226,12 @@ public class AuthController : ControllerBase
         return Ok(profileDto);
     }
 
+    [Authorize]
     [HttpPost("update-location/{id}")]
     public IActionResult UpdateLocation(int id, UpdateLocationRequest request)
     {
+        if (!User.OwnsUser(id)) return StatusCode(403, new { message = "Forbidden" });
+
         try
         {
             var user = _dbContext.Users.FirstOrDefault(u => u.UserId == id);

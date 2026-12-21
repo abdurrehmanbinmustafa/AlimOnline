@@ -1,4 +1,5 @@
 using AlimOnlineBackend.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,6 +16,8 @@ public class ServicesController : ControllerBase
         _dbContext = dbContext;
     }
 
+    // Public catalog: service names only, no personal data.
+    [AllowAnonymous]
     [HttpGet]
     public IActionResult GetAll()
     {

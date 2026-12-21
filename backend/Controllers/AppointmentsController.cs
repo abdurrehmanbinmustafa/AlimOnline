@@ -1,11 +1,13 @@
 using AlimOnlineBackend.Models;
 using AlimOnlineBackend.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlimOnlineBackend.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class AppointmentsController : ControllerBase
 {
@@ -19,7 +21,12 @@ public class AppointmentsController : ControllerBase
     [HttpGet]
     public IActionResult GetAll()
     {
+        // No admin role exists: callers only ever see their own appointments.
+        var customerId = User.CustomerId();
+        var alimId = User.AlimId();
         var appointments = _dbContext.Appointments
+            .Where(a => (customerId.HasValue && a.CustomerId == customerId.Value)
+                || (alimId.HasValue && a.AlimId == alimId.Value))
             .Include(a => a.Alim)
             .Include(a => a.Customer)
             .Include(a => a.Service)
@@ -30,6 +37,8 @@ public class AppointmentsController : ControllerBase
     [HttpGet("alim/{alimId}")]
     public IActionResult GetForAlim(int alimId)
     {
+        if (!User.OwnsAlim(alimId)) return StatusCode(403, new { message = "Forbidden" });
+
         var appointments = _dbContext.Appointments
             .Where(a => a.AlimId == alimId)
             .Include(a => a.Customer)
@@ -41,6 +50,8 @@ public class AppointmentsController : ControllerBase
     [HttpGet("customer/{customerId}")]
     public IActionResult GetForCustomer(int customerId)
     {
+        if (!User.OwnsCustomer(customerId)) return StatusCode(403, new { message = "Forbidden" });
+
         var appointments = _dbContext.Appointments
             .Where(a => a.CustomerId == customerId)
             .Include(a => a.Alim)
@@ -52,6 +63,8 @@ public class AppointmentsController : ControllerBase
     [HttpGet("history/customer/{customerId}")]
     public IActionResult GetCustomerHistory(int customerId)
     {
+        if (!User.OwnsCustomer(customerId)) return StatusCode(403, new { message = "Forbidden" });
+
         try
         {
             var history = _dbContext.Appointments
@@ -95,6 +108,8 @@ public class AppointmentsController : ControllerBase
     [HttpGet("history/alim/{alimId}")]
     public IActionResult GetAlimHistory(int alimId)
     {
+        if (!User.OwnsAlim(alimId)) return StatusCode(403, new { message = "Forbidden" });
+
         try
         {
             var history = _dbContext.Appointments
@@ -137,6 +152,10 @@ public class AppointmentsController : ControllerBase
     [HttpGet("nearby")]
     public IActionResult GetNearbyAlims(double customerLatitude, double customerLongitude, double radiusKm = 50.0, int? customerId = null, bool outOfRangeOnly = false)
     {
+        // Authenticated search; a supplied customerId may only be the caller's own
+        // (it drives the isFavorite flag).
+        if (customerId.HasValue && !User.OwnsCustomer(customerId.Value)) return StatusCode(403, new { message = "Forbidden" });
+
         radiusKm = Math.Clamp(radiusKm, 0, 100);
         try
         {
@@ -247,6 +266,8 @@ public class AppointmentsController : ControllerBase
                 return BadRequest(new { message = "Request body is null" });
             }
 
+            if (!User.OwnsCustomer(request.CustomerId)) return StatusCode(403, new { message = "Forbidden" });
+
             if (request.AlimId <= 0 || request.CustomerId <= 0 || request.ServiceId <= 0)
             {
                 return BadRequest(new { message = $"Invalid IDs: AlimId={request.AlimId}, CustomerId={request.CustomerId}, ServiceId={request.ServiceId}" });
@@ -302,6 +323,8 @@ public class AppointmentsController : ControllerBase
             .Include(a => a.Service)
             .FirstOrDefault(a => a.AppointmentId == id);
         if (appointment == null) return NotFound();
+        if (!User.OwnsCustomer(appointment.CustomerId) && !User.OwnsAlim(appointment.AlimId)) return StatusCode(403, new { message = "Forbidden" });
+
         return Ok(appointment);
     }
 
@@ -310,6 +333,7 @@ public class AppointmentsController : ControllerBase
     {
         var appointment = _dbContext.Appointments.FirstOrDefault(item => item.AppointmentId == id);
         if (appointment is null) return NotFound(new { message = "Appointment not found." });
+        if (!User.OwnsCustomer(appointment.CustomerId) && !User.OwnsAlim(appointment.AlimId)) return StatusCode(403, new { message = "Forbidden" });
         if (string.Equals(appointment.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
         {
             return Conflict(new { message = "Cancelled appointments cannot be completed." });
@@ -325,8 +349,15 @@ public class AppointmentsController : ControllerBase
     {
         var appointment = _dbContext.Appointments.FirstOrDefault(a => a.AppointmentId == id);
         if (appointment == null) return NotFound();
+        if (!User.OwnsCustomer(appointment.CustomerId) && !User.OwnsAlim(appointment.AlimId)) return StatusCode(403, new { message = "Forbidden" });
 
-        appointment.Status = request.Status;
+        var nextStatus = request.Status.Trim().ToLowerInvariant();
+        if (nextStatus is not "scheduled" and not "completed" and not "cancelled")
+        {
+            return BadRequest(new { message = "Status must be scheduled, completed or cancelled." });
+        }
+
+        appointment.Status = nextStatus;
         _dbContext.SaveChanges();
         return Ok(appointment);
     }

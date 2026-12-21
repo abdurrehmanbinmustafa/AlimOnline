@@ -1,12 +1,14 @@
 using System.ComponentModel.DataAnnotations;
 using AlimOnlineBackend.Models;
 using AlimOnlineBackend.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlimOnlineBackend.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/ratings")]
 public class RatingsController : ControllerBase
 {
@@ -20,6 +22,8 @@ public class RatingsController : ControllerBase
     [HttpPost]
     public IActionResult Create(CreateAlimRatingRequest request)
     {
+        if (!User.OwnsCustomer(request.CustomerId)) return StatusCode(403, new { message = "Forbidden" });
+
         var appointment = _dbContext.Appointments
             .FirstOrDefault(item => item.AppointmentId == request.AppointmentId);
 
@@ -61,6 +65,8 @@ public class RatingsController : ControllerBase
     [HttpPost("alim")]
     public IActionResult CreateCustomerFeedback(CreateCustomerFeedbackRequest request)
     {
+        if (!User.OwnsAlim(request.AlimId)) return StatusCode(403, new { message = "Forbidden" });
+
         var appointment = _dbContext.Appointments
             .FirstOrDefault(item => item.AppointmentId == request.AppointmentId);
 

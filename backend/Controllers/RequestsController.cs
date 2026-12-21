@@ -1,11 +1,13 @@
 using AlimOnlineBackend.Models;
 using AlimOnlineBackend.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlimOnlineBackend.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class RequestsController : ControllerBase
 {
@@ -20,7 +22,12 @@ public class RequestsController : ControllerBase
     [HttpGet]
     public IActionResult GetAll()
     {
+        // No admin role exists: callers only ever see their own requests.
+        var customerId = User.CustomerId();
+        var alimId = User.AlimId();
         var requests = _dbContext.ServiceRequests
+            .Where(r => (customerId.HasValue && r.CustomerId == customerId.Value)
+                || (alimId.HasValue && r.AlimId == alimId.Value))
             .Include(r => r.Customer)
             .Include(r => r.Service)
             .ToList();
@@ -30,6 +37,8 @@ public class RequestsController : ControllerBase
     [HttpPost]
     public IActionResult Create(CreateServiceRequestRequest request)
     {
+        if (!User.OwnsCustomer(request.CustomerId)) return StatusCode(403, new { message = "Forbidden" });
+
         try
         {
             if (request.ServiceId <= 0)
@@ -136,12 +145,16 @@ public class RequestsController : ControllerBase
             .Include(r => r.Alim).ThenInclude(a => a.User)
             .FirstOrDefault(r => r.RequestId == id);
         if (request == null) return NotFound();
+        if (!User.OwnsCustomer(request.CustomerId) && !User.OwnsAlim(request.AlimId)) return StatusCode(403, new { message = "Forbidden" });
+
         return Ok(request);
     }
 
     [HttpGet("customer/{customerId}")]
     public IActionResult GetForCustomer(int customerId)
     {
+        if (!User.OwnsCustomer(customerId)) return StatusCode(403, new { message = "Forbidden" });
+
         var requests = _dbContext.ServiceRequests
             .Where(r => r.CustomerId == customerId)
             .Include(r => r.Alim).ThenInclude(a => a.User)
@@ -154,6 +167,8 @@ public class RequestsController : ControllerBase
     [HttpGet("alim/{alimId}")]
     public IActionResult GetForAlim(int alimId)
     {
+        if (!User.OwnsAlim(alimId)) return StatusCode(403, new { message = "Forbidden" });
+
         var requests = _dbContext.ServiceRequests
             .Where(r => r.AlimId == alimId)
             .Include(r => r.Customer).ThenInclude(c => c.User)
@@ -173,6 +188,8 @@ public class RequestsController : ControllerBase
             .FirstOrDefault(r => r.RequestId == id);
             
         if (existing == null) return NotFound();
+        // Only the Alim the request was sent to may accept/reject it.
+        if (!User.OwnsAlim(existing.AlimId)) return StatusCode(403, new { message = "Forbidden" });
 
         var nextStatus = request.Status.Trim().ToLowerInvariant();
         if (nextStatus is not "accepted" and not "rejected")

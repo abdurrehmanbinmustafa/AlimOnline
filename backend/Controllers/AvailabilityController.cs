@@ -1,12 +1,14 @@
 using System.Collections.Generic;
 using AlimOnlineBackend.Models;
 using AlimOnlineBackend.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlimOnlineBackend.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class AvailabilityController : ControllerBase
 {
@@ -33,6 +35,8 @@ public class AvailabilityController : ControllerBase
     {
         try
         {
+            if (request != null && !User.OwnsAlim(request.AlimId)) return StatusCode(403, new { message = "Forbidden" });
+
             if (request == null || request.Availability == null || request.Availability.Count == 0)
             {
                 return BadRequest(new { error = "No availability data provided" });
@@ -78,6 +82,7 @@ public class AvailabilityController : ControllerBase
     {
         var existing = _dbContext.Availabilities.FirstOrDefault(a => a.AvailabilityId == id);
         if (existing == null) return NotFound();
+        if (!User.OwnsAlim(existing.AlimId)) return StatusCode(403, new { message = "Forbidden" });
 
         existing.AvailableDay = request.AvailableDay;
         existing.StartTime = request.StartTime;
@@ -92,6 +97,7 @@ public class AvailabilityController : ControllerBase
     {
         var existing = _dbContext.Availabilities.FirstOrDefault(a => a.AvailabilityId == id);
         if (existing == null) return NotFound();
+        if (!User.OwnsAlim(existing.AlimId)) return StatusCode(403, new { message = "Forbidden" });
 
         _dbContext.Availabilities.Remove(existing);
         _dbContext.SaveChanges();

@@ -36,6 +36,27 @@ const defaultHeaders = {
   'Content-Type': 'application/json',
 };
 
+// --- JWT session token -------------------------------------------------
+// Held in memory here; AuthContext persists it (AsyncStorage when the
+// native module is available) and restores it on app start.
+let authToken = null;
+let unauthorizedHandler = null;
+
+export const setAuthToken = (token) => {
+  authToken = token || null;
+};
+
+export const getAuthToken = () => authToken;
+
+// AuthContext registers a logout callback so an expired/invalid token
+// (HTTP 401 from a protected endpoint) ends the session cleanly.
+export const setUnauthorizedHandler = (handler) => {
+  unauthorizedHandler = handler || null;
+};
+
+const isAuthEndpoint = (path) =>
+  path.startsWith('/api/auth/login') || path.startsWith('/api/auth/register');
+
 async function request(path, method = 'GET', body, timeoutMs = 45000) {
   let lastError = null;
 
@@ -47,7 +68,9 @@ async function request(path, method = 'GET', body, timeoutMs = 45000) {
 
       const fetchOptions = {
         method,
-        headers: defaultHeaders,
+        headers: authToken
+          ? { ...defaultHeaders, Authorization: `Bearer ${authToken}` }
+          : defaultHeaders,
         body: body ? JSON.stringify(body) : undefined,
       };
 
@@ -75,6 +98,13 @@ async function request(path, method = 'GET', body, timeoutMs = 45000) {
 
 
         if (!response.ok) {
+          if (response.status === 401 && !isAuthEndpoint(path)) {
+            // Token expired or invalid: drop it and let AuthContext log out.
+            setAuthToken(null);
+            if (unauthorizedHandler) {
+              unauthorizedHandler();
+            }
+          }
           const errorMsg = data?.message || data?.error || `Request failed with status ${response.status}`;
           console.error(`❌ API Error: ${errorMsg}`);
           const apiError = new Error(errorMsg);

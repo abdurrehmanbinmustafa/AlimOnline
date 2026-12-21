@@ -1,10 +1,12 @@
 using AlimOnlineBackend.Models;
 using AlimOnlineBackend.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AlimOnlineBackend.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/teaching/quran-progress")]
 public sealed class QuranProgressController : ControllerBase
 {
@@ -22,6 +24,8 @@ public sealed class QuranProgressController : ControllerBase
         int customerId,
         CancellationToken cancellationToken)
     {
+        if (!User.OwnsCustomer(customerId)) return StatusCode(StatusCodes.Status403Forbidden, new { message = "Forbidden" });
+
         var progress = await _progressService.GetForCustomerAsync(
             customerId,
             cancellationToken);
@@ -40,6 +44,8 @@ public sealed class QuranProgressController : ControllerBase
         MarkQuranAyahReadRequest request,
         CancellationToken cancellationToken)
     {
+        if (!User.OwnsCustomer(customerId)) return StatusCode(StatusCodes.Status403Forbidden, new { message = "Forbidden" });
+
         if (surahNumber is < 1 or > 114 || request.AyahNumber > request.TotalAyahs)
         {
             return BadRequest(new { message = "A valid surah and ayah number are required." });

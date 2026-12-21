@@ -1,12 +1,14 @@
 using System.ComponentModel.DataAnnotations;
 using AlimOnlineBackend.Models;
 using AlimOnlineBackend.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlimOnlineBackend.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/teaching/attendance")]
 public class TeachingAttendanceController : ControllerBase
 {
@@ -21,6 +23,8 @@ public class TeachingAttendanceController : ControllerBase
     [HttpGet("customer/{customerId:int}")]
     public IActionResult GetForCustomer(int customerId)
     {
+        if (!User.OwnsCustomer(customerId)) return StatusCode(403, new { message = "Forbidden" });
+
         var lessons = _dbContext.Appointments
             .AsNoTracking()
             .Where(appointment => appointment.CustomerId == customerId
@@ -44,6 +48,8 @@ public class TeachingAttendanceController : ControllerBase
     [HttpGet("alim/{alimId:int}")]
     public IActionResult GetForAlim(int alimId)
     {
+        if (!User.OwnsAlim(alimId)) return StatusCode(403, new { message = "Forbidden" });
+
         var lessons = _dbContext.Appointments
             .AsNoTracking()
             .Where(appointment => appointment.AlimId == alimId
@@ -71,6 +77,8 @@ public class TeachingAttendanceController : ControllerBase
         int customerId,
         CancellationToken cancellationToken)
     {
+        if (!User.OwnsAlim(alimId)) return StatusCode(403, new { message = "Forbidden" });
+
         var student = await _dbContext.Customers
             .AsNoTracking()
             .Where(customer => customer.CustomerId == customerId
@@ -150,6 +158,8 @@ public class TeachingAttendanceController : ControllerBase
     [HttpPut("appointment/{appointmentId:int}")]
     public IActionResult UpdateAttendance(int appointmentId, UpdateTeachingAttendanceRequest request)
     {
+        if (!User.OwnsAlim(request.AlimId)) return StatusCode(403, new { message = "Forbidden" });
+
         var appointment = _dbContext.Appointments
             .Include(item => item.Service)
             .FirstOrDefault(item => item.AppointmentId == appointmentId);

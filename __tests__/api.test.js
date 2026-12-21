@@ -1,4 +1,11 @@
-import { authApi, requestsApi, teachingApi } from '../src/api/api';
+import {
+  authApi,
+  requestsApi,
+  teachingApi,
+  setAuthToken,
+  getAuthToken,
+  setUnauthorizedHandler,
+} from '../src/api/api';
 
 describe('authApi.register', () => {
   beforeEach(() => {
@@ -91,5 +98,67 @@ describe('authApi.register', () => {
       '/api/teaching/attendance/alim/7/student/12',
     );
     expect(lastCall[1]).toEqual(expect.objectContaining({ method: 'GET' }));
+  });
+});
+
+describe('JWT auth header handling', () => {
+  beforeEach(() => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        text: () => Promise.resolve(JSON.stringify({ success: true })),
+      })
+    );
+  });
+
+  afterEach(() => {
+    setAuthToken(null);
+    setUnauthorizedHandler(null);
+  });
+
+  it('attaches the Bearer token when one is set', async () => {
+    setAuthToken('test-token');
+    await requestsApi.getRequestsForCustomer(12);
+    const lastCall = global.fetch.mock.calls.at(-1);
+    expect(lastCall[1].headers.Authorization).toBe('Bearer test-token');
+  });
+
+  it('sends no Authorization header without a token', async () => {
+    await requestsApi.getRequestsForCustomer(12);
+    const lastCall = global.fetch.mock.calls.at(-1);
+    expect(lastCall[1].headers.Authorization).toBeUndefined();
+  });
+
+  it('clears the token and notifies on 401 from a protected endpoint', async () => {
+    const onUnauthorized = jest.fn();
+    setAuthToken('expired-token');
+    setUnauthorizedHandler(onUnauthorized);
+    global.fetch.mockImplementationOnce(() =>
+      Promise.resolve({
+        ok: false,
+        status: 401,
+        text: () => Promise.resolve(JSON.stringify({ message: 'Unauthorized' })),
+      })
+    );
+
+    await expect(requestsApi.getRequestsForCustomer(12)).rejects.toThrow('Unauthorized');
+    expect(getAuthToken()).toBeNull();
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not treat a failed login 401 as session expiry', async () => {
+    const onUnauthorized = jest.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    global.fetch.mockImplementationOnce(() =>
+      Promise.resolve({
+        ok: false,
+        status: 401,
+        text: () => Promise.resolve(JSON.stringify({ message: 'Invalid credentials.' })),
+      })
+    );
+
+    await expect(authApi.login('a@b.com', 'wrong')).rejects.toThrow('Invalid credentials.');
+    expect(onUnauthorized).not.toHaveBeenCalled();
   });
 });

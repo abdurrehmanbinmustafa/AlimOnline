@@ -1,12 +1,14 @@
 using AlimOnlineBackend.Models;
 using AlimOnlineBackend.Services;
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlimOnlineBackend.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class UsersController : ControllerBase
 {
@@ -20,6 +22,8 @@ public class UsersController : ControllerBase
     [HttpGet("{id}")]
     public IActionResult Get(int id)
     {
+        if (!User.OwnsUser(id)) return StatusCode(403, new { message = "Forbidden" });
+
         var user = _dbContext.Users.FirstOrDefault(u => u.UserId == id);
         if (user == null) return NotFound(new { message = "User not found." });
         return Ok(user);
@@ -28,6 +32,8 @@ public class UsersController : ControllerBase
     [HttpPut("{id}")]
     public IActionResult Update(int id, UpdateUserRequest request)
     {
+        if (!User.OwnsUser(id)) return StatusCode(403, new { message = "Forbidden" });
+
         var user = _dbContext.Users.FirstOrDefault(u => u.UserId == id);
         if (user == null) return NotFound(new { message = "User not found." });
 
@@ -44,6 +50,8 @@ public class UsersController : ControllerBase
     [HttpPut("{id}/alim-profile")]
     public IActionResult UpdateAlimProfile(int id, UpdateAlimProfileRequest request)
     {
+        if (!User.OwnsUser(id) || !User.IsAlim()) return StatusCode(403, new { message = "Forbidden" });
+
         var user = _dbContext.Users.FirstOrDefault(u => u.UserId == id);
         if (user == null) return NotFound(new { message = "User not found." });
 

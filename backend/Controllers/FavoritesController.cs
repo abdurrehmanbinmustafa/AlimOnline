@@ -1,10 +1,12 @@
 using AlimOnlineBackend.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlimOnlineBackend.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/favorites")]
 public class FavoritesController : ControllerBase
 {
@@ -18,6 +20,8 @@ public class FavoritesController : ControllerBase
     [HttpGet("customer/{customerId:int}")]
     public IActionResult GetForCustomer(int customerId)
     {
+        if (!User.OwnsCustomer(customerId)) return StatusCode(403, new { message = "Forbidden" });
+
         if (!_dbContext.Customers.Any(customer => customer.CustomerId == customerId))
         {
             return NotFound(new { message = "Customer not found." });
@@ -47,6 +51,8 @@ public class FavoritesController : ControllerBase
     [HttpPut("customer/{customerId:int}/alim/{alimId:int}")]
     public IActionResult Add(int customerId, int alimId)
     {
+        if (!User.OwnsCustomer(customerId)) return StatusCode(403, new { message = "Forbidden" });
+
         if (!_dbContext.Customers.Any(customer => customer.CustomerId == customerId))
         {
             return NotFound(new { message = "Customer not found." });
@@ -73,6 +79,8 @@ public class FavoritesController : ControllerBase
     [HttpDelete("customer/{customerId:int}/alim/{alimId:int}")]
     public IActionResult Remove(int customerId, int alimId)
     {
+        if (!User.OwnsCustomer(customerId)) return StatusCode(403, new { message = "Forbidden" });
+
         var favorite = _dbContext.FavoriteAlims
             .FirstOrDefault(item => item.CustomerId == customerId && item.AlimId == alimId);
 
