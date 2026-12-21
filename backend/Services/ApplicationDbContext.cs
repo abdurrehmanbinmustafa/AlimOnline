@@ -22,6 +22,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<AlimRating> AlimRatings => Set<AlimRating>();
     public DbSet<QuranReadingProgress> QuranReadingProgress => Set<QuranReadingProgress>();
     public DbSet<QuranRukuProgress> QuranRukuProgress => Set<QuranRukuProgress>();
+    public DbSet<AppointmentTransfer> AppointmentTransfers => Set<AppointmentTransfer>();
 
     public void EnsureSupportedServices()
     {
@@ -176,6 +177,40 @@ public class ApplicationDbContext : DbContext
                         CHECK (StartDate IS NULL OR LastLessonDate IS NULL
                             OR LastLessonDate >= StartDate)
                 );
+            END");
+    }
+
+    public void EnsureAppointmentTransfers()
+    {
+        // EnsureCreated never adds tables to an existing database, so the
+        // transfer-history table is created idempotently here (same
+        // pattern as EnsureQuranRukuProgress).
+        Database.ExecuteSqlRaw(@"
+            IF OBJECT_ID(N'dbo.AppointmentTransfers', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.AppointmentTransfers (
+                    Id int IDENTITY(1,1) NOT NULL
+                        CONSTRAINT PK_AppointmentTransfers PRIMARY KEY,
+                    AppointmentId int NOT NULL,
+                    RequestId int NULL,
+                    FromAlimId int NOT NULL,
+                    ToAlimId int NOT NULL,
+                    Reason nvarchar(500) NULL,
+                    TransferredAt datetimeoffset NOT NULL,
+                    CONSTRAINT FK_AppointmentTransfers_Appointments
+                        FOREIGN KEY (AppointmentId) REFERENCES dbo.Appointments(AppointmentId)
+                        ON DELETE NO ACTION,
+                    CONSTRAINT FK_AppointmentTransfers_FromAlim
+                        FOREIGN KEY (FromAlimId) REFERENCES dbo.Alims(AlimId)
+                        ON DELETE NO ACTION,
+                    CONSTRAINT FK_AppointmentTransfers_ToAlim
+                        FOREIGN KEY (ToAlimId) REFERENCES dbo.Alims(AlimId)
+                        ON DELETE NO ACTION,
+                    CONSTRAINT CK_AppointmentTransfers_DifferentAlims
+                        CHECK (FromAlimId <> ToAlimId)
+                );
+                CREATE INDEX IX_AppointmentTransfers_AppointmentId
+                    ON dbo.AppointmentTransfers(AppointmentId);
             END");
     }
 
@@ -338,6 +373,30 @@ public class ApplicationDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(progress => progress.CustomerId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AppointmentTransfer>(entity =>
+        {
+            entity.ToTable("AppointmentTransfers");
+            entity.HasKey(transfer => transfer.Id);
+            entity.HasIndex(transfer => transfer.AppointmentId);
+            entity.Property(transfer => transfer.Reason)
+                .HasMaxLength(500);
+            // NoAction everywhere: history must survive and multiple
+            // cascade paths (appointment + two alims) would be rejected
+            // by SQL Server.
+            entity.HasOne(transfer => transfer.Appointment)
+                .WithMany()
+                .HasForeignKey(transfer => transfer.AppointmentId)
+                .OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(transfer => transfer.FromAlim)
+                .WithMany()
+                .HasForeignKey(transfer => transfer.FromAlimId)
+                .OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(transfer => transfer.ToAlim)
+                .WithMany()
+                .HasForeignKey(transfer => transfer.ToAlimId)
+                .OnDelete(DeleteBehavior.NoAction);
         });
 
         // Seed all supported service names used by the app, while preserving legacy rows.

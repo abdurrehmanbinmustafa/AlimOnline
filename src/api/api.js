@@ -231,6 +231,17 @@ export const appointmentsApi = {
   markComplete: async (id) => {
     return request(`/api/appointments/${id}/complete`, 'PUT');
   },
+  // Same-fiqh Aalims an accepted appointment can be shuffled to
+  // (service + availability + namaz + conflict + radius checked).
+  getTransferCandidates: async (id) => {
+    return request(`/api/appointments/${id}/transfer-candidates`);
+  },
+  transferAppointment: async (id, toAlimId, reason) => {
+    return request(`/api/appointments/${id}/transfer`, 'POST', {
+      toAlimId,
+      ...(reason ? { reason } : {}),
+    });
+  },
   updateStatus: async (id, status) => {
     return request(`/api/appointments/${id}/status`, 'PUT', { status });
   },

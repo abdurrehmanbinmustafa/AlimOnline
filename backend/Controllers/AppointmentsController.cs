@@ -423,6 +423,259 @@ public class AppointmentsController : ControllerBase
         return Ok(appointment);
     }
 
+    /// <summary>
+    /// Same-fiqh Aalims this accepted appointment can be shuffled to:
+    /// offer the service, available at that date/time (weekly slots +
+    /// namaz windows), no double-booking, customer inside their radius.
+    /// </summary>
+    [HttpGet("{id}/transfer-candidates")]
+    public IActionResult GetTransferCandidates(int id)
+    {
+        var appointment = LoadTransferable(id, out var error);
+        if (appointment == null) return error!;
+
+        var busyAlimIds = BusyAlimIdsAt(appointment.AppointmentDate, appointment.AppointmentTime);
+        var ratingsByAlim = RatingsByAlim();
+
+        var candidates = _dbContext.Alims
+            .Include(a => a.User)
+            .Include(a => a.Availabilities)
+            .Include(a => a.SupportedServices)
+            .Where(a => a.AlimId != appointment.AlimId && a.User.IsActive)
+            .ToList()
+            .Select(target => new
+            {
+                Target = target,
+                Rejection = EvaluateTransfer(appointment, target, busyAlimIds, out var distanceKm),
+                DistanceKm = distanceKm,
+            })
+            .Where(candidate => candidate.Rejection == null)
+            .Select(candidate => new
+            {
+                alimId = candidate.Target.AlimId,
+                fullName = candidate.Target.User.FullName,
+                city = candidate.Target.User.City,
+                fiqh = candidate.Target.SelectedFiqh,
+                qualification = candidate.Target.Qualification,
+                serviceRadius = candidate.Target.ServiceRadius,
+                distanceKm = candidate.DistanceKm.HasValue
+                    ? Math.Round(candidate.DistanceKm.Value, 1)
+                    : (double?)null,
+                averageRating = ratingsByAlim.TryGetValue(candidate.Target.AlimId, out var rating)
+                    ? rating.AverageRating
+                    : 0,
+                ratingCount = ratingsByAlim.TryGetValue(candidate.Target.AlimId, out rating)
+                    ? rating.RatingCount
+                    : 0,
+            })
+            .OrderBy(candidate => candidate.distanceKm ?? double.MaxValue)
+            .ThenByDescending(candidate => candidate.averageRating)
+            .ToList();
+
+        return Ok(new
+        {
+            appointmentId = appointment.AppointmentId,
+            fiqh = appointment.Alim.SelectedFiqh,
+            serviceId = appointment.ServiceId,
+            appointmentDate = appointment.AppointmentDate,
+            appointmentTime = appointment.AppointmentTime,
+            totalFound = candidates.Count,
+            candidates,
+        });
+    }
+
+    /// <summary>
+    /// Shuffle an accepted appointment to another same-fiqh Alim. The
+    /// appointment (and its accepted request) keep id/status/date/time;
+    /// only the assigned Alim changes, with a history row recorded.
+    /// </summary>
+    [HttpPost("{id}/transfer")]
+    public IActionResult Transfer(int id, TransferAppointmentRequest? request)
+    {
+        if (request == null || request.ToAlimId <= 0)
+        {
+            return BadRequest(new { message = "Choose an Alim to transfer this appointment to." });
+        }
+        if (request.Reason?.Length > 500)
+        {
+            return BadRequest(new { message = "Transfer reason must be 500 characters or fewer." });
+        }
+
+        var appointment = LoadTransferable(id, out var error);
+        if (appointment == null) return error!;
+
+        if (request.ToAlimId == appointment.AlimId)
+        {
+            return BadRequest(new { message = "This appointment is already assigned to that Alim." });
+        }
+
+        var target = _dbContext.Alims
+            .Include(a => a.User)
+            .Include(a => a.Availabilities)
+            .Include(a => a.SupportedServices)
+            .FirstOrDefault(a => a.AlimId == request.ToAlimId);
+        if (target == null || !target.User.IsActive)
+        {
+            return BadRequest(new { message = "The selected Alim was not found. Please choose another Alim." });
+        }
+
+        var busyAlimIds = BusyAlimIdsAt(appointment.AppointmentDate, appointment.AppointmentTime);
+        var rejection = EvaluateTransfer(appointment, target, busyAlimIds, out _);
+        if (rejection != null)
+        {
+            return rejection.Code == "conflict"
+                ? Conflict(new { message = rejection.Message, type = rejection.Code })
+                : BadRequest(new { message = rejection.Message, type = rejection.Code });
+        }
+
+        var fromAlimId = appointment.AlimId;
+        // The accepted request behind this appointment moves with it, so
+        // the customer sees the new Alim everywhere (requests, history).
+        var acceptedRequest = _dbContext.ServiceRequests.FirstOrDefault(serviceRequest =>
+            serviceRequest.CustomerId == appointment.CustomerId
+            && serviceRequest.AlimId == fromAlimId
+            && serviceRequest.ServiceId == appointment.ServiceId
+            && serviceRequest.RequestedDate == appointment.AppointmentDate
+            && serviceRequest.RequestedTime == appointment.AppointmentTime
+            && serviceRequest.Status.ToLower() == "accepted");
+
+        using var transaction = _dbContext.Database.BeginTransaction();
+        appointment.AlimId = target.AlimId;
+        if (acceptedRequest != null)
+        {
+            acceptedRequest.AlimId = target.AlimId;
+        }
+        _dbContext.AppointmentTransfers.Add(new AppointmentTransfer
+        {
+            AppointmentId = appointment.AppointmentId,
+            RequestId = acceptedRequest?.RequestId,
+            FromAlimId = fromAlimId,
+            ToAlimId = target.AlimId,
+            Reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim(),
+            TransferredAt = DateTimeOffset.UtcNow,
+        });
+        _dbContext.SaveChanges();
+        transaction.Commit();
+
+        return Ok(new
+        {
+            appointment.AppointmentId,
+            appointment.Status,
+            fromAlimId,
+            toAlimId = target.AlimId,
+            toAlimName = target.User.FullName,
+            message = $"Appointment transferred to {target.User.FullName}.",
+        });
+    }
+
+    /// <summary>
+    /// Loads an appointment the caller may shuffle, or sets
+    /// <paramref name="error"/>: 404 unknown, 403 not the assigned Alim,
+    /// 409 not scheduled/accepted or already in the past.
+    /// </summary>
+    private Appointment? LoadTransferable(int id, out IActionResult? error)
+    {
+        error = null;
+        var appointment = _dbContext.Appointments
+            .Include(a => a.Alim)
+            .Include(a => a.Customer).ThenInclude(c => c.User)
+            .Include(a => a.Service)
+            .FirstOrDefault(a => a.AppointmentId == id);
+        if (appointment == null)
+        {
+            error = NotFound(new { message = "Appointment not found." });
+            return null;
+        }
+        // Only the Alim currently assigned may shuffle it.
+        if (!User.OwnsAlim(appointment.AlimId))
+        {
+            error = StatusCode(403, new { message = "Forbidden" });
+            return null;
+        }
+        if (!TransferRules.IsTransferableStatus(appointment.Status))
+        {
+            error = Conflict(new
+            {
+                message = $"A {appointment.Status.Trim().ToLowerInvariant()} appointment cannot be transferred.",
+            });
+            return null;
+        }
+        if (!PakistanTime.IsFuture(appointment.AppointmentDate, appointment.AppointmentTime))
+        {
+            error = Conflict(new { message = "A past appointment cannot be transferred." });
+            return null;
+        }
+        return appointment;
+    }
+
+    /// <summary>Alims already booked (appointment or accepted request) at a slot.</summary>
+    private HashSet<int> BusyAlimIdsAt(DateTime date, TimeOnly time)
+    {
+        var busy = _dbContext.Appointments
+            .Where(a => a.AppointmentDate == date
+                && a.AppointmentTime == time
+                && a.Status.ToLower() != "cancelled")
+            .Select(a => a.AlimId)
+            .ToHashSet();
+        foreach (var alimId in _dbContext.ServiceRequests
+            .Where(r => r.RequestedDate == date
+                && r.RequestedTime == time
+                && r.Status.ToLower() == "accepted")
+            .Select(r => r.AlimId))
+        {
+            busy.Add(alimId);
+        }
+        return busy;
+    }
+
+    private Dictionary<int, (double AverageRating, int RatingCount)> RatingsByAlim() =>
+        _dbContext.AlimRatings
+            .GroupBy(rating => rating.AlimId)
+            .Select(group => new
+            {
+                AlimId = group.Key,
+                AverageRating = group.Average(rating => (double)rating.Rating),
+                RatingCount = group.Count(),
+            })
+            .ToDictionary(
+                summary => summary.AlimId,
+                summary => (summary.AverageRating, summary.RatingCount));
+
+    /// <summary>Runs the shared eligibility rules for one transfer target.</summary>
+    private TransferRejection? EvaluateTransfer(
+        Appointment appointment, Alim target, HashSet<int> busyAlimIds, out double? distanceKm)
+    {
+        var customerUser = appointment.Customer.User;
+        distanceKm = customerUser.Latitude.HasValue && customerUser.Longitude.HasValue
+            && target.User.Latitude.HasValue && target.User.Longitude.HasValue
+            ? CalculateDistance(
+                customerUser.Latitude.Value, customerUser.Longitude.Value,
+                target.User.Latitude.Value, target.User.Longitude.Value)
+            : null;
+
+        var offeredServiceIds = target.SupportedServices.Select(s => s.ServiceId).ToList();
+        var dayName = appointment.AppointmentDate.DayOfWeek.ToString();
+        var availabilityCoversTime = target.Availabilities.Any(slot =>
+            string.Equals(slot.AvailableDay, dayName, StringComparison.OrdinalIgnoreCase)
+            && slot.StartTime <= appointment.AppointmentTime
+            && appointment.AppointmentTime < slot.EndTime);
+
+        return TransferRules.Evaluate(
+            sourceFiqh: appointment.Alim.SelectedFiqh,
+            targetFiqh: target.SelectedFiqh,
+            // Legacy Alims with no configured service list are not blocked.
+            targetOffersService: offeredServiceIds.Count == 0
+                ? null
+                : offeredServiceIds.Contains(appointment.ServiceId),
+            availabilityConfigured: target.Availabilities.Count > 0,
+            availabilityCoversTime: availabilityCoversTime,
+            prayerConflict: PrayerTimes.FindContaining(target, appointment.AppointmentTime),
+            appointmentTime: appointment.AppointmentTime,
+            hasConflict: busyAlimIds.Contains(target.AlimId),
+            distanceKm: distanceKm,
+            serviceRadiusKm: target.ServiceRadius);
+    }
+
     [HttpPut("{id}/complete")]
     public IActionResult MarkComplete(int id)
     {
@@ -506,4 +759,10 @@ public class CreateAppointmentRequest
 public class UpdateAppointmentStatusRequest
 {
     public string Status { get; set; } = string.Empty;
+}
+
+public class TransferAppointmentRequest
+{
+    public int ToAlimId { get; set; }
+    public string? Reason { get; set; }
 }

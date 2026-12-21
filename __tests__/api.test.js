@@ -263,6 +263,21 @@ describe('alim api route matching', () => {
     ).rejects.toThrow('must be between 5 and 100');
   });
 
+  it('fetches same-fiqh transfer candidates for an appointment', async () => {
+    await appointmentsApi.getTransferCandidates(42);
+    const lastCall = global.fetch.mock.calls.at(-1);
+    expect(lastCall[0]).toContain('/api/appointments/42/transfer-candidates');
+    expect(lastCall[1]).toEqual(expect.objectContaining({ method: 'GET' }));
+  });
+
+  it('transfers an appointment to another Alim', async () => {
+    await appointmentsApi.transferAppointment(42, 7);
+    const lastCall = global.fetch.mock.calls.at(-1);
+    expect(lastCall[0]).toContain('/api/appointments/42/transfer');
+    expect(lastCall[1]).toEqual(expect.objectContaining({ method: 'POST' }));
+    expect(JSON.parse(lastCall[1].body)).toEqual({ toAlimId: 7 });
+  });
+
   it('honours setApiBaseUrl for subsequent requests', async () => {
     setApiBaseUrl('http://192.168.1.50:9999/');
     try {
