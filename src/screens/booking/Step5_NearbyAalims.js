@@ -1,0 +1,963 @@
+import { colors } from '../../theme';
+import React, { useState, useEffect, useContext, useCallback } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  SafeAreaView,
+  StatusBar,
+  FlatList,
+  Alert,
+  Modal,
+  ScrollView,
+  ActivityIndicator,
+} from 'react-native';
+import { AuthContext } from '../../context/AuthContext';
+import {
+  appointmentsApi,
+  authApi,
+  favoritesApi,
+  requestsApi,
+} from '../../api/api';
+import { resolveServiceId } from '../../utils/serviceMapping';
+
+const calculateDistanceKm = (
+  firstLatitude,
+  firstLongitude,
+  secondLatitude,
+  secondLongitude,
+) => {
+  const toRadians = degrees => (degrees * Math.PI) / 180;
+  const latitudeDelta = toRadians(secondLatitude - firstLatitude);
+  const longitudeDelta = toRadians(secondLongitude - firstLongitude);
+  const value =
+    Math.sin(latitudeDelta / 2) ** 2 +
+    Math.cos(toRadians(firstLatitude)) *
+      Math.cos(toRadians(secondLatitude)) *
+      Math.sin(longitudeDelta / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+};
+
+const transformAlim = (
+  alim,
+  customerLatitude,
+  customerLongitude,
+  isFavorite,
+) => {
+  const name = alim.fullName || 'Alim';
+  const hasCoordinates =
+    alim.latitude !== null &&
+    alim.latitude !== undefined &&
+    alim.longitude !== null &&
+    alim.longitude !== undefined &&
+    Number.isFinite(Number(alim.latitude)) &&
+    Number.isFinite(Number(alim.longitude));
+  const distance = Number.isFinite(Number(alim.distance))
+    ? Number(alim.distance)
+    : hasCoordinates
+    ? calculateDistanceKm(
+        customerLatitude,
+        customerLongitude,
+        Number(alim.latitude),
+        Number(alim.longitude),
+      )
+    : null;
+  const ratingCount = Number(alim.ratingCount) || 0;
+
+  return {
+    alimId: alim.alimId,
+    userId: alim.userId,
+    id: String(alim.alimId),
+    name,
+    distance,
+    distanceText:
+      distance === null
+        ? 'Location unavailable'
+        : `${distance.toFixed(1)} km away`,
+    rating: Number(alim.averageRating) || 0,
+    ratingCount,
+    timeSlot: '9:00 AM - 5:00 PM',
+    area: alim.city || 'Unknown',
+    initials: name
+      .split(' ')
+      .filter(part => part)
+      .map(part => part[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2),
+    bio: `Qualified ${alim.fiqh || 'Islamic'} scholar`,
+    specialization: alim.fiqh || 'Islamic Studies',
+    languages: 'Urdu, English, Arabic',
+    isAvailable: alim.isAvailable,
+    serviceRadius: alim.serviceRadius || 5,
+    qualification: alim.qualification || 'Scholar',
+    isFavorite,
+  };
+};
+
+const Step5_NearbyAalims = ({ navigation, route }) => {
+  const params = route?.params || {};
+  const { service, date, time, latitude, longitude } = params;
+  const { user } = useContext(AuthContext);
+
+  const [nearbyAlims, setNearbyAlims] = useState([]);
+  const [favoriteAlims, setFavoriteAlims] = useState([]);
+  const [showFavorites, setShowFavorites] = useState(false);
+  const [searchRadius, setSearchRadius] = useState(50);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [selectedAlim, setSelectedAlim] = useState(null);
+  const [sortBy, setSortBy] = useState('distance');
+  const [showProfile, setShowProfile] = useState(false);
+  const [profileAlim, setProfileAlim] = useState(null);
+
+  const fetchNearbyAlims = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      setSearchRadius(50);
+
+      const customerLat = Number(latitude) || 0;
+      const customerLon = Number(longitude) || 0;
+      const customerId = user?.customerId || user?.userId;
+
+      console.log('📡 Fetching Nearby Alims:', {
+        lat: customerLat,
+        lon: customerLon,
+        userId: user?.userId,
+      });
+
+      // Save user location first
+      if (user?.userId && customerLat !== 0) {
+        try {
+          await authApi.updateLocation(user.userId, customerLat, customerLon);
+        } catch (e) {
+          console.warn('⚠️ Failed to update user location:', e);
+        }
+      }
+
+      // Fetch nearby alims
+      let radiusKm = 50;
+      let response = await appointmentsApi.getNearbyAlims(
+        customerLat,
+        customerLon,
+        radiusKm,
+        customerId,
+      );
+      if (response?.alims?.length === 0) {
+        radiusKm = 2500;
+        response = await appointmentsApi.getNearbyAlims(
+          customerLat,
+          customerLon,
+          radiusKm,
+          customerId,
+        );
+      }
+      setSearchRadius(radiusKm);
+
+      console.log('✅ Nearby Alims Response:', response);
+
+      if (!response || !response.alims) {
+        throw new Error('No data received from server');
+      }
+
+      // Transform backend data to match UI expectations
+      const savedFavorites = customerId
+        ? await favoritesApi.getForCustomer(customerId).catch(favoriteError => {
+            console.warn('Unable to load favorite Alims:', favoriteError);
+            return [];
+          })
+        : [];
+      const favoriteIds = new Set(
+        savedFavorites.map(alim => Number(alim.alimId)),
+      );
+      const transformedAlims = response.alims.map(alim =>
+        transformAlim(
+          alim,
+          customerLat,
+          customerLon,
+          favoriteIds.has(Number(alim.alimId)),
+        ),
+      );
+
+      setNearbyAlims(transformedAlims);
+      setFavoriteAlims(
+        savedFavorites.map(alim =>
+          transformAlim(alim, customerLat, customerLon, true),
+        ),
+      );
+
+      if (transformedAlims.length === 0) {
+        setError(
+          `No Alim service areas cover this pin within ${radiusKm.toLocaleString()} km. Alims must save their service pin and coverage radius.`,
+        );
+      }
+    } catch (err) {
+      console.error('Error fetching nearby alims:', err);
+      setError(err.message || 'Failed to fetch nearby alims');
+    } finally {
+      setLoading(false);
+    }
+  }, [latitude, longitude, user?.customerId, user?.userId]);
+
+  useEffect(() => {
+    fetchNearbyAlims();
+  }, [fetchNearbyAlims]);
+
+  const toggleFavorite = async alim => {
+    const customerId = user?.customerId || user?.userId;
+    if (!customerId) {
+      Alert.alert('Sign in required', 'Sign in to save favorite Alims.');
+      return;
+    }
+
+    try {
+      if (alim.isFavorite) {
+        await favoritesApi.remove(customerId, alim.alimId);
+        setFavoriteAlims(current =>
+          current.filter(favorite => favorite.alimId !== alim.alimId),
+        );
+      } else {
+        await favoritesApi.add(customerId, alim.alimId);
+        setFavoriteAlims(current => [
+          alim,
+          ...current.filter(favorite => favorite.alimId !== alim.alimId),
+        ]);
+      }
+      setNearbyAlims(current =>
+        current.map(item =>
+          item.alimId === alim.alimId
+            ? { ...item, isFavorite: !alim.isFavorite }
+            : item,
+        ),
+      );
+    } catch (favoriteError) {
+      Alert.alert(
+        'Favorites unavailable',
+        favoriteError.message || 'Could not update favorites.',
+      );
+    }
+  };
+
+  const getSortedAlims = () => {
+    const source = showFavorites ? favoriteAlims : nearbyAlims;
+    let sorted = [...source];
+
+    if (sortBy === 'distance') {
+      sorted.sort(
+        (a, b) =>
+          (a.distance ?? Number.POSITIVE_INFINITY) -
+          (b.distance ?? Number.POSITIVE_INFINITY),
+      );
+    } else if (sortBy === 'rating') {
+      sorted.sort(
+        (a, b) =>
+          b.rating - a.rating ||
+          (a.distance ?? Number.POSITIVE_INFINITY) -
+            (b.distance ?? Number.POSITIVE_INFINITY),
+      );
+    }
+
+    return sorted;
+  };
+
+  const sortedAlims = getSortedAlims();
+
+  const showAlimProfile = alim => {
+    setProfileAlim(alim);
+    setShowProfile(true);
+  };
+
+  const handleSendRequest = async () => {
+    if (!selectedAlim) {
+      Alert.alert('Error', 'Please select an Alim');
+      return;
+    }
+
+    try {
+      // Format time to HH:mm (24-hour format)
+      let formattedTime = time;
+
+      if (typeof time === 'string') {
+        // Handle "09:00 AM" -> "09:00"
+        const [timePart, modifier] = time.split(' ');
+        let [hours, minutes] = timePart.split(':');
+
+        if (hours === '12') {
+          hours = '00';
+        }
+
+        if (modifier === 'PM') {
+          hours = parseInt(hours, 10) + 12;
+        }
+
+        formattedTime = `${String(hours).padStart(2, '0')}:${minutes}`;
+      } else if (typeof time === 'object' && time?.hours !== undefined) {
+        // Handle time object format
+        formattedTime = `${String(time.hours).padStart(2, '0')}:${String(
+          time.minutes,
+        ).padStart(2, '0')}`;
+      }
+
+      // Create service request instead of direct appointment
+      const requestData = {
+        alimId: Number(selectedAlim.alimId),
+        customerId: Number(user?.customerId || user?.userId || 1),
+        serviceId: resolveServiceId(service),
+        requestedDate: new Date(date).toISOString().split('T')[0],
+        requestedTime: formattedTime,
+      };
+
+      console.log('📡 Sending service request data:', requestData);
+      await requestsApi.createRequest(requestData);
+
+      Alert.alert(
+        'Request Sent 📬',
+        `Your request for ${service?.name} has been sent to ${selectedAlim.name}.\n\nYou will be notified once they accept it.`,
+        [{ text: 'OK', onPress: () => navigation.navigate('Home') }],
+      );
+    } catch (err) {
+      console.error('Request creation error:', err);
+      Alert.alert('Error', err.message || 'Failed to send request');
+    }
+  };
+
+  const renderItem = ({ item, index }) => {
+    const isSelected = selectedAlim?.id === item.id;
+
+    return (
+      <TouchableOpacity
+        style={[styles.card, isSelected && styles.activeCard]}
+        onPress={() => setSelectedAlim(item)}
+      >
+        <View style={styles.number}>
+          <Text>{index + 1}</Text>
+        </View>
+
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{item.initials}</Text>
+        </View>
+
+        <View style={styles.cardDetails}>
+          <Text style={styles.name}>{item.name}</Text>
+          <Text style={styles.meta}>
+            📍 {item.distanceText}{' '}
+            {item.ratingCount
+              ? `⭐ ${item.rating.toFixed(1)} (${item.ratingCount})`
+              : 'New · no ratings'}
+          </Text>
+          <Text style={styles.meta}>⏰ {item.timeSlot}</Text>
+          <Text style={styles.location}>{item.area}</Text>
+        </View>
+
+        <TouchableOpacity
+          style={styles.eyeIcon}
+          onPress={() => showAlimProfile(item)}
+        >
+          <Text style={styles.eyeText}>👁️</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={
+            item.isFavorite
+              ? `Remove ${item.name} from favorites`
+              : `Add ${item.name} to favorites`
+          }
+          style={styles.favoriteIcon}
+          onPress={() => toggleFavorite(item)}
+        >
+          <Text
+            style={[
+              styles.favoriteText,
+              item.isFavorite && styles.favoriteTextActive,
+            ]}
+          >
+            {item.isFavorite ? '♥' : '♡'}
+          </Text>
+        </TouchableOpacity>
+      </TouchableOpacity>
+    );
+  };
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.centerContent}>
+          <ActivityIndicator size="large" color={colors.brand} />
+          <Text style={styles.loadingText}>Finding nearby Alims...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+
+      {/* HEADER */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()}>
+          <Text style={styles.back}>‹</Text>
+        </TouchableOpacity>
+
+        <View>
+          <Text style={styles.title}>Nearby Alims</Text>
+          <Text style={styles.subtitle}>
+            Alims serving this pin · nearest first
+          </Text>
+        </View>
+      </View>
+
+      {/* ERROR MESSAGE */}
+      {error && (
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>⚠️ {error}</Text>
+          <TouchableOpacity onPress={fetchNearbyAlims}>
+            <Text style={styles.retryText}>Tap to retry</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <View style={styles.listModeRow}>
+        <TouchableOpacity
+          style={[
+            styles.listModeButton,
+            !showFavorites && styles.listModeButtonActive,
+          ]}
+          onPress={() => setShowFavorites(false)}
+        >
+          <Text
+            style={[
+              styles.listModeText,
+              !showFavorites && styles.listModeTextActive,
+            ]}
+          >
+            Nearby
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.listModeButton,
+            showFavorites && styles.listModeButtonActive,
+          ]}
+          onPress={() => setShowFavorites(true)}
+        >
+          <Text
+            style={[
+              styles.listModeText,
+              showFavorites && styles.listModeTextActive,
+            ]}
+          >
+            Favorites ({favoriteAlims.length})
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* SORT BAR */}
+      {sortedAlims.length > 0 && (
+        <View style={styles.sortRow}>
+          <Text style={styles.sortLabel}>Sort By:</Text>
+
+          <View style={styles.sortBtns}>
+            <TouchableOpacity
+              style={[styles.btn, sortBy === 'distance' && styles.activeBtn]}
+              onPress={() => setSortBy('distance')}
+            >
+              <Text style={[sortBy === 'distance' && styles.activeText]}>
+                📍 Distance
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.btn, sortBy === 'rating' && styles.activeBtn]}
+              onPress={() => setSortBy('rating')}
+            >
+              <Text style={[sortBy === 'rating' && styles.activeText]}>
+                ⭐ Rating
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.count}>{sortedAlims.length} Found</Text>
+        </View>
+      )}
+
+      {/* LIST */}
+      <FlatList
+        data={sortedAlims}
+        keyExtractor={item => item.id}
+        renderItem={renderItem}
+        contentContainerStyle={styles.listContent}
+        ListEmptyComponent={
+          !loading && !error ? (
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyText}>
+                {showFavorites
+                  ? 'No favorite Alims yet. Tap the heart on an Alim to save them.'
+                  : `No service areas cover this pin within ${searchRadius.toLocaleString()} km.`}
+              </Text>
+            </View>
+          ) : null
+        }
+      />
+
+      {/* ALIM PROFILE MODAL */}
+      <Modal visible={showProfile} animationType="slide">
+        <SafeAreaView style={styles.modalContainer}>
+          <View style={styles.modalHeader}>
+            <TouchableOpacity onPress={() => setShowProfile(false)}>
+              <Text style={styles.closeBtn}>✕</Text>
+            </TouchableOpacity>
+            <Text style={styles.modalTitle}>Alim Profile</Text>
+            <View style={styles.modalHeaderSpacer} />
+          </View>
+
+          <ScrollView style={styles.modalContent}>
+            {profileAlim && (
+              <>
+                <View style={styles.profileCard}>
+                  <View style={styles.largeAvatar}>
+                    <Text style={styles.largeAvatarText}>
+                      {profileAlim.initials}
+                    </Text>
+                  </View>
+
+                  <Text style={styles.profileName}>{profileAlim.name}</Text>
+                  <Text style={styles.profileArea}>{profileAlim.area}</Text>
+
+                  <View style={styles.statsRow}>
+                    <View style={styles.stat}>
+                      <Text style={styles.statValue}>
+                        {profileAlim.distanceText}
+                      </Text>
+                      <Text style={styles.statLabel}>Distance</Text>
+                    </View>
+                    <View style={styles.dividerV} />
+                    <View style={styles.stat}>
+                      <Text style={styles.statValue}>
+                        {profileAlim.ratingCount
+                          ? `⭐ ${profileAlim.rating.toFixed(1)}`
+                          : 'New'}
+                      </Text>
+                      <Text style={styles.statLabel}>
+                        {profileAlim.ratingCount}{' '}
+                        {profileAlim.ratingCount === 1 ? 'rating' : 'ratings'}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>About</Text>
+                  <Text style={styles.sectionText}>{profileAlim.bio}</Text>
+                </View>
+
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>Fiqh School</Text>
+                  <Text style={styles.sectionText}>
+                    {profileAlim.specialization}
+                  </Text>
+                </View>
+
+                {profileAlim.qualification && (
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>Qualification</Text>
+                    <Text style={styles.sectionText}>
+                      {profileAlim.qualification}
+                    </Text>
+                  </View>
+                )}
+
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>Service Radius</Text>
+                  <Text style={styles.sectionText}>
+                    {profileAlim.serviceRadius} KM
+                  </Text>
+                </View>
+
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>Available Time</Text>
+                  <Text style={styles.sectionText}>{profileAlim.timeSlot}</Text>
+                </View>
+              </>
+            )}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+
+      {/* BUTTON */}
+      <View style={styles.footer}>
+        <TouchableOpacity
+          style={[styles.button, !selectedAlim && styles.disabledBtn]}
+          onPress={handleSendRequest}
+          disabled={!selectedAlim}
+        >
+          <Text style={styles.buttonText}>Send Request</Text>
+        </TouchableOpacity>
+      </View>
+    </SafeAreaView>
+  );
+};
+
+export default Step5_NearbyAalims;
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.canvas },
+
+  centerContent: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  loadingText: {
+    marginTop: 16,
+    fontSize: 14,
+    color: colors.muted,
+  },
+
+  errorBox: {
+    margin: 16,
+    padding: 12,
+    backgroundColor: colors.dangerSoft,
+    borderRadius: 8,
+    borderColor: colors.dangerSoft,
+    borderWidth: 1,
+  },
+
+  errorText: {
+    color: colors.danger,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+
+  retryText: {
+    color: colors.danger,
+    fontSize: 12,
+    marginTop: 8,
+    fontWeight: '600',
+  },
+
+  emptyBox: {
+    padding: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  emptyText: {
+    fontSize: 14,
+    color: colors.muted,
+    textAlign: 'center',
+  },
+
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+  },
+
+  back: { fontSize: 28, marginRight: 10 },
+
+  title: { fontSize: 18, fontWeight: '700' },
+
+  subtitle: { fontSize: 12, color: colors.muted },
+
+  listModeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 16,
+    marginBottom: 12,
+  },
+
+  listModeButton: {
+    flex: 1,
+    minHeight: 42,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 8,
+    backgroundColor: colors.border,
+  },
+
+  listModeButtonActive: {
+    backgroundColor: colors.brandSoft,
+    borderWidth: 1,
+    borderColor: colors.brand,
+  },
+
+  listModeText: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+
+  listModeTextActive: {
+    color: colors.brand,
+  },
+
+  listContent: {
+    padding: 16,
+  },
+
+  sortRow: {
+    paddingHorizontal: 16,
+    marginBottom: 12,
+  },
+
+  sortLabel: {
+    color: colors.muted,
+    marginBottom: 8,
+    fontSize: 12,
+  },
+
+  sortBtns: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 10,
+  },
+
+  btn: {
+    backgroundColor: colors.border,
+    padding: 10,
+    borderRadius: 10,
+  },
+
+  activeBtn: {
+    backgroundColor: colors.brand,
+  },
+
+  activeText: { color: colors.surface },
+
+  count: {
+    position: 'absolute',
+    right: 16,
+    top: 0,
+    fontSize: 12,
+    color: colors.muted,
+  },
+
+  card: {
+    flexDirection: 'row',
+    backgroundColor: colors.surface,
+    padding: 14,
+    borderRadius: 10,
+    marginBottom: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+
+  activeCard: {
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSoft,
+  },
+
+  number: {
+    width: 28,
+    height: 28,
+    borderRadius: 10,
+    backgroundColor: colors.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
+  },
+
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
+  },
+
+  avatarText: { fontWeight: '700' },
+
+  name: { fontWeight: '700' },
+
+  meta: { fontSize: 12, color: colors.muted },
+
+  location: { fontSize: 12 },
+
+  cardDetails: {
+    flex: 1,
+  },
+
+  eyeIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 8,
+  },
+
+  eyeText: {
+    fontSize: 18,
+  },
+
+  favoriteIcon: {
+    width: 38,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 6,
+  },
+
+  favoriteText: {
+    color: colors.muted,
+    fontSize: 25,
+  },
+
+  favoriteTextActive: {
+    color: colors.danger,
+  },
+
+  modalContainer: {
+    flex: 1,
+    backgroundColor: colors.canvas,
+  },
+
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+
+  modalHeaderSpacer: {
+    width: 30,
+  },
+
+  closeBtn: {
+    fontSize: 24,
+    color: colors.muted,
+    fontWeight: '600',
+  },
+
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.text,
+  },
+
+  modalContent: {
+    flex: 1,
+    padding: 16,
+  },
+
+  profileCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    padding: 20,
+    alignItems: 'center',
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+
+  largeAvatar: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: colors.brand,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+
+  largeAvatarText: {
+    fontWeight: '700',
+    fontSize: 32,
+    color: colors.surface,
+  },
+
+  profileName: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.text,
+    marginBottom: 4,
+  },
+
+  profileArea: {
+    fontSize: 14,
+    color: colors.muted,
+    marginBottom: 16,
+  },
+
+  statsRow: {
+    flexDirection: 'row',
+    width: '100%',
+    marginTop: 12,
+  },
+
+  stat: {
+    flex: 1,
+    alignItems: 'center',
+  },
+
+  statValue: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.text,
+  },
+
+  statLabel: {
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 4,
+  },
+
+  dividerV: {
+    width: 1,
+    backgroundColor: colors.border,
+  },
+
+  section: {
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.text,
+    marginBottom: 8,
+  },
+
+  sectionText: {
+    fontSize: 13,
+    color: colors.muted,
+    lineHeight: 18,
+  },
+
+  footer: {
+    padding: 16,
+  },
+
+  button: {
+    backgroundColor: colors.brand,
+    padding: 16,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+
+  disabledBtn: {
+    backgroundColor: colors.border,
+  },
+
+  buttonText: {
+    color: colors.surface,
+    fontWeight: '700',
+    fontSize: 16,
+  },
+});

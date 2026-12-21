@@ -1,0 +1,276 @@
+using AlimOnlineBackend.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace AlimOnlineBackend.Services;
+
+public class ApplicationDbContext : DbContext
+{
+    public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
+        : base(options)
+    {
+    }
+
+    public DbSet<User> Users => Set<User>();
+    public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<Alim> Alims => Set<Alim>();
+    public DbSet<AlimService> AlimServices => Set<AlimService>();
+    public DbSet<Service> Services => Set<Service>();
+    public DbSet<Availability> Availabilities => Set<Availability>();
+    public DbSet<ServiceRequest> ServiceRequests => Set<ServiceRequest>();
+    public DbSet<Appointment> Appointments => Set<Appointment>();
+    public DbSet<FavoriteAlim> FavoriteAlims => Set<FavoriteAlim>();
+    public DbSet<AlimRating> AlimRatings => Set<AlimRating>();
+    public DbSet<QuranReadingProgress> QuranReadingProgress => Set<QuranReadingProgress>();
+
+    public void EnsureSupportedServices()
+    {
+        Database.ExecuteSqlRaw(@"
+            SET IDENTITY_INSERT dbo.Services ON;
+            BEGIN TRY
+                IF NOT EXISTS (SELECT 1 FROM dbo.Services WHERE ServiceId = 1) INSERT dbo.Services (ServiceId, ServiceName) VALUES (1, 'Quranic Consultation');
+                IF NOT EXISTS (SELECT 1 FROM dbo.Services WHERE ServiceId = 2) INSERT dbo.Services (ServiceId, ServiceName) VALUES (2, 'Islamic Counseling');
+                IF NOT EXISTS (SELECT 1 FROM dbo.Services WHERE ServiceId = 3) INSERT dbo.Services (ServiceId, ServiceName) VALUES (3, 'Fiqh Teaching');
+                IF NOT EXISTS (SELECT 1 FROM dbo.Services WHERE ServiceId = 4) INSERT dbo.Services (ServiceId, ServiceName) VALUES (4, 'Nikah');
+                IF NOT EXISTS (SELECT 1 FROM dbo.Services WHERE ServiceId = 5) INSERT dbo.Services (ServiceId, ServiceName) VALUES (5, 'Dua');
+                IF NOT EXISTS (SELECT 1 FROM dbo.Services WHERE ServiceId = 6) INSERT dbo.Services (ServiceId, ServiceName) VALUES (6, 'Janaza');
+                IF NOT EXISTS (SELECT 1 FROM dbo.Services WHERE ServiceId = 7) INSERT dbo.Services (ServiceId, ServiceName) VALUES (7, 'Quran Khawani');
+                IF NOT EXISTS (SELECT 1 FROM dbo.Services WHERE ServiceId = 1001) INSERT dbo.Services (ServiceId, ServiceName) VALUES (1001, 'Quran Teaching');
+                SET IDENTITY_INSERT dbo.Services OFF;
+            END TRY
+            BEGIN CATCH
+                SET IDENTITY_INSERT dbo.Services OFF;
+                THROW;
+            END CATCH");
+    }
+
+    public void EnsureAlimServices()
+    {
+        Database.ExecuteSqlRaw(@"
+            IF OBJECT_ID(N'dbo.AlimServices', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.AlimServices (
+                    AlimId int NOT NULL,
+                    ServiceId int NOT NULL,
+                    CONSTRAINT PK_AlimServices PRIMARY KEY (AlimId, ServiceId),
+                    CONSTRAINT FK_AlimServices_Alims FOREIGN KEY (AlimId)
+                        REFERENCES dbo.Alims(AlimId) ON DELETE CASCADE,
+                    CONSTRAINT FK_AlimServices_Services FOREIGN KEY (ServiceId)
+                        REFERENCES dbo.Services(ServiceId) ON DELETE NO ACTION
+                );
+            END");
+    }
+
+    public void EnsureServiceRequestDetails()
+    {
+        Database.ExecuteSqlRaw(@"
+            IF COL_LENGTH('dbo.ServiceRequests', 'StudentAge') IS NULL
+                ALTER TABLE dbo.ServiceRequests ADD StudentAge int NULL;
+            IF COL_LENGTH('dbo.ServiceRequests', 'StudentPhone') IS NULL
+                ALTER TABLE dbo.ServiceRequests ADD StudentPhone nvarchar(20) NULL;
+            IF COL_LENGTH('dbo.ServiceRequests', 'PreferredDays') IS NULL
+                ALTER TABLE dbo.ServiceRequests ADD PreferredDays nvarchar(200) NULL;
+            IF COL_LENGTH('dbo.ServiceRequests', 'Notes') IS NULL
+                ALTER TABLE dbo.ServiceRequests ADD Notes nvarchar(1000) NULL;
+            IF COL_LENGTH('dbo.ServiceRequests', 'SearchArea') IS NULL
+                ALTER TABLE dbo.ServiceRequests ADD SearchArea nvarchar(20) NULL;
+            IF COL_LENGTH('dbo.ServiceRequests', 'IncludeOtherTimes') IS NULL
+                ALTER TABLE dbo.ServiceRequests ADD IncludeOtherTimes bit NOT NULL
+                    CONSTRAINT DF_ServiceRequests_IncludeOtherTimes DEFAULT (0) WITH VALUES;");
+    }
+
+    public void EnsureAppointmentFeedbackDetails()
+    {
+        Database.ExecuteSqlRaw(@"
+            IF COL_LENGTH('dbo.Appointments', 'AlimFeedbackRating') IS NULL
+                ALTER TABLE dbo.Appointments ADD AlimFeedbackRating int NULL;
+            IF COL_LENGTH('dbo.Appointments', 'AlimFeedback') IS NULL
+                ALTER TABLE dbo.Appointments ADD AlimFeedback nvarchar(500) NULL;
+            IF COL_LENGTH('dbo.Appointments', 'AlimFeedbackAt') IS NULL
+                ALTER TABLE dbo.Appointments ADD AlimFeedbackAt datetime2 NULL;");
+    }
+
+    public void EnsureQuranReadingProgress()
+    {
+        Database.ExecuteSqlRaw(@"
+            IF OBJECT_ID(N'dbo.QuranReadingProgress', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.QuranReadingProgress (
+                    QuranReadingProgressId int IDENTITY(1,1) NOT NULL
+                        CONSTRAINT PK_QuranReadingProgress PRIMARY KEY,
+                    CustomerId int NOT NULL,
+                    SurahNumber int NOT NULL,
+                    SurahName nvarchar(100) NOT NULL,
+                    ProgressDate date NOT NULL,
+                    StartAyah int NOT NULL,
+                    LastAyah int NOT NULL,
+                    TotalAyahs int NOT NULL,
+                    UpdatedAt datetimeoffset NOT NULL,
+                    CONSTRAINT FK_QuranReadingProgress_Customers
+                        FOREIGN KEY (CustomerId) REFERENCES dbo.Customers(CustomerId)
+                        ON DELETE CASCADE,
+                    CONSTRAINT UQ_QuranReadingProgress_Customer_Date_Surah
+                        UNIQUE (CustomerId, ProgressDate, SurahNumber),
+                    CONSTRAINT CK_QuranReadingProgress_AyahRange
+                        CHECK (StartAyah > 0 AND LastAyah >= StartAyah AND TotalAyahs >= LastAyah),
+                    CONSTRAINT CK_QuranReadingProgress_SurahNumber
+                        CHECK (SurahNumber BETWEEN 1 AND 114)
+                );
+            END");
+    }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        // User constraints
+        modelBuilder.Entity<User>()
+            .HasKey(u => u.UserId);
+        modelBuilder.Entity<User>()
+            .HasIndex(u => u.Email)
+            .IsUnique();
+        modelBuilder.Entity<User>()
+            .HasIndex(u => u.PhoneNumber)
+            .IsUnique();
+
+        // Customer relationships
+        modelBuilder.Entity<Customer>()
+            .HasOne(c => c.User)
+            .WithOne(u => u.Customer)
+            .HasForeignKey<Customer>(c => c.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Alim relationships
+        modelBuilder.Entity<Alim>()
+            .HasOne(a => a.User)
+            .WithOne(u => u.Alim)
+            .HasForeignKey<Alim>(a => a.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<AlimService>(entity =>
+        {
+            entity.ToTable("AlimServices");
+            entity.HasKey(alimService => new { alimService.AlimId, alimService.ServiceId });
+            entity.HasOne(alimService => alimService.Alim)
+                .WithMany(alim => alim.SupportedServices)
+                .HasForeignKey(alimService => alimService.AlimId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(alimService => alimService.Service)
+                .WithMany(service => service.SupportedByAlims)
+                .HasForeignKey(alimService => alimService.ServiceId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
+
+        // Availability relationships
+        modelBuilder.Entity<Availability>()
+            .HasOne(a => a.Alim)
+            .WithMany(al => al.Availabilities)
+            .HasForeignKey(a => a.AlimId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // ServiceRequest relationships
+        modelBuilder.Entity<ServiceRequest>()
+            .HasOne(sr => sr.Customer)
+            .WithMany(c => c.ServiceRequests)
+            .HasForeignKey(sr => sr.CustomerId)
+            .OnDelete(DeleteBehavior.Cascade);
+        
+        modelBuilder.Entity<ServiceRequest>()
+            .HasOne(sr => sr.Service)
+            .WithMany(s => s.ServiceRequests)
+            .HasForeignKey(sr => sr.ServiceId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ServiceRequest>()
+            .HasOne(sr => sr.Alim)
+            .WithMany(a => a.ServiceRequests)
+            .HasForeignKey(sr => sr.AlimId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Appointment relationships
+        modelBuilder.Entity<Appointment>()
+            .HasOne(ap => ap.Alim)
+            .WithMany(a => a.Appointments)
+            .HasForeignKey(ap => ap.AlimId)
+            .OnDelete(DeleteBehavior.Restrict);
+        
+        modelBuilder.Entity<Appointment>()
+            .HasOne(ap => ap.Customer)
+            .WithMany(c => c.Appointments)
+            .HasForeignKey(ap => ap.CustomerId)
+            .OnDelete(DeleteBehavior.Cascade);
+        
+        modelBuilder.Entity<Appointment>()
+            .HasOne(ap => ap.Service)
+            .WithMany(s => s.Appointments)
+            .HasForeignKey(ap => ap.ServiceId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<FavoriteAlim>()
+            .HasIndex(favorite => new { favorite.CustomerId, favorite.AlimId })
+            .IsUnique();
+        modelBuilder.Entity<FavoriteAlim>()
+            .HasOne(favorite => favorite.Customer)
+            .WithMany(customer => customer.FavoriteAlims)
+            .HasForeignKey(favorite => favorite.CustomerId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<FavoriteAlim>()
+            .HasOne(favorite => favorite.Alim)
+            .WithMany(alim => alim.FavoriteAlims)
+            .HasForeignKey(favorite => favorite.AlimId)
+            .OnDelete(DeleteBehavior.NoAction);
+
+        modelBuilder.Entity<AlimRating>()
+            .HasIndex(rating => rating.AppointmentId)
+            .IsUnique();
+        modelBuilder.Entity<AlimRating>()
+            .HasOne(rating => rating.Appointment)
+            .WithOne(appointment => appointment.Rating)
+            .HasForeignKey<AlimRating>(rating => rating.AppointmentId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<AlimRating>()
+            .HasOne(rating => rating.Customer)
+            .WithMany(customer => customer.Ratings)
+            .HasForeignKey(rating => rating.CustomerId)
+            .OnDelete(DeleteBehavior.NoAction);
+        modelBuilder.Entity<AlimRating>()
+            .HasOne(rating => rating.Alim)
+            .WithMany(alim => alim.Ratings)
+            .HasForeignKey(rating => rating.AlimId)
+            .OnDelete(DeleteBehavior.NoAction);
+
+        modelBuilder.Entity<QuranReadingProgress>(entity =>
+        {
+            entity.ToTable("QuranReadingProgress");
+            entity.HasKey(progress => progress.QuranReadingProgressId);
+            entity.HasIndex(progress => new
+                {
+                    progress.CustomerId,
+                    progress.ProgressDate,
+                    progress.SurahNumber,
+                })
+                .IsUnique();
+            entity.Property(progress => progress.ProgressDate)
+                .HasColumnType("date");
+            entity.Property(progress => progress.SurahName)
+                .HasMaxLength(100)
+                .IsRequired();
+            entity.HasOne(progress => progress.Customer)
+                .WithMany()
+                .HasForeignKey(progress => progress.CustomerId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Seed all supported service names used by the app, while preserving legacy rows.
+        modelBuilder.Entity<Service>().HasData(
+            new Service { ServiceId = 1, ServiceName = "Quranic Consultation" },
+            new Service { ServiceId = 2, ServiceName = "Islamic Counseling" },
+            new Service { ServiceId = 3, ServiceName = "Fiqh Teaching" },
+            new Service { ServiceId = 4, ServiceName = "Nikah" },
+            new Service { ServiceId = 5, ServiceName = "Dua" },
+            new Service { ServiceId = 6, ServiceName = "Janaza" },
+            new Service { ServiceId = 7, ServiceName = "Quran Khawani" },
+            new Service { ServiceId = 1001, ServiceName = "Quran Teaching" }
+        );
+    }
+}
+

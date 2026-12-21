@@ -1,0 +1,15 @@
+@baseUrl = http://localhost:9999
+@customerId = 1
+
+### Get a customer's Quran reading progress
+GET {{baseUrl}}/api/teaching/quran-progress/customer/{{customerId}}
+
+### Mark the first ayah of Al-Fatihah as read
+PUT {{baseUrl}}/api/teaching/quran-progress/customer/{{customerId}}/surah/1
+Content-Type: application/json
+
+{
+  "surahName": "Al-Fatihah",
+  "ayahNumber": 1,
+  "totalAyahs": 7
+}

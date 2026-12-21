@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Happy Birthday My Love ❤️</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Full-screen password gate (main site) -->
+  <div id="password-gate" class="overlay">
+    <div class="gate-card">
+      <h2>Enter Password to Open</h2>
+      <input id="main-pass" type="password" placeholder="Enter password" maxlength="10" aria-label="main password">
+      <button id="main-pass-btn" class="btn glow">Unlock</button>
+      <p id="main-pass-error" class="error">Wrong password — try again</p>
+      <small class="hint">Hint: It's a special date</small>
+    </div>
+  </div>
+
+  <!-- Page content hidden until unlock -->
+  <div id="site" class="hidden">
+
+    <!-- Top nav -->
+    <header class="nav-bar">
+      <div class="logo">My Love</div>
+      <nav>
+        <a href="#home">Home</a>
+        <a href="#countdown">Countdown</a>
+        <a href="#card">Birthday Card</a>
+        <a href="#gallery">Open Gallery</a>
+        <a href="#private" id="open-private-link">Private Gallery</a>
+      </nav>
+      <button id="music-toggle" class="btn">Play Music</button>
+    </header>
+
+    <!-- Floating hearts background -->
+    <div class="hearts" aria-hidden="true"></div>
+
+    <!-- Hero / Landing -->
+    <main id="home" class="hero">
+      <div class="countdown-wrap" id="countdown">
+        <div class="countdown" id="countdown-timer">
+          <div><span id="days">00</span><small>Days</small></div>
+          <div><span id="hours">00</span><small>Hours</small></div>
+          <div><span id="minutes">00</span><small>Minutes</small></div>
+          <div><span id="seconds">00</span><small>Seconds</small></div>
+        </div>
+      </div>
+
+      <section class="hero-card">
+        <h1>Happy Birthday My Love ❤️</h1>
+        <p class="subtitle">To my beautiful wife — today and always, you are my heart and home.</p>
+
+        <div class="card-wrap">
+          <div id="birthday-card" class="card" role="button" tabindex="0">
+            <div class="card-front">Open Me</div>
+            <div class="card-inner">
+              <h3>For You</h3>
+              <p class="message">Happy Birthday, my love. Every moment with you is a treasure. I love you more than words can say. — Forever yours.</p>
+              <div class="card-hearts"></div>
+              <button id="close-card" class="btn small">Close</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <a class="scroll-hint" href="#gallery">Scroll to Gallery ↓</a>
+    </main>
+
+    <!-- Open Gallery -->
+    <section id="gallery" class="section">
+      <h2>Open Gallery</h2>
+      <p class="muted">Public memories — add your photos to <span class="code">/images/public/</span></p>
+      <div class="gallery" id="public-gallery" aria-live="polite"></div>
+    </section>
+
+    <!-- Private Gallery -->
+    <section id="private" class="section private-section">
+      <h2>Private Memories 🔒</h2>
+      <p class="muted">This section is blurred until unlocked. Protected by a second password.</p>
+      <div class="private-overlay" id="private-overlay">
+        <div class="glass">🔒 Protected</div>
+        <button id="unlock-private" class="btn glow">Unlock Private Gallery</button>
+      </div>
+      <div class="gallery blur" id="private-gallery"></div>
+    </section>
+
+    <!-- Lightbox -->
+    <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true">
+      <button id="lightbox-close" class="lb-close btn">✕</button>
+      <img id="lightbox-img" src="" alt="preview">
+      <p id="lightbox-caption"></p>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <p>Made with ❤️ for My Wife</p>
+    </footer>
+  </div>
+
+  <audio id="bg-music" loop preload="none">
+    <!-- Optional: place a music file in /images/public/music.mp3 and uncomment the source line below -->
+    <!-- <source src="images/public/music.mp3" type="audio/mpeg"> -->
+  </audio>
+
+  <script src="script.js"></script>
+</body>
+</html>

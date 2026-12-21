@@ -1,0 +1,222 @@
+using AlimOnlineBackend.Models;
+using AlimOnlineBackend.Services;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace AlimOnlineBackend.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class AuthController : ControllerBase
+{
+    private readonly ApplicationDbContext _dbContext;
+
+    public AuthController(ApplicationDbContext dbContext)
+    {
+        _dbContext = dbContext;
+    }
+
+    [HttpGet("health")]
+    public IActionResult Health()
+    {
+        return Ok(new { message = "Backend is healthy", timestamp = DateTime.UtcNow, baseUrl = $"{Request.Scheme}://{Request.Host}" });
+    }
+
+    [HttpPost("register")]
+    public IActionResult Register(RegisterRequest request)
+    {
+        try
+        {
+            var normalizedEmail = request.Email.ToLower();
+            if (_dbContext.Users.Any(u => u.Email.ToLower() == normalizedEmail))
+            {
+                return BadRequest(new { message = "Email already in use." });
+            }
+
+            if (_dbContext.Users.Any(u => u.PhoneNumber == request.PhoneNumber))
+            {
+                return BadRequest(new { message = "Phone number already registered." });
+            }
+
+            var user = new User
+            {
+                FullName = request.FullName,
+                Email = request.Email,
+                PasswordHash = PasswordHasher.Hash(request.Password),
+                PhoneNumber = request.PhoneNumber,
+                City = request.City,
+                Role = request.Role,
+                IsActive = true
+            };
+
+            _dbContext.Users.Add(user);
+            _dbContext.SaveChanges();
+
+            // Create Customer or Alim record based on role
+            if (request.Role.ToLower() == "customer")
+            {
+                var customer = new Customer { UserId = user.UserId };
+                _dbContext.Customers.Add(customer);
+            }
+            else if (request.Role.ToLower() == "alim")
+            {
+                var alim = new Alim 
+                { 
+                    UserId = user.UserId,
+                    SelectedFiqh = request.Fiqh,
+                    ServiceRadius = 5
+                };
+                _dbContext.Alims.Add(alim);
+            }
+
+            _dbContext.SaveChanges();
+
+            return CreatedAtAction(nameof(GetProfile), new { id = user.UserId }, new UserDto
+            {
+                UserId = user.UserId,
+                FullName = user.FullName,
+                Email = user.Email,
+                PhoneNumber = user.PhoneNumber,
+                City = user.City,
+                Role = user.Role,
+                IsActive = user.IsActive
+            });
+        }
+        catch (DbUpdateException ex)
+        {
+            // Handle database constraint violations
+            if (ex.InnerException?.Message.Contains("PhoneNumber") == true)
+            {
+                return BadRequest(new { message = "Phone number already registered." });
+            }
+            if (ex.InnerException?.Message.Contains("Email") == true)
+            {
+                return BadRequest(new { message = "Email already in use." });
+            }
+            
+            return StatusCode(500, new { message = "Database error occurred during registration.", error = ex.InnerException?.Message });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { message = "An error occurred during registration.", error = ex.Message });
+        }
+    }
+
+    [HttpPost("login")]
+    public IActionResult Login(LoginRequest request)
+    {
+        var normalizedEmail = request.Email.ToLower();
+        var user = _dbContext.Users.FirstOrDefault(u => u.Email.ToLower() == normalizedEmail);
+        if (user == null || !PasswordHasher.Verify(request.Password, user.PasswordHash))
+        {
+            return Unauthorized(new { message = "Invalid credentials." });
+        }
+
+        return Ok(new { message = "Login successful", userId = user.UserId, role = user.Role });
+    }
+
+    [HttpGet("profile/{id}")]
+    public IActionResult GetProfile(int id)
+    {
+        var user = _dbContext.Users.FirstOrDefault(u => u.UserId == id);
+        if (user == null) return NotFound(new { message = "User not found." });
+        
+        var profileDto = new UserDto
+        {
+            UserId = user.UserId,
+            FullName = user.FullName,
+            Email = user.Email,
+            PhoneNumber = user.PhoneNumber,
+            City = user.City,
+            Latitude = user.Latitude,
+            Longitude = user.Longitude,
+            Role = user.Role,
+            IsActive = user.IsActive,
+            CreatedAt = user.CreatedAt
+        };
+        
+        // Fetch Alim-specific data if user is an Alim
+        if (user.Role.ToLower() == "alim")
+        {
+            var alim = _dbContext.Alims.FirstOrDefault(a => a.UserId == id);
+            if (alim != null)
+            {
+                profileDto.AlimId = alim.AlimId;
+                profileDto.SelectedFiqh = alim.SelectedFiqh;
+                profileDto.ServiceRadius = alim.ServiceRadius;
+                profileDto.Qualification = alim.Qualification;
+                var selectedServiceIds = _dbContext.AlimServices
+                    .Where(alimService => alimService.AlimId == alim.AlimId)
+                    .Select(alimService => alimService.ServiceId)
+                    .ToArray();
+                if (selectedServiceIds.Length > 0)
+                {
+                    profileDto.SelectedServiceIds = selectedServiceIds;
+                }
+            }
+        }
+        else if (user.Role.ToLower() == "customer")
+        {
+            var customer = _dbContext.Customers.FirstOrDefault(c => c.UserId == id);
+            if (customer != null)
+            {
+                profileDto.CustomerId = customer.CustomerId;
+            }
+        }
+        
+        return Ok(profileDto);
+    }
+
+    [HttpPost("update-location/{id}")]
+    public IActionResult UpdateLocation(int id, UpdateLocationRequest request)
+    {
+        try
+        {
+            var user = _dbContext.Users.FirstOrDefault(u => u.UserId == id);
+            if (user == null) return NotFound(new { message = "User not found." });
+
+            user.Latitude = request.Latitude;
+            user.Longitude = request.Longitude;
+            user.UpdatedAt = DateTime.UtcNow;
+
+            _dbContext.Users.Update(user);
+            _dbContext.SaveChanges();
+
+            return Ok(new { message = "Location updated successfully", userId = id });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { message = "Error updating location", error = ex.Message });
+        }
+    }
+}
+
+public class UserDto
+{
+    public int UserId { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string PhoneNumber { get; set; } = string.Empty;
+    public string? City { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string Role { get; set; } = string.Empty;
+    public bool IsActive { get; set; }
+    public DateTime CreatedAt { get; set; }
+    
+    // Alim-specific fields
+    public int? AlimId { get; set; }
+    public string? SelectedFiqh { get; set; }
+    public int ServiceRadius { get; set; } = 5;
+    public string? Qualification { get; set; }
+    public int[]? SelectedServiceIds { get; set; }
+    
+    // Customer-specific fields
+    public int? CustomerId { get; set; }
+}
+
+public class UpdateLocationRequest
+{
+    public double Latitude { get; set; }
+    public double Longitude { get; set; }
+}

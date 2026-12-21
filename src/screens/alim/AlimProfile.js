@@ -1,0 +1,1099 @@
+import { colors } from '../../theme';
+import React, { useState, useContext, useRef } from 'react';
+import {
+  PermissionsAndroid,
+  Platform,
+  View,
+  Text,
+  StyleSheet,
+  StatusBar,
+  ScrollView,
+  TouchableOpacity,
+  TextInput,
+  Alert,
+  ActivityIndicator,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
+import Geolocation from '@react-native-community/geolocation';
+import Slider from '@react-native-community/slider';
+import { AuthContext } from '../../context/AuthContext';
+import BottomNavigation from '../../components/BottomNavigation';
+import StreetMap from '../../components/StreetMap';
+import {
+  geocodeCityCoordinates,
+  normalizeServiceRadius,
+  SERVICE_RADIUS_MAX_KM,
+  SERVICE_RADIUS_MIN_KM,
+} from '../../utils/serviceArea';
+import {
+  getSelectedServiceIds,
+  getSelectedServices,
+} from '../../utils/serviceMapping';
+
+const defaultRegion = {
+  latitude: 30.3753,
+  longitude: 69.3451,
+  latitudeDelta: 0.0922,
+  longitudeDelta: 0.0421,
+};
+
+const defaultSelectedServices = {
+  Nikah: true,
+  Dua: true,
+  Janaza: true,
+  'Quran Khawani': true,
+  'Quran Teaching': false,
+};
+
+const serviceOptions = [
+  'Nikah',
+  'Dua',
+  'Janaza',
+  'Quran Khawani',
+  'Quran Teaching',
+];
+
+const ProfileScreen = ({ navigation }) => {
+  const { user, updateProfile } = useContext(AuthContext);
+  const [isEditing, setIsEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [locatingServiceBase, setLocatingServiceBase] = useState(false);
+  const [resolvingCity, setResolvingCity] = useState(false);
+  const [cityMapError, setCityMapError] = useState('');
+  const cityLookupRequestRef = useRef(0);
+
+  // Map state
+  const [mapMarker, setMapMarker] = useState(defaultRegion);
+
+  const [profile, setProfile] = useState({
+    fullName: '',
+    email: '',
+    phone: '',
+    city: '',
+    qualification: '',
+    serviceRadius: 5,
+    selectedFiqh: 'Hanafi',
+    latitude: null,
+    longitude: null,
+    selectedServices: defaultSelectedServices,
+  });
+
+  const cities = [
+    'Karachi',
+    'Lahore',
+    'Islamabad',
+    'Rawalpindi',
+    'Multan',
+    'Faisalabad',
+    'Peshawar',
+    'Quetta',
+    'Gujranwala',
+    'Sialkot',
+  ];
+
+  const fiqhOptions = ['Hanafi', 'Shafi', 'Maliki', 'Hanbali'];
+  // Load user data and center the map on the saved pin or selected city.
+  useFocusEffect(
+    React.useCallback(() => {
+      if (user) {
+        const savedLatitude = Number(user.latitude);
+        const savedLongitude = Number(user.longitude);
+        const hasSavedLocation =
+          user.latitude !== null &&
+          user.latitude !== undefined &&
+          user.longitude !== null &&
+          user.longitude !== undefined &&
+          Number.isFinite(savedLatitude) &&
+          Number.isFinite(savedLongitude);
+        const userLatitude = hasSavedLocation
+          ? savedLatitude
+          : defaultRegion.latitude;
+        const userLongitude = hasSavedLocation
+          ? savedLongitude
+          : defaultRegion.longitude;
+
+        setProfile({
+          fullName: user.fullName || '',
+          email: user.email || '',
+          phone: user.phoneNumber || '',
+          city: user.city || '',
+          qualification: user.qualification || '',
+          serviceRadius: normalizeServiceRadius(user.serviceRadius),
+          selectedFiqh: user.fiqh || 'Hanafi',
+          latitude: hasSavedLocation ? userLatitude : null,
+          longitude: hasSavedLocation ? userLongitude : null,
+          selectedServices: getSelectedServices(
+            serviceOptions,
+            user.selectedServiceIds,
+            defaultSelectedServices,
+          ),
+        });
+
+        setMapMarker({
+          latitude: userLatitude,
+          longitude: userLongitude,
+        });
+
+        if (!hasSavedLocation && user.city) {
+          const requestId = ++cityLookupRequestRef.current;
+          setCityMapError('');
+          setResolvingCity(true);
+          geocodeCityCoordinates(user.city)
+            .then(coordinate => {
+              if (requestId === cityLookupRequestRef.current) {
+                setMapMarker(coordinate);
+              }
+            })
+            .catch(error => {
+              if (requestId === cityLookupRequestRef.current) {
+                setCityMapError(
+                  error.message || 'Could not load the selected city.',
+                );
+                Alert.alert(
+                  'City map unavailable',
+                  error.message || 'Could not load the selected city.',
+                );
+              }
+            })
+            .finally(() => {
+              if (requestId === cityLookupRequestRef.current) {
+                setResolvingCity(false);
+              }
+            });
+        } else {
+          setCityMapError('');
+          setResolvingCity(false);
+        }
+      }
+      return () => {
+        cityLookupRequestRef.current += 1;
+        setResolvingCity(false);
+      };
+    }, [user]),
+  );
+
+  const handleCitySelect = async city => {
+    const requestId = ++cityLookupRequestRef.current;
+    setProfile(current => ({
+      ...current,
+      city,
+      latitude: null,
+      longitude: null,
+    }));
+    setMapMarker(defaultRegion);
+    setCityMapError('');
+    setResolvingCity(true);
+
+    try {
+      const coordinate = await geocodeCityCoordinates(city);
+      if (requestId === cityLookupRequestRef.current) {
+        setMapMarker(coordinate);
+        setCityMapError('');
+      }
+    } catch (error) {
+      if (requestId === cityLookupRequestRef.current) {
+        setCityMapError(error.message || 'Could not load the selected city.');
+        Alert.alert(
+          'City map unavailable',
+          error.message || 'Could not load the selected city.',
+        );
+      }
+    } finally {
+      if (requestId === cityLookupRequestRef.current) {
+        setResolvingCity(false);
+      }
+    }
+  };
+
+  // Handle map marker placement
+  const handleMapPress = coordinate => {
+    setMapMarker(coordinate);
+    setCityMapError('');
+    setProfile(current => ({
+      ...current,
+      latitude: coordinate.latitude,
+      longitude: coordinate.longitude,
+    }));
+  };
+
+  const useCurrentLocationForServices = async () => {
+    try {
+      if (Platform.OS === 'android') {
+        const permission = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+          {
+            title: 'Set your service location',
+            message:
+              'Use your current location as the center of your service area.',
+            buttonPositive: 'Allow',
+            buttonNegative: 'Cancel',
+          },
+        );
+        if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
+          Alert.alert(
+            'Location permission needed',
+            'Allow location access or tap your service location on the map.',
+          );
+          return;
+        }
+      }
+
+      setLocatingServiceBase(true);
+      Geolocation.setRNConfiguration({
+        skipPermissionRequests: Platform.OS === 'android',
+        authorizationLevel: 'whenInUse',
+        locationProvider: Platform.OS === 'android' ? 'playServices' : 'auto',
+      });
+      Geolocation.getCurrentPosition(
+        position => {
+          handleMapPress({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          });
+          setLocatingServiceBase(false);
+        },
+        error => {
+          setLocatingServiceBase(false);
+          Alert.alert(
+            'Location unavailable',
+            error.message || 'Turn on GPS or choose the location on the map.',
+          );
+        },
+        { enableHighAccuracy: true, timeout: 60000, maximumAge: 0 },
+      );
+    } catch (error) {
+      setLocatingServiceBase(false);
+      Alert.alert(
+        'Location unavailable',
+        error.message || 'Turn on GPS or choose the location on the map.',
+      );
+    }
+  };
+
+  const updateService = service => {
+    setProfile(currentProfile => ({
+      ...currentProfile,
+      selectedServices: {
+        ...currentProfile.selectedServices,
+        [service]: !currentProfile.selectedServices[service],
+      },
+    }));
+  };
+
+  const saveChanges = async () => {
+    if (!profile.fullName.trim()) {
+      Alert.alert('Error', 'Full name is required');
+      return;
+    }
+    if (!profile.city.trim()) {
+      Alert.alert(
+        'Service city required',
+        'Choose the city where you provide services.',
+      );
+      return;
+    }
+    if (resolvingCity) {
+      Alert.alert(
+        'City map loading',
+        'Wait for the selected city map to load before saving.',
+      );
+      return;
+    }
+    if (
+      !Number.isFinite(profile.latitude) ||
+      !Number.isFinite(profile.longitude)
+    ) {
+      Alert.alert(
+        'Service location required',
+        'Set your exact service pin on the map or use your current location before saving.',
+      );
+      return;
+    }
+    const selectedServiceIds = getSelectedServiceIds(profile.selectedServices);
+    if (selectedServiceIds.length === 0) {
+      Alert.alert(
+        'Service required',
+        'Select at least one service you provide.',
+      );
+      return;
+    }
+
+    try {
+      setSaving(true);
+      const serviceRadius = normalizeServiceRadius(profile.serviceRadius);
+      const updateData = {
+        fullName: profile.fullName,
+        phoneNumber: profile.phone,
+        city: profile.city,
+        profilePicture: user?.profileImageUrl || '',
+        qualification: profile.qualification,
+        selectedFiqh: profile.selectedFiqh,
+        serviceRadius,
+        latitude: profile.latitude,
+        longitude: profile.longitude,
+        selectedServiceIds,
+      };
+
+      console.log('💾 Saving profile with radius:', updateData);
+      await updateProfile(updateData);
+
+      setIsEditing(false);
+      Alert.alert(
+        'Success',
+        `Profile updated! Service radius set to ${serviceRadius} km.`,
+      );
+    } catch (error) {
+      console.error('❌ Error saving profile:', error);
+      Alert.alert('Error', error.message || 'Failed to save profile');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <SafeAreaView
+      style={styles.safeArea}
+      edges={Platform.OS === 'ios' ? ['top'] : []}
+    >
+      <View style={styles.container}>
+        <StatusBar backgroundColor={colors.brand} barStyle="light-content" />
+
+        <ScrollView showsVerticalScrollIndicator={false}>
+          {/* Header */}
+          <View style={styles.header}>
+            <TouchableOpacity
+              style={styles.headerActionSlot}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              onPress={() => navigation.goBack()}
+            >
+              <Text style={styles.backButton}>←</Text>
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>Profile</Text>
+            <View style={styles.headerActionSlot}>
+              <TouchableOpacity
+                style={styles.editButton}
+                accessibilityRole="button"
+                onPress={() => setIsEditing(!isEditing)}
+              >
+                <Text style={styles.editButtonText}>
+                  {isEditing ? 'Cancel' : 'Edit'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Profile Info */}
+          <View style={styles.profileCard}>
+            <View style={styles.avatarContainer}>
+              <Text style={styles.avatarText}>
+                {profile.fullName.charAt(0)}
+              </Text>
+            </View>
+            <Text style={styles.name}>{profile.fullName}</Text>
+            <Text style={styles.email}>{profile.email}</Text>
+          </View>
+
+          {/* Personal Information */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Personal Information</Text>
+
+            <View style={styles.infoGrid}>
+              <View style={styles.infoBox}>
+                <Text style={styles.label}>Full Name</Text>
+                {isEditing ? (
+                  <TextInput
+                    style={styles.input}
+                    value={profile.fullName}
+                    onChangeText={text =>
+                      setProfile({ ...profile, fullName: text })
+                    }
+                  />
+                ) : (
+                  <Text style={styles.value}>{profile.fullName}</Text>
+                )}
+              </View>
+
+              <View style={styles.infoBox}>
+                <Text style={styles.label}>Email</Text>
+                {isEditing ? (
+                  <TextInput
+                    style={styles.input}
+                    value={profile.email}
+                    onChangeText={text =>
+                      setProfile({ ...profile, email: text })
+                    }
+                    keyboardType="email-address"
+                  />
+                ) : (
+                  <Text style={styles.value}>{profile.email}</Text>
+                )}
+              </View>
+
+              <View style={styles.infoBox}>
+                <Text style={styles.label}>Phone</Text>
+                {isEditing ? (
+                  <TextInput
+                    style={styles.input}
+                    value={profile.phone}
+                    onChangeText={text =>
+                      setProfile({ ...profile, phone: text })
+                    }
+                    keyboardType="phone-pad"
+                  />
+                ) : (
+                  <Text style={styles.value}>{profile.phone}</Text>
+                )}
+              </View>
+
+              {/* City Selection with Dropdown */}
+              <View style={styles.infoBox}>
+                <Text style={styles.label}>City</Text>
+                {isEditing ? (
+                  <View style={styles.citySelector}>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                    >
+                      {cities.map(city => (
+                        <TouchableOpacity
+                          key={city}
+                          style={[
+                            styles.cityOption,
+                            profile.city === city && styles.cityOptionSelected,
+                          ]}
+                          onPress={() => handleCitySelect(city)}
+                          disabled={resolvingCity || saving}
+                        >
+                          <Text
+                            style={[
+                              styles.cityText,
+                              profile.city === city && styles.cityTextSelected,
+                            ]}
+                          >
+                            {city}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                ) : (
+                  <Text style={styles.value}>{profile.city}</Text>
+                )}
+              </View>
+
+              <View style={styles.infoBox}>
+                <Text style={styles.label}>Qualification</Text>
+                {isEditing ? (
+                  <TextInput
+                    style={[styles.input, styles.textArea]}
+                    value={profile.qualification}
+                    onChangeText={text =>
+                      setProfile({ ...profile, qualification: text })
+                    }
+                    multiline
+                    numberOfLines={2}
+                  />
+                ) : (
+                  <Text style={styles.value}>{profile.qualification}</Text>
+                )}
+              </View>
+            </View>
+          </View>
+
+          {/* Your Fiqh */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Your Fiqh</Text>
+            <View style={styles.optionsGrid}>
+              {fiqhOptions.map(fiqh => (
+                <TouchableOpacity
+                  key={fiqh}
+                  style={[
+                    styles.optionButton,
+                    profile.selectedFiqh === fiqh && styles.optionSelected,
+                  ]}
+                  onPress={() =>
+                    isEditing && setProfile({ ...profile, selectedFiqh: fiqh })
+                  }
+                  disabled={!isEditing}
+                >
+                  <Text
+                    style={[
+                      styles.optionText,
+                      profile.selectedFiqh === fiqh &&
+                        styles.optionTextSelected,
+                    ]}
+                  >
+                    {fiqh} {profile.selectedFiqh === fiqh && '✓'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {/* Your Services */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Your Services</Text>
+            <View style={styles.optionsGrid}>
+              {serviceOptions.map(service => (
+                <TouchableOpacity
+                  key={service}
+                  style={[
+                    styles.optionButton,
+                    profile.selectedServices[service] && styles.optionSelected,
+                  ]}
+                  onPress={() => isEditing && updateService(service)}
+                  disabled={!isEditing}
+                >
+                  <Text
+                    style={[
+                      styles.optionText,
+                      profile.selectedServices[service] &&
+                        styles.optionTextSelected,
+                    ]}
+                  >
+                    {service} {profile.selectedServices[service] && '✓'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {/* Service Area with Map */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Service Area</Text>
+
+            <View style={styles.radiusContainer}>
+              <Text style={styles.radiusLabel}>
+                Service Radius: {profile.serviceRadius} km
+              </Text>
+              {isEditing ? (
+                <>
+                  <Slider
+                    style={styles.slider}
+                    minimumValue={SERVICE_RADIUS_MIN_KM}
+                    maximumValue={SERVICE_RADIUS_MAX_KM}
+                    step={1}
+                    value={normalizeServiceRadius(profile.serviceRadius)}
+                    onValueChange={value =>
+                      setProfile({ ...profile, serviceRadius: value })
+                    }
+                    minimumTrackTintColor={colors.brand}
+                    maximumTrackTintColor={colors.brandSoft}
+                    thumbTintColor={colors.brand}
+                  />
+                  <View style={styles.radiusRangeLabels}>
+                    <Text style={styles.radiusRangeText}>
+                      {SERVICE_RADIUS_MIN_KM} km
+                    </Text>
+                    <Text style={styles.radiusRangeText}>
+                      {SERVICE_RADIUS_MAX_KM} km
+                    </Text>
+                  </View>
+                  <View style={styles.radiusHint}>
+                    <Text style={styles.radiusHintText}>
+                      📍 You will serve within {profile.serviceRadius} km of{' '}
+                      {profile.city}
+                    </Text>
+                  </View>
+                </>
+              ) : (
+                <View style={styles.radiusDisplay}>
+                  <Text style={styles.radiusValue}>
+                    📍 Within {profile.serviceRadius} km of {profile.city}
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            <View style={styles.mapContainer}>
+              <StreetMap
+                coordinate={mapMarker}
+                radiusKm={
+                  Number.isFinite(profile.latitude) &&
+                  Number.isFinite(profile.longitude)
+                    ? Number(profile.serviceRadius)
+                    : 0
+                }
+                showMarker={
+                  Number.isFinite(profile.latitude) &&
+                  Number.isFinite(profile.longitude)
+                }
+                editable={isEditing && !resolvingCity && !cityMapError}
+                onLocationSelect={handleMapPress}
+              />
+              {resolvingCity && (
+                <View style={styles.mapLoadingOverlay}>
+                  <ActivityIndicator size="small" color={colors.brand} />
+                  <Text style={styles.mapLoadingText}>
+                    Loading {profile.city} map...
+                  </Text>
+                </View>
+              )}
+            </View>
+            {isEditing && (
+              <TouchableOpacity
+                style={[
+                  styles.currentLocationButton,
+                  locatingServiceBase && styles.saveButtonDisabled,
+                ]}
+                onPress={useCurrentLocationForServices}
+                disabled={locatingServiceBase || saving || resolvingCity}
+              >
+                {locatingServiceBase ? (
+                  <ActivityIndicator size="small" color={colors.surface} />
+                ) : (
+                  <Text style={styles.currentLocationButtonText}>
+                    Use current location
+                  </Text>
+                )}
+              </TouchableOpacity>
+            )}
+            <Text style={styles.mapHint}>
+              {resolvingCity
+                ? `Finding ${profile.city} on the map...`
+                : cityMapError
+                ? `${cityMapError} Tap the city again to retry.`
+                : isEditing
+                ? `Map is centered on ${profile.city}. Tap the exact service location, set the coverage radius, then save.`
+                : `Service coverage near ${profile.city}`}
+            </Text>
+            {profile.latitude !== null && profile.longitude !== null && (
+              <View style={styles.coordinatesBox}>
+                <Text style={styles.coordinatesText}>
+                  📍 Location: {profile.latitude.toFixed(4)},{' '}
+                  {profile.longitude.toFixed(4)}
+                </Text>
+                <Text style={styles.coordinatesSubtext}>
+                  Customers within {profile.serviceRadius} km will find you
+                </Text>
+              </View>
+            )}
+          </View>
+
+          {/* Save Button */}
+          {isEditing && (
+            <TouchableOpacity
+              style={[styles.saveButton, saving && styles.saveButtonDisabled]}
+              onPress={saveChanges}
+              disabled={saving || resolvingCity}
+            >
+              {saving ? (
+                <>
+                  <ActivityIndicator size="small" color={colors.surface} />
+                  <Text style={styles.saveButtonText}>Saving...</Text>
+                </>
+              ) : (
+                <Text style={styles.saveButtonText}>Save Changes</Text>
+              )}
+            </TouchableOpacity>
+          )}
+
+          {/* Action Buttons */}
+          <View style={styles.actionButtons}>
+            <TouchableOpacity
+              style={styles.availabilityButton}
+              onPress={() => navigation.navigate('AlimAvailability')}
+            >
+              <Text style={styles.availabilityButtonText}>
+                Set Availability
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.logoutButton}
+              onPress={() => {
+                Alert.alert('Logout', 'Are you sure you want to logout?', [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Logout',
+                    onPress: () => navigation.replace('Login'),
+                  },
+                ]);
+              }}
+            >
+              <Text style={styles.logoutButtonText}>Logout</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Bottom Navigation */}
+          <BottomNavigation navigation={navigation} />
+        </ScrollView>
+      </View>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.brand,
+  },
+  container: {
+    flex: 1,
+    backgroundColor: colors.canvas,
+  },
+  header: {
+    backgroundColor: colors.brand,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    minHeight: 58,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.brandDark,
+  },
+  headerActionSlot: {
+    width: 64,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  backButton: {
+    color: colors.surface,
+    fontSize: 26,
+    fontWeight: '500',
+  },
+  headerTitle: {
+    flex: 1,
+    textAlign: 'center',
+    color: colors.surface,
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  editButton: {
+    minWidth: 58,
+    minHeight: 34,
+    paddingHorizontal: 10,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editButtonText: {
+    color: colors.surface,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  profileCard: {
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    padding: 20,
+    marginBottom: 16,
+  },
+  avatarContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: colors.brand,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  avatarText: {
+    color: colors.surface,
+    fontSize: 32,
+    fontWeight: 'bold',
+  },
+  name: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: colors.text,
+  },
+  email: {
+    fontSize: 14,
+    color: colors.muted,
+    marginTop: 4,
+  },
+  section: {
+    backgroundColor: colors.surface,
+    marginBottom: 16,
+    padding: 16,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: colors.brand,
+    marginBottom: 16,
+  },
+  infoGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  infoBox: {
+    backgroundColor: colors.canvas,
+    borderRadius: 10,
+    padding: 16,
+    marginBottom: 12,
+    width: '48%',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  label: {
+    fontSize: 12,
+    color: colors.muted,
+    marginBottom: 6,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  value: {
+    fontSize: 16,
+    color: colors.text,
+    fontWeight: '500',
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    backgroundColor: colors.surface,
+    color: colors.text,
+  },
+  textArea: {
+    height: 60,
+    textAlignVertical: 'top',
+  },
+  citySelector: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  cityOption: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: colors.border,
+    marginRight: 8,
+    marginBottom: 8,
+  },
+  cityOptionSelected: {
+    backgroundColor: colors.brand,
+  },
+  cityText: {
+    fontSize: 14,
+    color: colors.text,
+  },
+  cityTextSelected: {
+    color: colors.surface,
+  },
+  radiusContainer: {
+    marginBottom: 16,
+  },
+  radiusLabel: {
+    fontSize: 14,
+    color: colors.text,
+    marginBottom: 8,
+  },
+  slider: {
+    width: '100%',
+    height: 40,
+  },
+  radiusRangeLabels: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: -4,
+  },
+  radiusRangeText: {
+    color: colors.muted,
+    fontSize: 12,
+  },
+  radiusHint: {
+    backgroundColor: colors.brandSoft,
+    padding: 10,
+    borderRadius: 8,
+    marginTop: 8,
+  },
+  radiusHintText: {
+    fontSize: 12,
+    color: colors.brand,
+  },
+  radiusDisplay: {
+    backgroundColor: colors.brandSoft,
+    padding: 12,
+    borderRadius: 8,
+  },
+  radiusValue: {
+    fontSize: 14,
+    color: colors.brand,
+    fontWeight: '500',
+  },
+  mapPreview: {
+    height: 150,
+    backgroundColor: colors.brandSoft,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.brandSoft,
+    marginTop: 8,
+  },
+  mapPlaceholder: {
+    fontSize: 14,
+    color: colors.brand,
+    textAlign: 'center',
+  },
+  mapSubtext: {
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 8,
+  },
+  mapContainer: {
+    height: 260,
+    marginTop: 8,
+    overflow: 'hidden',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.brandSoft,
+    position: 'relative',
+  },
+  mapLoadingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colors.canvas,
+  },
+  mapLoadingText: {
+    color: colors.brand,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  map: {
+    flex: 1,
+  },
+  mapHint: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    marginTop: 8,
+    lineHeight: 19,
+  },
+  coordinatesBox: {
+    marginTop: 10,
+    padding: 10,
+    borderRadius: 6,
+    backgroundColor: colors.brandSoft,
+  },
+  coordinatesText: {
+    color: colors.brand,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  coordinatesSubtext: {
+    color: colors.muted,
+    fontSize: 11,
+    marginTop: 4,
+  },
+  optionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  optionButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    backgroundColor: colors.border,
+    marginRight: 12,
+    marginBottom: 12,
+  },
+  optionSelected: {
+    backgroundColor: colors.brand,
+  },
+  optionText: {
+    fontSize: 14,
+    color: colors.text,
+  },
+  optionTextSelected: {
+    color: colors.surface,
+  },
+  saveButton: {
+    backgroundColor: colors.brand,
+    marginHorizontal: 16,
+    marginBottom: 16,
+    padding: 14,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  saveButtonDisabled: {
+    backgroundColor: colors.brandSoft,
+    opacity: 0.7,
+  },
+  saveButtonText: {
+    color: colors.surface,
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  currentLocationButton: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 10,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    backgroundColor: colors.brand,
+  },
+  currentLocationButtonText: {
+    color: colors.surface,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  actionButtons: {
+    paddingHorizontal: 16,
+    gap: 12,
+    marginBottom: 20,
+  },
+  availabilityButton: {
+    backgroundColor: colors.brand,
+    padding: 14,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  availabilityButtonText: {
+    color: colors.surface,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  logoutButton: {
+    backgroundColor: colors.danger,
+    padding: 14,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  logoutButtonText: {
+    color: colors.surface,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  bottomNav: {
+    flexDirection: 'row',
+    backgroundColor: colors.surface,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  navItem: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  navItemActive: {
+    borderTopWidth: 2,
+    borderTopColor: colors.brand,
+    paddingTop: 10,
+    marginTop: -12,
+  },
+  navIcon: {
+    fontSize: 22,
+  },
+  navText: {
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 2,
+  },
+  navTextActive: {
+    color: colors.brand,
+    fontWeight: 'bold',
+  },
+});
+
+export default ProfileScreen;

@@ -1,0 +1,121 @@
+/*
+  style.css
+  All styling for the romantic birthday website.
+  Colors, animations, layout and responsive behavior live here.
+*/
+
+:root{
+  --bg1: #ff9a9e;
+  --bg2: #fecfef;
+  --accent: #ff6b81;
+  --accent-2: #b892ff;
+  --glass: rgba(255,255,255,0.12);
+  --glass-2: rgba(255,255,255,0.06);
+  --text: #2b2630;
+}
+
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial}
+body{
+  background: linear-gradient(135deg,var(--bg1),var(--bg2));
+  color:var(--text);
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+}
+
+/* Overlay / password gate */
+.overlay{position:fixed;inset:0;background:linear-gradient(180deg, rgba(0,0,0,0.55), rgba(0,0,0,0.6));display:flex;align-items:center;justify-content:center;z-index:9999}
+.gate-card{width:min(520px,92%);background:linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.04));border-radius:16px;padding:28px;text-align:center;backdrop-filter:blur(8px);box-shadow:0 8px 40px rgba(0,0,0,0.35);color:#fff}
+.gate-card h2{margin:0 0 12px;font-size:20px;letter-spacing:0.6px}
+.gate-card input{width:70%;padding:12px;border-radius:10px;border:0;outline:none;margin:12px 0;font-size:16px}
+.btn{background:linear-gradient(90deg,var(--accent),var(--accent-2));border:0;color:#fff;padding:10px 16px;border-radius:10px;cursor:pointer;box-shadow:0 6px 20px rgba(183,96,173,0.18);transition:transform .18s ease,box-shadow .18s}
+.btn:hover{transform:translateY(-3px)}
+.btn.small{padding:8px 12px;border-radius:8px}
+.btn.glow{box-shadow:0 6px 30px rgba(255,107,129,0.28),0 0 40px rgba(185,146,255,0.08) inset}
+.error{color:#ffd1d1;opacity:0;transform:translateY(-6px);transition:all .35s}
+.error.show{opacity:1;transform:translateY(0)}
+.hint{color:rgba(255,255,255,0.82)}
+
+/* Hidden site until unlocked */
+.hidden{display:none}
+
+/* Navigation */
+.nav-bar{position:fixed;top:14px;left:50%;transform:translateX(-50%);width:calc(100% - 40px);max-width:1100px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;background:linear-gradient(90deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));border-radius:14px;backdrop-filter:blur(6px);z-index:60}
+.nav-bar .logo{font-weight:700;color:#fff}
+.nav-bar nav a{color:#fff;margin:0 8px;text-decoration:none;opacity:.9}
+
+/* Hearts background */
+.hearts{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.hearts::before,.hearts::after{content:'';position:absolute;left:50%;top:50%;width:120vmax;height:120vmax;background:radial-gradient(circle at 30% 30%, rgba(255,255,255,0.04), transparent 15%), radial-gradient(circle at 70% 70%, rgba(255,255,255,0.02), transparent 35%);transform:translate(-50%,-50%);filter:blur(40px)}
+
+/* Hero */
+.hero{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:140px 20px 80px;position:relative;text-align:center;color:#fff}
+.hero h1{font-size:40px;margin:8px 0}
+.subtitle{opacity:.95;margin:0 0 18px}
+.card-wrap{display:flex;align-items:center;justify-content:center}
+
+/* Card styles */
+.card{width:280px;height:180px;position:relative;cursor:pointer;perspective:1000px}
+.card-front,.card-inner{position:absolute;inset:0;border-radius:14px;display:flex;align-items:center;justify-content:center;backface-visibility:hidden}
+.card-front{background:linear-gradient(135deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02));border:1px solid rgba(255,255,255,0.08);font-weight:700;color:#fff;transform:translateZ(0);}
+.card-inner{transform:rotateY(180deg);flex-direction:column;padding:20px;background:linear-gradient(135deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));color:#fff}
+.card.open .card-front{transform:rotateY(-180deg)}
+.card.open .card-inner{transform:rotateY(0);transition:transform .9s cubic-bezier(.2,.9,.3,1)}
+.card-front,.card-inner{transition:transform .9s cubic-bezier(.2,.9,.3,1)}
+.message{font-style:italic;margin:8px 0 14px}
+.card-hearts{width:100%;height:44px;background-image:linear-gradient(90deg, rgba(255,107,129,0.12), rgba(185,146,255,0.06));margin-top:8px;border-radius:8px}
+
+.scroll-hint{display:inline-block;margin-top:28px;color:rgba(255,255,255,0.9);text-decoration:none}
+
+.countdown-wrap{position:absolute;top:26px;left:50%;transform:translateX(-50%);z-index:30}
+.countdown{display:flex;gap:12px;padding:10px 14px;border-radius:10px;background:linear-gradient(90deg, rgba(0,0,0,0.18), rgba(0,0,0,0.08));color:#fff}
+.countdown div{min-width:72px;text-align:center}
+.countdown span{display:block;font-weight:700;font-size:18px}
+.countdown small{opacity:.8}
+
+/* Sections */
+.section{padding:80px 18px;max-width:1100px;margin:0 auto}
+.section h2{color:#fff;margin:0 0 8px}
+.muted{color:rgba(255,255,255,0.85);margin:0 0 16px}
+.code{font-family:monospace;background:rgba(255,255,255,0.03);padding:4px 8px;border-radius:6px}
+
+/* Gallery */
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.gallery .item{position:relative;border-radius:12px;overflow:hidden;min-height:110px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.02));cursor:pointer;display:flex;align-items:center;justify-content:center}
+.gallery .item img{width:100%;height:100%;object-fit:cover;display:block}
+.gallery .item .caption{position:absolute;left:10px;bottom:8px;color:#fff;font-size:13px;text-shadow:0 2px 10px rgba(0,0,0,0.6)}
+.gallery .item::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,0.18));opacity:0;transition:opacity .28s}
+.gallery .item:hover::after{opacity:1}
+
+.blur{filter:blur(8px) saturate(.85);transition:filter .6s}
+.private-section{position:relative}
+.private-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.private-overlay .glass{pointer-events:auto;background:linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.03));padding:14px 20px;border-radius:12px;backdrop-filter:blur(6px);color:#fff}
+.private-overlay button{pointer-events:auto;margin-left:12px}
+
+/* Lightbox */
+.lightbox{position:fixed;inset:0;background:linear-gradient(180deg, rgba(0,0,0,0.6), rgba(0,0,0,0.75));display:flex;align-items:center;justify-content:center;z-index:200;padding:20px}
+.lightbox.hidden{display:none}
+.lightbox img{max-width:90%;max-height:80%;border-radius:12px;box-shadow:0 30px 80px rgba(0,0,0,0.6)}
+.lb-close{position:absolute;top:24px;right:24px}
+
+/* Footer */
+.footer{text-align:center;padding:30px 12px;color:#fff}
+
+/* Responsive tweaks */
+@media (max-width:700px){
+  .nav-bar{left:12px;right:12px;transform:none}
+  .hero h1{font-size:28px}
+  .card{width:220px;height:150px}
+  .countdown div{min-width:56px}
+}
+
+/* floating hearts using pseudo elements for softness */
+@keyframes floaty{0%{transform:translateY(0) rotate(0)}50%{transform:translateY(-18px) rotate(8deg)}100%{transform:translateY(0) rotate(0)}}
+.card-hearts::before{content:'❤❤';display:block;opacity:.12;font-size:22px;animation:floaty 3s infinite ease-in-out}
+
+/* subtle focus styles */
+input:focus,button:focus{outline:2px solid rgba(255,255,255,0.08);outline-offset:2px}
+
+/* small utilities */
+.muted small{opacity:.8}
