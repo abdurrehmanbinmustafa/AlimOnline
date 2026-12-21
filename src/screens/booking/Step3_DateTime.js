@@ -54,6 +54,14 @@ const Step3_Time = ({ navigation, route }) => {
       Alert.alert('Error', 'Please select a time');
       return;
     }
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const chosen = new Date(selectedDate);
+    chosen.setHours(0, 0, 0, 0);
+    if (chosen < today) {
+      Alert.alert('Error', 'Please select today or a future date');
+      return;
+    }
 
     navigation.navigate('Step4_Review', {
       service,
@@ -78,19 +86,19 @@ const Step3_Time = ({ navigation, route }) => {
 
         <View style={{ marginLeft: 10 }}>
           <Text style={styles.title}>Service Request</Text>
-          <Text style={styles.step}>Step 3 of 4</Text>
+          <Text style={styles.step}>Step 3 of 5</Text>
         </View>
       </View>
 
       {/* PROGRESS */}
       <View style={styles.progressWrapper}>
-        {[1, 2, 3, 4].map((_, i) => (
+        {[1, 2, 3, 4, 5].map((_, i) => (
           <View
             key={i}
             style={[
               styles.bar,
               i < 3 && styles.active,
-              i !== 3 && styles.spacing,
+              i !== 4 && styles.spacing,
             ]}
           />
         ))}
@@ -113,6 +121,7 @@ const Step3_Time = ({ navigation, route }) => {
               value={selectedDate}
               mode="date"
               display={Platform.OS === 'ios' ? 'spinner' : 'calendar'}
+              minimumDate={new Date()}
               onChange={onChangeDate}
             />
           )}

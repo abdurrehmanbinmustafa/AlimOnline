@@ -83,7 +83,7 @@ const ProfileScreen = ({ navigation }) => {
         style: 'destructive',
         onPress: () => {
           logout();
-          navigation.replace('Login');
+          navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
         },
       },
     ]);
@@ -439,6 +439,15 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
 
+  saveBtn: {
+    marginHorizontal: 15,
+    marginTop: 15,
+    padding: 16,
+    borderRadius: 10,
+    alignItems: 'center',
+    backgroundColor: colors.brand,
+  },
+  saveText: { color: colors.surface, fontWeight: '700', fontSize: 16 },
   logoutBtn: {
     marginHorizontal: 15,
     marginTop: 15,

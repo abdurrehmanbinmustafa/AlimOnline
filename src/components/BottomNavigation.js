@@ -7,7 +7,7 @@ import { colors } from '../theme';
 const BottomNavigation = ({ navigation }) => {
   const route = useRoute();
   const { user } = useContext(AuthContext);
-  const isAlim = user?.role === 'Alim';
+  const isAlim = user?.role?.toLowerCase() === 'alim';
 
   const tabs = [
     {

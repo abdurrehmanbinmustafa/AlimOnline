@@ -21,8 +21,8 @@ const RequestsScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(true);
   const { user } = useContext(AuthContext);
 
-  const fetchRequests = async () => {
-    if (!user?.userId) return;
+  const fetchRequests = React.useCallback(async () => {
+    if (!user?.userId) { setLoading(false); return; }
 
     try {
       setLoading(true);
@@ -42,7 +42,7 @@ const RequestsScreen = ({ navigation }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user]);
 
   const getStatusLabel = (status) => {
     const value = (status || 'pending').toString();
@@ -60,7 +60,7 @@ const RequestsScreen = ({ navigation }) => {
     React.useCallback(() => {
       fetchRequests();
       return () => {};
-    }, [])
+    }, [fetchRequests])
   );
 
   const handleStatusUpdate = async (requestId, status) => {

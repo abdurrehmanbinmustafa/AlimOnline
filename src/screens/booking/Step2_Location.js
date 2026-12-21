@@ -225,7 +225,7 @@ const Step2_Location = ({ navigation, route }) => {
 
         <View>
           <Text style={styles.title}>Service Request</Text>
-          <Text style={styles.step}>Step 2 of 4</Text>
+          <Text style={styles.step}>Step 2 of 5</Text>
         </View>
       </View>
 
@@ -233,6 +233,7 @@ const Step2_Location = ({ navigation, route }) => {
       <View style={styles.progressWrapper}>
         <View style={[styles.progressItem, styles.active]} />
         <View style={[styles.progressItem, styles.active]} />
+        <View style={styles.progressItem} />
         <View style={styles.progressItem} />
         <View style={styles.progressItem} />
       </View>

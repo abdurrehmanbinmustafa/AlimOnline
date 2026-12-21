@@ -116,19 +116,13 @@ const AlimAvailability = ({ navigation }) => {
 
     try {
       setLoading(true);
-      console.log(
-        '📡 Fetching availability for Alim ID:',
-        user.alimId || user.userId,
-      );
       const data = await availabilityApi.getAvailabilityForAlim(
         user.alimId || user.userId,
       );
-      console.log('✅ Availability data received:', data);
 
       if (Array.isArray(data) && data.length > 0) {
         setAvailability(transformAvailabilityListToGrid(data));
       } else {
-        console.log('ℹ️ No availability data found, using empty grid');
         setAvailability(createEmptyAvailability());
       }
     } catch (error) {
@@ -227,12 +221,7 @@ const AlimAvailability = ({ navigation }) => {
         availability: transformedAvailability,
       };
 
-      console.log(
-        '💾 Saving availability:',
-        JSON.stringify(availabilityData, null, 2),
-      );
       await availabilityApi.saveAvailability(availabilityData);
-      console.log('✅ Availability saved successfully');
       Alert.alert('Success', 'Your availability has been saved successfully!', [
         { text: 'OK', onPress: () => navigation.goBack() },
       ]);

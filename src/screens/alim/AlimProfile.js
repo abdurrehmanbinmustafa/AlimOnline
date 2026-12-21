@@ -55,7 +55,7 @@ const serviceOptions = [
 ];
 
 const ProfileScreen = ({ navigation }) => {
-  const { user, updateProfile } = useContext(AuthContext);
+  const { user, updateProfile, logout } = useContext(AuthContext);
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [locatingServiceBase, setLocatingServiceBase] = useState(false);
@@ -335,7 +335,6 @@ const ProfileScreen = ({ navigation }) => {
         selectedServiceIds,
       };
 
-      console.log('💾 Saving profile with radius:', updateData);
       await updateProfile(updateData);
 
       setIsEditing(false);
@@ -708,7 +707,7 @@ const ProfileScreen = ({ navigation }) => {
                   { text: 'Cancel', style: 'cancel' },
                   {
                     text: 'Logout',
-                    onPress: () => navigation.replace('Login'),
+                    onPress: () => { logout(); navigation.reset({ index: 0, routes: [{ name: 'Login' }] }); },
                   },
                 ]);
               }}

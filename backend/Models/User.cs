@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
 
 namespace AlimOnlineBackend.Models;
 
@@ -23,6 +24,7 @@ public class User
 
     [Required]
     [StringLength(255)]
+    [JsonIgnore]
     public string PasswordHash { get; set; } = string.Empty;
 
     [Required]

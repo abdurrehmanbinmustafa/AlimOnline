@@ -27,17 +27,7 @@ const HomeScreen = ({ navigation }) => {
     { id: 1001, name: 'Quran Teaching', description: 'Lessons & attendance', icon: '📚' },
   ];
 
-  // Handle Appointments tab press
-  const handleAppointmentsPress = () => {
-    setActiveTab('Appointments');
-    navigation.navigate('MyAppointments');
-  };
 
-  // Handle Profile tab press - FIXED
-  const handleProfilePress = () => {
-    setActiveTab('Profile');
-    navigation.navigate('Profile');
-  };
 
   const renderContent = () => {
     switch (activeTab) {

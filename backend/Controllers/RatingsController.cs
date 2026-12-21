@@ -30,7 +30,7 @@ public class RatingsController : ControllerBase
 
         if (appointment.CustomerId != request.CustomerId)
         {
-            return Forbid();
+            return StatusCode(403, new { message = "Forbidden" });
         }
 
         if (!string.Equals(appointment.Status, "completed", StringComparison.OrdinalIgnoreCase))
@@ -71,7 +71,7 @@ public class RatingsController : ControllerBase
 
         if (appointment.AlimId != request.AlimId)
         {
-            return Forbid();
+            return StatusCode(403, new { message = "Forbidden" });
         }
 
         if (!string.Equals(appointment.Status, "completed", StringComparison.OrdinalIgnoreCase))

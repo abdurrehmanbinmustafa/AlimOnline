@@ -137,6 +137,7 @@ public class AppointmentsController : ControllerBase
     [HttpGet("nearby")]
     public IActionResult GetNearbyAlims(double customerLatitude, double customerLongitude, double radiusKm = 50.0, int? customerId = null, bool outOfRangeOnly = false)
     {
+        radiusKm = Math.Clamp(radiusKm, 0, 100);
         try
         {
             // Get all active Alims with their user and availability data

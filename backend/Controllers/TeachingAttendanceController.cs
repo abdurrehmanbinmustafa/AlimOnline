@@ -155,7 +155,7 @@ public class TeachingAttendanceController : ControllerBase
             .FirstOrDefault(item => item.AppointmentId == appointmentId);
 
         if (appointment is null) return NotFound(new { message = "Lesson appointment not found." });
-        if (appointment.AlimId != request.AlimId) return Forbid();
+        if (appointment.AlimId != request.AlimId) return StatusCode(403, new { message = "Forbidden" });
         if (appointment.Service.ServiceName != QuranTeachingServiceName)
         {
             return BadRequest(new { message = "Attendance can only be marked for Quran Teaching lessons." });

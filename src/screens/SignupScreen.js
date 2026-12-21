@@ -32,6 +32,14 @@ const SignupScreen = ({ navigation }) => {
       Alert.alert('Error', 'Please fill all fields');
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      Alert.alert('Error', 'Please enter a valid email address');
+      return;
+    }
+    if (!/^[+\d][\d\s-]{6,19}$/.test(phoneNumber.trim())) {
+      Alert.alert('Error', 'Please enter a valid phone number');
+      return;
+    }
     if (password.length < 6) {
       Alert.alert('Error', 'Password must be at least 6 characters');
       return;
@@ -40,11 +48,11 @@ const SignupScreen = ({ navigation }) => {
     try {
       setLoading(true);
       await register({
-        fullName,
-        email,
+        fullName: fullName.trim(),
+        email: email.trim().toLowerCase(),
         password,
-        phoneNumber,
-        city,
+        phoneNumber: phoneNumber.trim(),
+        city: city.trim(),
         role: selectedRole,
         fiqh: selectedFiqh,
       });

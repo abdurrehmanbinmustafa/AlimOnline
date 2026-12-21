@@ -32,7 +32,7 @@ const AppointmentCard = ({ item, onOpenFeedback, onGiveFeedback }) => (
         <Text style={styles.service}>{item.service}</Text>
       </View>
       <Text style={styles.rating}>
-        {item.customerRating ? '★'.repeat(item.customerRating) : 'Not rated'}
+        {item.customerRating ? '★'.repeat(Math.max(0, Math.min(5, item.customerRating || 0))) : 'Not rated'}
       </Text>
     </View>
 
@@ -208,7 +208,7 @@ const CompletedAppointments = ({ navigation }) => {
                 <Text style={styles.modalSectionTitle}>Feedback from customer</Text>
                 <Text style={styles.modalRating}>
                   {selectedFeedback.customerRating
-                    ? `${'★'.repeat(selectedFeedback.customerRating)}${'☆'.repeat(5 - selectedFeedback.customerRating)}`
+                    ? `${'★'.repeat(Math.max(0, Math.min(5, selectedFeedback.customerRating || 0)))}${'☆'.repeat(Math.max(0, 5 - Math.min(5, selectedFeedback.customerRating || 0)))}`
                     : 'No rating submitted'}
                 </Text>
                 <Text style={styles.modalFeedback}>
@@ -218,7 +218,7 @@ const CompletedAppointments = ({ navigation }) => {
                 <Text style={styles.modalSectionTitle}>Your feedback for student</Text>
                 <Text style={styles.modalRating}>
                   {selectedFeedback.alimFeedbackRating
-                    ? `${'★'.repeat(selectedFeedback.alimFeedbackRating)}${'☆'.repeat(5 - selectedFeedback.alimFeedbackRating)}`
+                    ? `${'★'.repeat(Math.max(0, Math.min(5, selectedFeedback.alimFeedbackRating || 0)))}${'☆'.repeat(Math.max(0, 5 - Math.min(5, selectedFeedback.alimFeedbackRating || 0)))}`
                     : 'Not submitted yet'}
                 </Text>
                 <Text style={styles.modalFeedback}>
@@ -239,8 +239,8 @@ const CompletedAppointments = ({ navigation }) => {
                         <Text style={styles.feedbackListName}>{item.customerName || 'Customer'}</Text>
                         <Text style={styles.feedbackListService}>{item.service}</Text>
                         <Text style={styles.feedbackListRating}>
-                          {item.customerRating ? `Customer ${'★'.repeat(item.customerRating)}` : 'Customer review'}
-                          {item.alimFeedbackRating ? ` · You ${'★'.repeat(item.alimFeedbackRating)}` : ''}
+                          {item.customerRating ? `Customer ${'★'.repeat(Math.max(0, Math.min(5, item.customerRating || 0)))}` : 'Customer review'}
+                          {item.alimFeedbackRating ? ` · You ${'★'.repeat(Math.max(0, Math.min(5, item.alimFeedbackRating || 0)))}` : ''}
                         </Text>
                       </TouchableOpacity>
                     ))

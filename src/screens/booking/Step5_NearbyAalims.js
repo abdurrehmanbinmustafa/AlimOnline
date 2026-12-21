@@ -77,7 +77,11 @@ const transformAlim = (
         : `${distance.toFixed(1)} km away`,
     rating: Number(alim.averageRating) || 0,
     ratingCount,
-    timeSlot: '9:00 AM - 5:00 PM',
+    timeSlot: Array.isArray(alim.availability) && alim.availability.length
+      ? alim.availability
+          .map(slot => `${slot.day}: ${slot.startTime} - ${slot.endTime}`)
+          .join(', ')
+      : 'Availability not set',
     area: alim.city || 'Unknown',
     initials: name
       .split(' ')
@@ -88,7 +92,7 @@ const transformAlim = (
       .slice(0, 2),
     bio: `Qualified ${alim.fiqh || 'Islamic'} scholar`,
     specialization: alim.fiqh || 'Islamic Studies',
-    languages: 'Urdu, English, Arabic',
+    fiqh: alim.fiqh || null,
     isAvailable: alim.isAvailable,
     serviceRadius: alim.serviceRadius || 5,
     qualification: alim.qualification || 'Scholar',
@@ -101,7 +105,7 @@ const RADIUS_OPTIONS = [1, 2, 5, 10, 15, 20, 50, null];
 
 const Step5_NearbyAalims = ({ navigation, route }) => {
   const params = route?.params || {};
-  const { service, date, time, latitude, longitude } = params;
+  const { service, fiqh, date, time, latitude, longitude } = params;
   const { user } = useContext(AuthContext);
 
   const [nearbyAlims, setNearbyAlims] = useState([]);
@@ -115,6 +119,7 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
   const [radiusFilter, setRadiusFilter] = useState(50); // km, null = All
   const [showRadiusPicker, setShowRadiusPicker] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [sending, setSending] = useState(false);
   const [profileAlim, setProfileAlim] = useState(null);
 
   const fetchNearbyAlims = useCallback(async () => {
@@ -127,11 +132,6 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
       const customerLon = Number(longitude) || 0;
       const customerId = user?.customerId || user?.userId;
 
-      console.log('📡 Fetching Nearby Alims:', {
-        lat: customerLat,
-        lon: customerLon,
-        userId: user?.userId,
-      });
 
       // Save user location first
       if (user?.userId && customerLat !== 0) {
@@ -161,7 +161,6 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
       }
       setSearchRadius(radiusKm);
 
-      console.log('✅ Nearby Alims Response:', response);
 
       if (!response || !response.alims) {
         throw new Error('No data received from server');
@@ -248,10 +247,19 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
   const getSortedAlims = () => {
     const source = showFavorites ? favoriteAlims : nearbyAlims;
     // Radius filter: only Aalims within the selected km range.
+    // Fiqh filter: only Aalims of the fiqh selected in Step 1
+    // (Aalims without a recorded fiqh are kept so data gaps don't hide them).
+    const fiqhFiltered = fiqh
+      ? source.filter(
+          alim =>
+            !alim.fiqh ||
+            alim.fiqh.toLowerCase() === String(fiqh).toLowerCase(),
+        )
+      : source;
     let sorted =
       radiusFilter === null
-        ? [...source]
-        : source.filter(
+        ? [...fiqhFiltered]
+        : fiqhFiltered.filter(
             alim =>
               alim.distance !== null &&
               alim.distance !== undefined &&
@@ -288,6 +296,15 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
       Alert.alert('Error', 'Please select an Alim');
       return;
     }
+    if (sending) {
+      return;
+    }
+    const customerId = user?.customerId || user?.userId;
+    if (!customerId) {
+      Alert.alert('Sign in required', 'Please sign in to send a request.');
+      return;
+    }
+    setSending(true);
 
     try {
       // Format time to HH:mm (24-hour format)
@@ -317,13 +334,12 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
       // Create service request instead of direct appointment
       const requestData = {
         alimId: Number(selectedAlim.alimId),
-        customerId: Number(user?.customerId || user?.userId || 1),
+        customerId: Number(customerId),
         serviceId: resolveServiceId(service),
         requestedDate: new Date(date).toISOString().split('T')[0],
         requestedTime: formattedTime,
       };
 
-      console.log('📡 Sending service request data:', requestData);
       await requestsApi.createRequest(requestData);
 
       Alert.alert(
@@ -334,6 +350,8 @@ const Step5_NearbyAalims = ({ navigation, route }) => {
     } catch (err) {
       console.error('Request creation error:', err);
       Alert.alert('Error', err.message || 'Failed to send request');
+    } finally {
+      setSending(false);
     }
   };
 

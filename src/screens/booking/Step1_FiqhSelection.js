@@ -35,7 +35,7 @@ const Step1_FiqhSelection = ({ navigation, route }) => {
       {/* HEADER */}
       <View style={styles.header}>
         <Text style={styles.title}>Service Request</Text>
-        <Text style={styles.step}>Step 1 of 4</Text>
+        <Text style={styles.step}>Step 1 of 5</Text>
 
         <View style={styles.progressContainer}>
           <View style={styles.progressFill} />
@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
   },
 
   progressFill: {
-    width: '25%',
+    width: '20%',
     height: '100%',
     backgroundColor: colors.brand,
   },

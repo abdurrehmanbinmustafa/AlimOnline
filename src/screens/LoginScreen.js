@@ -22,14 +22,18 @@ const LoginScreen = ({ navigation }) => {
   const { login } = useContext(AuthContext);
 
   const handleLogin = async () => {
-    if (!email || !password) {
+    if (!email.trim() || !password) {
       Alert.alert('Error', 'Please fill all fields');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      Alert.alert('Error', 'Please enter a valid email address');
       return;
     }
 
     try {
       setLoading(true);
-      const user = await login(email, password);
+      const user = await login(email.trim().toLowerCase(), password);
       Alert.alert('Success', 'Login successful!');
       if (user.role?.toLowerCase() === 'alim') {
         navigation.replace('AlimDashboard');

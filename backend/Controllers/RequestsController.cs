@@ -151,12 +151,6 @@ public class RequestsController : ControllerBase
         return Ok(requests);
     }
 
-    [HttpGet("debug/all")]
-    public IActionResult GetAllDebug()
-    {
-        return Ok(_dbContext.ServiceRequests.ToList());
-    }
-
     [HttpGet("alim/{alimId}")]
     public IActionResult GetForAlim(int alimId)
     {

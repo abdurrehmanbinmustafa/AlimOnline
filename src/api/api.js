@@ -10,7 +10,7 @@ const DEFAULT_IOS_URLS = [
   'http://127.0.0.1:9999',
 ];
 
-const runtimeBaseUrl = globalThis?.__API_BASE_URL__ || '';
+const runtimeBaseUrl = global?.__API_BASE_URL__ || '';
 const candidateUrls = runtimeBaseUrl
   ? [runtimeBaseUrl]
   : (Platform.OS === 'android'
@@ -24,8 +24,8 @@ let BASE_URL = candidateUrls[0];
 // Allow overriding BASE_URL via runtime config or app settings
 export const setApiBaseUrl = (url) => {
   BASE_URL = url;
-  if (globalThis) {
-    globalThis.__API_BASE_URL__ = url;
+  if (global) {
+    global.__API_BASE_URL__ = url;
   }
 };
 
@@ -44,12 +44,6 @@ async function request(path, method = 'GET', body, timeoutMs = 45000) {
 
     try {
       const url = `${BASE_URL}${path}`;
-      console.log(`🌐 ${method} Request to:`, url);
-      console.log(`📋 Full URL: ${url}`);
-      console.log(`📱 Platform: ${Platform.OS}`);
-      console.log(`🖥️  Backend URL: ${BASE_URL}`);
-      console.log(`⏱️  Timeout: ${timeoutMs}ms`);
-      if (body) console.log('📦 Request body:', JSON.stringify(body, null, 2));
 
       const fetchOptions = {
         method,
@@ -57,11 +51,6 @@ async function request(path, method = 'GET', body, timeoutMs = 45000) {
         body: body ? JSON.stringify(body) : undefined,
       };
 
-      console.log('🔧 Fetch options:', {
-        method: fetchOptions.method,
-        headers: JSON.stringify(fetchOptions.headers),
-        hasBody: !!fetchOptions.body,
-      });
 
       let timeoutId;
       try {
@@ -84,7 +73,6 @@ async function request(path, method = 'GET', body, timeoutMs = 45000) {
           data = null;
         }
 
-        console.log(`✅ Response Status: ${response.status}, Data:`, data);
 
         if (!response.ok) {
           const errorMsg = data?.message || data?.error || `Request failed with status ${response.status}`;

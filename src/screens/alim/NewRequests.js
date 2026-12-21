@@ -117,16 +117,13 @@ const NewRequestsScreen = ({ navigation }) => {
 
   const fetchRequests = useCallback(async () => {
     if (!user?.userId) {
-      console.log('⏳ Waiting for user context in NewRequests...');
       setLoading(false);
       return;
     }
     
     try {
       setLoading(true);
-      console.log('📡 Fetching requests for Alim ID:', user.alimId || user.userId);
       const data = await requestsApi.getRequestsForAlim(user.alimId || user.userId);
-      console.log('✅ Requests received:', data);
       // Filter only pending requests
       const pending = (data || []).filter(r => r.status?.toLowerCase() === 'pending');
       setRequests(pending);
@@ -144,7 +141,6 @@ const NewRequestsScreen = ({ navigation }) => {
 
   const handleAccept = async (requestId) => {
     try {
-      console.log('📡 Accepting request:', requestId);
       await requestsApi.updateStatus(requestId, 'Accepted');
       Alert.alert('Success', 'Request accepted');
       fetchRequests(); // Refresh the list
@@ -156,7 +152,6 @@ const NewRequestsScreen = ({ navigation }) => {
 
   const handleReject = async (requestId) => {
     try {
-      console.log('📡 Rejecting request:', requestId);
       await requestsApi.updateStatus(requestId, 'Rejected');
       Alert.alert('Success', 'Request rejected');
       fetchRequests(); // Refresh the list

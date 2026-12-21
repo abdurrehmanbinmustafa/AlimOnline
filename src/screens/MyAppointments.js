@@ -33,23 +33,20 @@ const MyAppointments = ({ navigation }) => {
 
   const fetchAppointments = useCallback(async () => {
     if (!user?.userId) {
-      console.log('No user ID available');
+      setLoading(false);
       return;
     }
 
     try {
       setLoading(true);
-      console.log('Fetching appointments for user:', user.userId);
       
       // For customers, fetch customer history
       // For alims, fetch alim history
       let data;
       if (user.role && user.role.toLowerCase() === 'alim' && user.alimId) {
-        console.log('Fetching alim history for alimId:', user.alimId);
         data = await appointmentsApi.getAlimHistory(user.alimId);
       } else {
         const customerId = user.customerId || user.userId;
-        console.log('Fetching customer history for customerId:', customerId);
         const [historyData, requestData] = await Promise.all([
           appointmentsApi.getCustomerHistory(customerId),
           requestsApi.getRequestsForCustomer(customerId),
@@ -72,7 +69,6 @@ const MyAppointments = ({ navigation }) => {
         data = [...(historyData || []), ...rejectedRequests];
       }
 
-      console.log('Appointments fetched:', data);
       setAppointments(data || []);
     } catch (error) {
       Alert.alert('Error', 'Failed to load appointment history');
@@ -285,7 +281,7 @@ const MyAppointments = ({ navigation }) => {
                       <View style={styles.feedbackActions}>
                         {appointment.alimRating ? (
                           <View style={styles.savedReview}>
-                            <Text style={styles.savedRating}>You rated {'★'.repeat(appointment.alimRating)}</Text>
+                            <Text style={styles.savedRating}>You rated {'★'.repeat(Math.max(0, Math.min(5, appointment.alimRating || 0)))}</Text>
                             {appointment.feedback && <Text style={styles.savedReviewText}>{appointment.feedback}</Text>}
                           </View>
                         ) : (
@@ -375,7 +371,7 @@ const MyAppointments = ({ navigation }) => {
               <Text style={styles.feedbackSectionTitle}>Your feedback for the Alim</Text>
               <Text style={styles.feedbackReadStars}>
                 {feedbackAppointment?.alimRating
-                  ? `${'★'.repeat(feedbackAppointment.alimRating)}${'☆'.repeat(5 - feedbackAppointment.alimRating)}`
+                  ? `${'★'.repeat(Math.max(0, Math.min(5, feedbackAppointment.alimRating || 0)))}${'☆'.repeat(Math.max(0, 5 - Math.min(5, feedbackAppointment.alimRating || 0)))}`
                   : 'Not submitted'}
               </Text>
               <Text style={styles.feedbackReadText}>
@@ -387,7 +383,7 @@ const MyAppointments = ({ navigation }) => {
               <Text style={styles.feedbackSectionTitle}>Feedback from the Alim</Text>
               <Text style={styles.feedbackReadStars}>
                 {feedbackAppointment?.alimFeedbackRating
-                  ? `${'★'.repeat(feedbackAppointment.alimFeedbackRating)}${'☆'.repeat(5 - feedbackAppointment.alimFeedbackRating)}`
+                  ? `${'★'.repeat(Math.max(0, Math.min(5, feedbackAppointment.alimFeedbackRating || 0)))}${'☆'.repeat(Math.max(0, 5 - Math.min(5, feedbackAppointment.alimFeedbackRating || 0)))}`
                   : 'Not submitted yet'}
               </Text>
               <Text style={styles.feedbackReadText}>

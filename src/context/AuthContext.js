@@ -14,16 +14,11 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (email, password) => {
     try {
-      console.log('🔐 Login attempt:', email);
       const result = await authApi.login(email, password);
-      console.log('✅ Login response:', result);
 
-      console.log('📍 Fetching profile for userId:', result.userId);
       const profile = await authApi.getProfile(result.userId);
-      console.log('✅ Profile fetched:', profile);
 
       setUser(profile);
-      console.log('✅ User state updated');
       return profile;
     } catch (error) {
       console.error('❌ Login error:', error.message);
@@ -33,9 +28,7 @@ export const AuthProvider = ({ children }) => {
 
   const register = async registrationData => {
     try {
-      console.log('📝 Register attempt:', registrationData.email);
       const result = await authApi.register(registrationData);
-      console.log('✅ Registration response:', result);
       return result;
     } catch (error) {
       console.error('❌ Registration error:', error.message);
@@ -44,7 +37,6 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
-    console.log('🔓 Logging out');
     setUser(null);
   };
 
@@ -53,7 +45,6 @@ export const AuthProvider = ({ children }) => {
       throw new Error('No user logged in');
     }
     try {
-      console.log('✏️ Updating profile for userId:', user.userId);
       const response =
         user.role?.toLowerCase() === 'alim'
           ? await authApi.updateAlimProfile(user.userId, updateData)
@@ -71,7 +62,6 @@ export const AuthProvider = ({ children }) => {
                 response.selectedServiceIds ?? user.selectedServiceIds,
             }
           : response;
-      console.log('✅ Profile updated:', updated);
       setUser(updated);
       return updated;
     } catch (error) {
