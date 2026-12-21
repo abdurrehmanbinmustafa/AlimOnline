@@ -118,7 +118,7 @@ export const percentComplete = (completedRukus, totalRukus = TOTAL_RUKUS) => {
  * Human label for a lesson. Accepts an overall ruku number, a
  * juzForRuku() result, or a backend ruku summary (whose current*
  * fields point at the next lesson).
- * e.g. "Juz 6 · Ruku 6 of 14 · Ruku 88 of 556"
+ * e.g. "Juz 6 — Ruku 6 of 14 · جز 6 · رکوع 6 · Ruku 88 of 556"
  */
 export const lessonLabel = (lesson) => {
   if (lesson && typeof lesson === 'object' && lesson.isComplete) {
@@ -141,7 +141,7 @@ export const lessonLabel = (lesson) => {
   if (!located) {
     return 'No ruku lesson yet';
   }
-  return `Juz ${located.juz} · Ruku ${located.rukuInJuz} of ${located.rukusInJuz} · Ruku ${located.overall} of ${TOTAL_RUKUS}`;
+  return `Juz ${located.juz} — Ruku ${located.rukuInJuz} of ${located.rukusInJuz} · جز ${located.juz} · رکوع ${located.rukuInJuz} · Ruku ${located.overall} of ${TOTAL_RUKUS}`;
 };
 
 /**

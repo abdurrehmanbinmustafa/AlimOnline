@@ -130,9 +130,9 @@ describe('juz progress state', () => {
 
 describe('lessonLabel', () => {
   it('labels an overall ruku number', () => {
-    expect(lessonLabel(1)).toBe('Juz 1 · Ruku 1 of 17 · Ruku 1 of 556');
-    expect(lessonLabel(88)).toBe('Juz 6 · Ruku 6 of 14 · Ruku 88 of 556');
-    expect(lessonLabel(556)).toBe('Juz 30 · Ruku 39 of 39 · Ruku 556 of 556');
+    expect(lessonLabel(1)).toBe('Juz 1 — Ruku 1 of 17 · جز 1 · رکوع 1 · Ruku 1 of 556');
+    expect(lessonLabel(88)).toBe('Juz 6 — Ruku 6 of 14 · جز 6 · رکوع 6 · Ruku 88 of 556');
+    expect(lessonLabel(556)).toBe('Juz 30 — Ruku 39 of 39 · جز 30 · رکوع 39 · Ruku 556 of 556');
   });
 
   it('labels a backend summary by its next lesson', () => {
@@ -142,7 +142,7 @@ describe('lessonLabel', () => {
       currentRukuInJuz: 6,
       currentRukuOverall: 88,
       isComplete: false,
-    })).toBe('Juz 6 · Ruku 6 of 14 · Ruku 88 of 556');
+    })).toBe('Juz 6 — Ruku 6 of 14 · جز 6 · رکوع 6 · Ruku 88 of 556');
   });
 
   it('labels a completed Quran', () => {

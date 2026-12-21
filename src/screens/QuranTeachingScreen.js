@@ -134,14 +134,14 @@ const RukuProgressCard = ({
       <Text style={styles.currentLessonTitle}>
         {summary.isComplete
           ? 'All 556 rukus completed'
-          : `Juz ${summary.currentJuz} · Ruku ${summary.currentRukuInJuz} of ${
+          : `Juz ${summary.currentJuz} — Ruku ${summary.currentRukuInJuz} of ${
             RUKU_PER_JUZ[summary.currentJuz - 1] || '—'
-          }`}
+          } · جز ${summary.currentJuz} · رکوع ${summary.currentRukuInJuz}`}
       </Text>
-      <Text style={styles.cardDescription}>
+      <Text style={styles.rukuOverallText}>
         {summary.isComplete
           ? 'MashaAllah — the full Quran has been completed ruku by ruku.'
-          : `Overall ruku ${summary.currentRukuOverall} of ${TOTAL_RUKUS} · ${summary.remainingRukus} rukus remaining`}
+          : `Overall Ruku ${summary.currentRukuOverall} of ${TOTAL_RUKUS} — ${summary.remainingRukus} rukus remaining`}
       </Text>
 
       <View style={styles.rateLabelRow}>
@@ -385,7 +385,7 @@ const QuranTeachingScreen = ({ navigation }) => {
     const badgeText = state === 'completed'
       ? 'Completed ✓'
       : state === 'current'
-        ? `Current · ${doneInJuz}/${range.count}`
+        ? `Current — ${doneInJuz}/${range.count} rukus`
         : 'Upcoming';
     return (
       <View
@@ -400,9 +400,9 @@ const QuranTeachingScreen = ({ navigation }) => {
           </Text>
         </View>
         <View style={styles.juzInfo}>
-          <Text style={styles.juzTitle}>Juz {juz}</Text>
+          <Text style={styles.juzTitle}>Juz {juz} · جز {juz}</Text>
           <Text style={styles.juzMeta}>
-            {range.count} rukus · Ruku {range.startOverall}–{range.endOverall} of {TOTAL_RUKUS}
+            {range.count} rukus — Ruku {range.startOverall}–{range.endOverall} of {TOTAL_RUKUS}
           </Text>
         </View>
         <Text
@@ -721,24 +721,25 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between', gap: 8,
   },
   upcomingBadge: {
-    color: HERO, fontSize: 11, fontWeight: '800',
+    color: HERO, fontSize: 13.5, fontWeight: '800',
     backgroundColor: colors.brandSoft, paddingHorizontal: 10,
     paddingVertical: 5, borderRadius: radius.pill, overflow: 'hidden',
   },
   sessionTitle: { color: colors.text, fontSize: 17, fontWeight: '800', marginTop: 7 },
   sessionDetails: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 13 },
   sessionDetail: {
-    color: HERO, fontSize: 12, fontWeight: '700',
+    color: HERO, fontSize: 14, fontWeight: '700',
     backgroundColor: colors.brandSoft, borderRadius: radius.pill,
     paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden',
   },
   noSession: { paddingVertical: 5 },
   cardTitle: { color: colors.text, fontSize: 17, fontWeight: '800' },
   cardDescription: { color: colors.muted, fontSize: 13, marginTop: 5, lineHeight: 19 },
-  rukuEyebrow: { color: colors.brand, fontSize: 11, fontWeight: '800', letterSpacing: 0.7 },
-  currentLessonTitle: { color: HERO, fontSize: 22, fontWeight: '800', marginTop: 8 },
+  rukuEyebrow: { color: colors.brand, fontSize: 13, fontWeight: '800', letterSpacing: 0.7 },
+  currentLessonTitle: { color: HERO, fontSize: 24, lineHeight: 32, fontWeight: '800', marginTop: 8 },
+  rukuOverallText: { color: colors.textSecondary, fontSize: 15.5, lineHeight: 22, fontWeight: '700', marginTop: 5 },
   markedFeedback: {
-    color: HERO, fontSize: 12, fontWeight: '700', marginTop: 10,
+    color: HERO, fontSize: 14.5, lineHeight: 21, fontWeight: '700', marginTop: 10,
     backgroundColor: colors.brandSoft, borderRadius: radius.pill,
     paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden',
     alignSelf: 'flex-start',
@@ -748,7 +749,7 @@ const styles = StyleSheet.create({
     padding: 15, marginTop: spacing.medium, borderRadius: radius.control,
     backgroundColor: colors.brand, ...CARD_SHADOW,
   },
-  markRukuText: { color: colors.surface, fontSize: 14, fontWeight: '800', textAlign: 'center' },
+  markRukuText: { color: colors.surface, fontSize: 16, fontWeight: '800', textAlign: 'center' },
   disabledAction: { opacity: 0.45 },
   retryButton: {
     minHeight: 48, justifyContent: 'center', alignItems: 'center',
@@ -793,7 +794,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingTop: 4, paddingBottom: 11,
   },
-  juzHeaderMeta: { color: colors.muted, fontSize: 12, fontWeight: '700' },
+  juzHeaderMeta: { color: colors.textSecondary, fontSize: 14, fontWeight: '700' },
   refreshButton: {
     minHeight: 44, justifyContent: 'center', paddingHorizontal: 14,
     borderRadius: radius.pill, backgroundColor: colors.brandSoft,
@@ -808,20 +809,20 @@ const styles = StyleSheet.create({
   juzRowCurrent: { borderColor: colors.brand, backgroundColor: colors.successSoft },
   juzRowCompleted: { backgroundColor: colors.brandSoft },
   juzNumber: {
-    width: 38, height: 38, justifyContent: 'center', alignItems: 'center',
+    width: 46, height: 46, justifyContent: 'center', alignItems: 'center',
     borderRadius: radius.pill, backgroundColor: colors.canvas,
     borderWidth: 1, borderColor: BORDER_SOFT,
   },
   juzNumberActive: { backgroundColor: colors.brand, borderColor: colors.brand },
-  juzNumberText: { color: colors.muted, fontSize: 12, fontWeight: '800' },
+  juzNumberText: { color: HERO, fontSize: 18, fontWeight: '800' },
   juzNumberTextActive: { color: colors.surface },
   juzInfo: { flex: 1 },
-  juzTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
-  juzMeta: { color: colors.muted, fontSize: 11, marginTop: 3 },
+  juzTitle: { color: HERO, fontSize: 18, lineHeight: 24, fontWeight: '800' },
+  juzMeta: { color: colors.textSecondary, fontSize: 14.5, lineHeight: 20, fontWeight: '600', marginTop: 3 },
   juzBadge: {
-    color: colors.muted, fontSize: 11, fontWeight: '800',
+    color: colors.textSecondary, fontSize: 13.5, fontWeight: '800',
     backgroundColor: colors.canvas, borderRadius: radius.pill,
-    paddingHorizontal: 9, paddingVertical: 5, overflow: 'hidden',
+    paddingHorizontal: 11, paddingVertical: 6, overflow: 'hidden',
   },
   juzBadgeCompleted: { color: colors.surface, backgroundColor: colors.brand },
   juzBadgeCurrent: { color: HERO, backgroundColor: colors.brandSoft },

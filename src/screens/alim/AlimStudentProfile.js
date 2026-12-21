@@ -211,12 +211,12 @@ const AlimStudentProfile = ({ navigation, route }) => {
             <Text style={styles.sectionTitle}>Ruku-wise Quran progress</Text>
             {rukuSummary ? (
               <>
-                <Text style={styles.detailValue}>
+                <Text style={styles.currentLessonTitle}>
                   {rukuSummary.isComplete
                     ? 'All 556 rukus completed'
-                    : `Current lesson: Juz ${rukuSummary.currentJuz} · Ruku ${rukuSummary.currentRukuInJuz} of ${RUKU_PER_JUZ[rukuSummary.currentJuz - 1] || '—'}`}
+                    : `Current lesson:\nJuz ${rukuSummary.currentJuz} — Ruku ${rukuSummary.currentRukuInJuz} of ${RUKU_PER_JUZ[rukuSummary.currentJuz - 1] || '—'} · جز ${rukuSummary.currentJuz} · رکوع ${rukuSummary.currentRukuInJuz}`}
                 </Text>
-                <Text style={styles.detailCaption}>
+                <Text style={styles.rukuOverallText}>
                   {rukuSummary.completedRukus} of {rukuSummary.totalRukus || TOTAL_RUKUS} rukus completed
                   {rukuSummary.isComplete ? '' : ` · overall ruku ${rukuSummary.currentRukuOverall} next`}
                   {` · ${rukuSummary.remainingRukus} remaining`}
@@ -337,8 +337,10 @@ const styles = StyleSheet.create({
   section: { padding: spacing.large, marginBottom: spacing.medium, backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW },
   sectionTitle: { color: colors.brand, fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginBottom: spacing.medium },
   detailValue: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  currentLessonTitle: { color: HERO, fontSize: 21, lineHeight: 29, fontWeight: '800' },
+  rukuOverallText: { color: colors.textSecondary, fontSize: 15.5, lineHeight: 22, fontWeight: '700', marginTop: 6 },
   rateLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.medium },
-  rateValue: { color: HERO, fontSize: 12, fontWeight: '800' },
+  rateValue: { color: HERO, fontSize: 15, fontWeight: '800' },
   rateTrack: { height: 6, overflow: 'hidden', marginTop: 7, borderRadius: radius.pill, backgroundColor: colors.brandSoft },
   rateFill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.brand },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: spacing.medium, marginBottom: spacing.small },
@@ -347,10 +349,10 @@ const styles = StyleSheet.create({
   statValue: { color: colors.text, fontSize: 20, fontWeight: '800' },
   statLabel: { color: colors.muted, fontSize: 11, marginTop: 2, fontWeight: '600', textAlign: 'center' },
   absentStat: { color: colors.danger },
-  estimateText: { color: HERO, fontSize: 12, fontWeight: '700', marginTop: spacing.small, lineHeight: 18 },
-  markedFeedback: { color: HERO, fontSize: 12, fontWeight: '700', marginTop: spacing.medium, backgroundColor: colors.brandSoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden', alignSelf: 'flex-start' },
+  estimateText: { color: HERO, fontSize: 14, fontWeight: '700', marginTop: spacing.small, lineHeight: 18 },
+  markedFeedback: { color: HERO, fontSize: 14.5, lineHeight: 21, fontWeight: '700', marginTop: spacing.medium, backgroundColor: colors.brandSoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden', alignSelf: 'flex-start' },
   markRukuButton: { minHeight: 52, justifyContent: 'center', alignItems: 'center', padding: 15, marginTop: spacing.medium, borderRadius: radius.control, backgroundColor: colors.brand },
-  markRukuText: { color: colors.surface, fontSize: 14, fontWeight: '800', textAlign: 'center' },
+  markRukuText: { color: colors.surface, fontSize: 16, fontWeight: '800', textAlign: 'center' },
   buttonDisabled: { opacity: 0.45 },
   detailCaption: { color: colors.muted, fontSize: 13, marginTop: 5 },
   emptyText: { color: colors.muted, fontSize: 14, lineHeight: 20 },
