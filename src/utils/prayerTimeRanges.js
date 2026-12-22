@@ -202,6 +202,22 @@ export const slotOverlapsPrayer = (prayerTimes, slotStart, slotMinutes = 60) => 
   return { key, label, start: rangeStart, end: rangeEnd };
 };
 
+// Map of availability slot -> blocking prayer ({ key, label, start,
+// end }) for every slot a namaz range overlaps, e.g.
+// { '05:00': { key: 'fajr', label: 'Fajr', ... } }. Slots with no
+// namaz overlap are absent, so callers can treat presence in the map
+// as "blocked — cannot be selected". Unset/half-filled prayers block
+// nothing.
+export const blockedSlotsForPrayerTimes = (prayerTimes, slots) => {
+  const blocked = {};
+  if (!Array.isArray(slots)) return blocked;
+  slots.forEach(slot => {
+    const prayer = slotOverlapsPrayer(prayerTimes, slot);
+    if (prayer) blocked[slot] = prayer;
+  });
+  return blocked;
+};
+
 // "5:00 AM – 6:00 AM" for a complete range, '' otherwise.
 export const formatPrayerRange = range => {
   if (!range?.start || !range?.end) return '';

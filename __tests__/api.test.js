@@ -251,6 +251,25 @@ describe('alim api route matching', () => {
     );
   });
 
+  it('auto-saves namaz times through the prayer-times endpoint', async () => {
+    const prayerTimes = {
+      fajr: { start: '05:00:00', end: '06:00:00' },
+      zuhr: null,
+      asr: null,
+      maghrib: null,
+      isha: null,
+    };
+    await availabilityApi.updatePrayerTimes(7, prayerTimes);
+    const lastCall = global.fetch.mock.calls.at(-1);
+    expect(lastCall[0]).toContain('/api/availability/alim/7/prayer-times');
+    expect(lastCall[1]).toEqual(
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({ prayerTimes }),
+      }),
+    );
+  });
+
   it('deletes an availability entry by id', async () => {
     await availabilityApi.deleteAvailability(7);
     const lastCall = global.fetch.mock.calls.at(-1);

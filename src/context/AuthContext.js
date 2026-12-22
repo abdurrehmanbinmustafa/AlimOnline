@@ -49,6 +49,7 @@ export const AuthContext = createContext({
   register: async () => {},
   logout: () => {},
   updateProfile: async () => {},
+  updateUserPrayerTimes: () => {},
 });
 
 export const AuthProvider = ({ children }) => {
@@ -57,6 +58,8 @@ export const AuthProvider = ({ children }) => {
   const [restoring, setRestoring] = useState(true);
   const userRef = useRef(null);
   userRef.current = user;
+  const tokenRef = useRef(null);
+  tokenRef.current = token;
 
   const clearSession = useCallback(() => {
     setAuthToken(null);
@@ -190,9 +193,34 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Namaz times auto-save from the profile (availabilityApi
+  // .updatePrayerTimes) without a full profile save; keep the
+  // signed-in user and the persisted session in step so Availability
+  // marks those slots blocked right away and after an app restart.
+  const updateUserPrayerTimes = prayerTimes => {
+    if (!userRef.current) {
+      return;
+    }
+    const updated = { ...userRef.current, prayerTimes };
+    userRef.current = updated;
+    setUser(updated);
+    if (tokenRef.current) {
+      persistSession({ token: tokenRef.current, user: updated });
+    }
+  };
+
   return (
     <AuthContext.Provider
-      value={{ user, token, restoring, login, register, logout, updateProfile }}
+      value={{
+        user,
+        token,
+        restoring,
+        login,
+        register,
+        logout,
+        updateProfile,
+        updateUserPrayerTimes,
+      }}
     >
       {children}
     </AuthContext.Provider>

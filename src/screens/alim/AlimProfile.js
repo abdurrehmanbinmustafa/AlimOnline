@@ -36,6 +36,7 @@ import Geolocation from '@react-native-community/geolocation';
 import Slider from '@react-native-community/slider';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { AuthContext } from '../../context/AuthContext';
+import { availabilityApi } from '../../api/api';
 import BottomNavigation from '../../components/BottomNavigation';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import StreetMap from '../../components/StreetMap';
@@ -89,12 +90,17 @@ const serviceOptions = [
 ];
 
 const ProfileScreen = ({ navigation }) => {
-  const { user, updateProfile, logout } = useContext(AuthContext);
+  const { user, updateProfile, updateUserPrayerTimes, logout } =
+    useContext(AuthContext);
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [locatingServiceBase, setLocatingServiceBase] = useState(false);
   // Which namaz From/To the time picker is editing: { key, field }.
   const [prayerPicker, setPrayerPicker] = useState(null);
+  // Auto-save feedback under the namaz rows:
+  // { kind: 'saving' | 'saved' | 'hint' | 'error', text } | null.
+  const [prayerSaveStatus, setPrayerSaveStatus] = useState(null);
+  const prayerSaveSeqRef = useRef(0);
   const [resolvingCity, setResolvingCity] = useState(false);
   const [cityMapError, setCityMapError] = useState('');
   const cityLookupRequestRef = useRef(0);
@@ -333,24 +339,87 @@ const ProfileScreen = ({ navigation }) => {
     }));
   };
 
+  // A complete, valid namaz selection saves immediately (not only on
+  // the full profile Save), so going straight to Availability shows
+  // those slots already marked "Namaz time — not available" and
+  // unselectable. Half-filled or invalid sets are not auto-saved;
+  // the hint under the rows says what is missing, and the full
+  // profile save still validates everything as before.
+  const autoSavePrayerTimes = async (nextPrayerTimes, editedKey) => {
+    const seq = ++prayerSaveSeqRef.current;
+    const normalized = normalizePrayerTimes(nextPrayerTimes);
+    const edited = normalized[editedKey];
+    const editedLabel =
+      PRAYERS.find(prayer => prayer.key === editedKey)?.label || 'Namaz';
+    if (edited && (!edited.start || !edited.end)) {
+      setPrayerSaveStatus({
+        kind: 'hint',
+        text: `Select both From and To for ${editedLabel} — it will save automatically and be marked unavailable in Availability.`,
+      });
+      return;
+    }
+    const validationError = validatePrayerTimes(normalized);
+    if (validationError) {
+      setPrayerSaveStatus({
+        kind: 'hint',
+        text: `${validationError} Not saved yet.`,
+      });
+      return;
+    }
+    const alimId = user?.alimId || user?.userId;
+    if (!alimId) {
+      setPrayerSaveStatus({
+        kind: 'error',
+        text: 'Could not save namaz times: please log in again.',
+      });
+      return;
+    }
+    setPrayerSaveStatus({ kind: 'saving', text: 'Saving namaz times…' });
+    try {
+      const response = await availabilityApi.updatePrayerTimes(
+        alimId,
+        normalized,
+      );
+      if (seq !== prayerSaveSeqRef.current) return;
+      updateUserPrayerTimes(
+        normalizePrayerTimes(response?.prayerTimes ?? normalized),
+      );
+      setPrayerSaveStatus({
+        kind: 'saved',
+        text: 'Namaz times saved — marked unavailable in Availability',
+      });
+    } catch (error) {
+      if (seq !== prayerSaveSeqRef.current) return;
+      setPrayerSaveStatus({
+        kind: 'error',
+        text: `Could not save namaz times: ${
+          error.message || 'please try again.'
+        } You can also save them with Save Changes below.`,
+      });
+    }
+  };
+
   const setPrayerTime = (key, field, date) => {
     const value = `${String(date.getHours()).padStart(2, '0')}:${String(
       date.getMinutes(),
     ).padStart(2, '0')}:00`;
-    setProfile(current => ({
-      ...current,
-      prayerTimes: {
-        ...current.prayerTimes,
-        [key]: { start: null, end: null, ...current.prayerTimes?.[key], [field]: value },
+    const nextPrayerTimes = {
+      ...profile.prayerTimes,
+      [key]: {
+        start: null,
+        end: null,
+        ...profile.prayerTimes?.[key],
+        [field]: value,
       },
-    }));
+    };
+    setProfile(current => ({ ...current, prayerTimes: nextPrayerTimes }));
+    autoSavePrayerTimes(nextPrayerTimes, key);
   };
 
   const clearPrayerTime = key => {
-    setProfile(current => ({
-      ...current,
-      prayerTimes: { ...current.prayerTimes, [key]: null },
-    }));
+    const nextPrayerTimes = { ...profile.prayerTimes, [key]: null };
+    setProfile(current => ({ ...current, prayerTimes: nextPrayerTimes }));
+    autoSavePrayerTimes(nextPrayerTimes, key);
   };
 
   // Initial picker position only; nothing is saved until the Alim
@@ -370,10 +439,12 @@ const ProfileScreen = ({ navigation }) => {
 
   const toggleEditing = () => {
     if (savingRef.current) return;
+    setPrayerSaveStatus(null);
     if (isEditing) {
       setPrayerPicker(null);
       // Cancel: reload the saved profile so discarded edits are not shown
-      // as if they had been saved.
+      // as if they had been saved. (Namaz times auto-saved above are
+      // already saved, so they correctly stay.)
       isEditingRef.current = false;
       setIsEditing(false);
       if (user) {
@@ -716,9 +787,10 @@ const ProfileScreen = ({ navigation }) => {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Namaz Times</Text>
             <Text style={styles.sectionNote}>
-              Select your namaz time for each prayer. These times are
-              auto-marked as "Namaz time — not available" in your
-              availability, and services cannot be booked then.
+              Select your namaz time for each prayer. A complete namaz
+              time saves automatically and is auto-marked as "Namaz
+              time — not available" in your availability, where it
+              cannot be selected; services cannot be booked then.
             </Text>
             {PRAYERS.map(({ key, label }) => {
               const range = profile.prayerTimes?.[key];
@@ -761,6 +833,21 @@ const ProfileScreen = ({ navigation }) => {
                 </View>
               );
             })}
+            {prayerSaveStatus ? (
+              <Text
+                style={[
+                  styles.prayerSaveStatus,
+                  prayerSaveStatus.kind === 'saved' &&
+                    styles.prayerSaveStatusSaved,
+                  prayerSaveStatus.kind === 'error' &&
+                    styles.prayerSaveStatusError,
+                ]}
+                accessibilityLiveRegion="polite"
+              >
+                {prayerSaveStatus.kind === 'saved' ? '✓ ' : ''}
+                {prayerSaveStatus.text}
+              </Text>
+            ) : null}
             {prayerPicker && isEditing ? (
               <DateTimePicker
                 value={prayerPickerValue()}
@@ -988,6 +1075,9 @@ const styles = StyleSheet.create({
   prayerTimeButtonText: { fontSize: 13, fontWeight: '800', color: HERO, textAlign: 'center' },
   prayerClearButton: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.small, borderRadius: radius.control, backgroundColor: colors.dangerSoft },
   prayerClearText: { fontSize: 13, fontWeight: '800', color: colors.danger },
+  prayerSaveStatus: { fontSize: 13, lineHeight: 18, fontWeight: '700', color: GOLD_TEXT, marginTop: spacing.small },
+  prayerSaveStatusSaved: { color: colors.brand },
+  prayerSaveStatusError: { color: colors.danger },
   radiusContainer: { marginBottom: spacing.large },
   radiusLabel: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: spacing.small },
   slider: { width: '100%', height: 44 },

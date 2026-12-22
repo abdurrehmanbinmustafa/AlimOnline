@@ -42,19 +42,53 @@ import {
   validateAvailabilityRanges,
 } from '../../utils/availabilitySchedule';
 import {
+  PRAYERS,
+  blockedSlotsForPrayerTimes,
+  formatPrayerRange,
   hasAnyPrayerTime,
   normalizePrayerTimes,
-  slotOverlapsPrayer,
 } from '../../utils/prayerTimeRanges';
+
+const DAYS = [
+  { key: 'mon', label: 'Mon', full: 'Monday' },
+  { key: 'tue', label: 'Tue', full: 'Tuesday' },
+  { key: 'wed', label: 'Wed', full: 'Wednesday' },
+  { key: 'thu', label: 'Thu', full: 'Thursday' },
+  { key: 'fri', label: 'Fri', full: 'Friday' },
+  { key: 'sat', label: 'Sat', full: 'Saturday' },
+  { key: 'sun', label: 'Sun', full: 'Sunday' },
+];
+
+const getTodayKey = () =>
+  ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date().getDay()];
+
+// "09:00" -> "9:00–10:00 AM"; meridiem on both sides when it changes
+// ("11:00 AM–12:00 PM", "11:00 PM–12:00 AM").
+const slotRangeLabel = slot => {
+  const startHour = Number(String(slot).split(':')[0]);
+  if (!Number.isInteger(startHour)) return slot;
+  const format = hour24 => {
+    const meridiem = hour24 >= 12 ? 'PM' : 'AM';
+    const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+    return { text: `${hour12}:00`, meridiem };
+  };
+  const start = format(startHour % 24);
+  const end = format((startHour + 1) % 24);
+  return start.meridiem === end.meridiem
+    ? `${start.text}–${end.text} ${end.meridiem}`
+    : `${start.text} ${start.meridiem}–${end.text} ${end.meridiem}`;
+};
 
 const AlimAvailability = ({ navigation }) => {
   const { user } = useContext(AuthContext);
   const [availability, setAvailability] = useState(createEmptyAvailability);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [selectedDay, setSelectedDay] = useState(getTodayKey);
   // Namaz times the Alim selected in their profile. Seeded from the
   // signed-in profile so blocks show immediately, then refreshed from
-  // the API on focus (e.g. after editing them in AlimProfile).
+  // the API on focus (e.g. after editing them in AlimProfile, where a
+  // complete selection now auto-saves).
   const [prayerTimes, setPrayerTimes] = useState(() =>
     normalizePrayerTimes(user?.prayerTimes),
   );
@@ -62,16 +96,13 @@ const AlimAvailability = ({ navigation }) => {
   const [loadError, setLoadError] = useState('');
   const savingRef = useRef(false);
 
-  // Days of the week
-  const days = [
-    { key: 'mon', label: 'Mon', full: 'Monday' },
-    { key: 'tue', label: 'Tue', full: 'Tuesday' },
-    { key: 'wed', label: 'Wed', full: 'Wednesday' },
-    { key: 'thu', label: 'Thu', full: 'Thursday' },
-    { key: 'fri', label: 'Fri', full: 'Friday' },
-    { key: 'sat', label: 'Sat', full: 'Saturday' },
-    { key: 'sun', label: 'Sun', full: 'Sunday' },
-  ];
+  // Keep blocks in step if the signed-in profile's namaz times change
+  // (profile auto-save updates them in AuthContext).
+  useEffect(() => {
+    if (user?.prayerTimes) {
+      setPrayerTimes(normalizePrayerTimes(user.prayerTimes));
+    }
+  }, [user?.prayerTimes]);
 
   const fetchPrayerTimes = useCallback(async () => {
     const alimId = user?.alimId || user?.userId;
@@ -123,12 +154,16 @@ const AlimAvailability = ({ navigation }) => {
 
   // Hourly slots overlapping a profile namaz range are auto-marked
   // "Namaz time — not available" on every day and cannot be selected.
-  const blockedPrayerBySlot = {};
-  AVAILABILITY_TIME_SLOTS.forEach(timeSlot => {
-    const prayer = slotOverlapsPrayer(prayerTimes, timeSlot);
-    if (prayer) blockedPrayerBySlot[timeSlot] = prayer;
-  });
+  // A blocked slot overrides any earlier selection visually, in the
+  // counts, and on save.
+  const blockedPrayerBySlot = blockedSlotsForPrayerTimes(
+    prayerTimes,
+    AVAILABILITY_TIME_SLOTS,
+  );
   const hasNamazTimes = hasAnyPrayerTime(prayerTimes);
+  const todayKey = getTodayKey();
+  const selectedDayInfo =
+    DAYS.find(day => day.key === selectedDay) || DAYS[0];
 
   // Toggle time slot for a specific day
   const toggleTimeSlot = (day, timeSlot) => {
@@ -146,28 +181,15 @@ const AlimAvailability = ({ navigation }) => {
     }));
   };
 
-  // Check if a time slot is selected for a day
-  const isSelected = (day, timeSlot) => {
-    return (
-      !blockedPrayerBySlot[timeSlot] &&
-      (availability[day]?.times?.[timeSlot] || false)
-    );
-  };
+  // Check if a time slot is selected for a day (namaz-blocked never is)
+  const isSelected = (day, timeSlot) =>
+    !blockedPrayerBySlot[timeSlot] &&
+    Boolean(availability[day]?.times?.[timeSlot]);
 
-  // Get today's day key
-  const getTodayKey = () => {
-    const today = new Date().getDay();
-    const dayMap = {
-      0: 'sun',
-      1: 'mon',
-      2: 'tue',
-      3: 'wed',
-      4: 'thu',
-      5: 'fri',
-      6: 'sat',
-    };
-    return dayMap[today];
-  };
+  const selectedCountForDay = dayKey =>
+    AVAILABILITY_TIME_SLOTS.filter(timeSlot =>
+      isSelected(dayKey, timeSlot),
+    ).length;
 
   // Save availability
   const saveAvailability = async () => {
@@ -219,19 +241,13 @@ const AlimAvailability = ({ navigation }) => {
     }
   };
 
-  // Calculate total selected slots count
-  const getTotalSelectedSlots = () => {
-    let total = 0;
-    Object.keys(availability).forEach(day => {
-      if (availability[day]?.times) {
-        total += AVAILABILITY_TIME_SLOTS.filter(
-          timeSlot =>
-            isSelected(day, timeSlot) && availability[day].times[timeSlot],
-        ).length;
-      }
-    });
-    return total;
-  };
+  const totalSelectedSlots = DAYS.reduce(
+    (total, day) => total + selectedCountForDay(day.key),
+    0,
+  );
+  const setPrayers = PRAYERS.filter(
+    ({ key }) => formatPrayerRange(prayerTimes[key]) !== '',
+  );
 
   return (
     <SafeAreaView style={styles.container}>
@@ -257,31 +273,64 @@ const AlimAvailability = ({ navigation }) => {
           </View>
         ) : (
           <>
-            {/* Subtitle */}
             <Text style={styles.subtitle}>
               Select available 1-hour blocks
             </Text>
-            <Text style={styles.prayerNote}>
-              Namaz times set in your Alim profile are auto-marked as
-              "Namaz time — not available" and cannot be selected.
+            <Text style={styles.introText}>
+              Pick a day, then tap the hours you are available. Namaz
+              times from your profile are marked and cannot be selected.
             </Text>
-            {!hasNamazTimes && !prayerTimeError ? (
-              <>
-                <Text style={styles.prayerNote}>
-                  No namaz times are set yet. Add them in your Alim profile
-                  so those times are auto-marked unavailable.
+
+            {/* Namaz summary */}
+            <View style={styles.namazCard}>
+              <View style={styles.namazCardHeader}>
+                <MaterialCommunityIcons name="moon-waning-crescent" size={18} color={GOLD_TEXT} />
+                <Text style={styles.namazCardTitle}>
+                  Namaz time — not available
                 </Text>
-                <TouchableOpacity
-                  style={styles.profileLinkButton}
-                  onPress={() => navigation.navigate('AlimProfile')}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.profileLinkText}>
-                    Set namaz times in profile
+              </View>
+              {hasNamazTimes ? (
+                <>
+                  {setPrayers.map(({ key, label }) => (
+                    <View key={key} style={styles.namazRow}>
+                      <Text style={styles.namazRowLabel}>{label}</Text>
+                      <Text style={styles.namazRowRange}>
+                        {formatPrayerRange(prayerTimes[key])}
+                      </Text>
+                    </View>
+                  ))}
+                  <Text style={styles.namazCardNote}>
+                    These hours are blocked every day in your availability.
                   </Text>
-                </TouchableOpacity>
-              </>
-            ) : null}
+                  <TouchableOpacity
+                    style={styles.namazEditLink}
+                    onPress={() => navigation.navigate('AlimProfile')}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.namazEditLinkText}>
+                      Edit namaz times in profile
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.namazCardNote}>
+                    No namaz times are set yet. Add them in your Alim
+                    profile so those times are auto-marked unavailable.
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.profileLinkButton}
+                    onPress={() => navigation.navigate('AlimProfile')}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.profileLinkText}>
+                      Set namaz times in profile
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+
             {prayerTimeError ? (
               <View style={styles.loadErrorContainer}>
                 <Text style={styles.prayerError}>{prayerTimeError}</Text>
@@ -307,14 +356,6 @@ const AlimAvailability = ({ navigation }) => {
               </View>
             ) : null}
 
-            {/* Weekly Schedule View */}
-            <View style={styles.dateInfo}>
-              <Text style={styles.todayLabel}>Today</Text>
-              <Text style={styles.currentDay}>
-                Current: {days.find(d => d.key === getTodayKey())?.full}
-              </Text>
-            </View>
-
             <Text style={styles.sectionTitle}>
               Select Your Weekly Availability
             </Text>
@@ -335,93 +376,135 @@ const AlimAvailability = ({ navigation }) => {
                 <View style={[styles.legendSwatch, styles.legendNamaz]}>
                   <MaterialCommunityIcons name="moon-waning-crescent" size={13} color={GOLD_TEXT} />
                 </View>
-                <Text style={styles.legendText}>Namaz time — not available</Text>
+                <Text style={styles.legendText}>Namaz — blocked</Text>
               </View>
             </View>
 
-            {/* Availability Table */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={true}>
-              <View style={styles.table}>
-                {/* Table Header */}
-                <View style={styles.tableRow}>
-                  <Text style={[styles.tableHeader, styles.timeColumn]}>
-                    Time Slot
-                  </Text>
-                  {days.map(day => (
-                    <View key={day.key} style={styles.dayColumn}>
-                      <Text style={styles.tableHeader}>{day.label}</Text>
-                      <Text style={styles.dayFull}>{day.full}</Text>
-                      {day.key === getTodayKey() && (
-                        <Text style={styles.todayBadge}>Today</Text>
-                      )}
-                    </View>
-                  ))}
-                </View>
-
-                {/* Time Slots */}
-                {AVAILABILITY_TIME_SLOTS.map(timeSlot => (
-                  <View key={timeSlot} style={styles.tableRow}>
-                    <Text style={[styles.timeCell, styles.timeColumn]}>
-                      {timeSlot}
+            {/* Day tabs */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.dayTabs}
+            >
+              {DAYS.map(day => {
+                const active = day.key === selectedDay;
+                const count = selectedCountForDay(day.key);
+                const isToday = day.key === todayKey;
+                return (
+                  <TouchableOpacity
+                    key={day.key}
+                    style={[styles.dayTab, active && styles.dayTabActive]}
+                    onPress={() => setSelectedDay(day.key)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${day.full}${isToday ? ', today' : ''}, ${count} available ${count === 1 ? 'block' : 'blocks'} selected`}
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text
+                      style={[
+                        styles.dayTabLabel,
+                        active && styles.dayTabLabelActive,
+                      ]}
+                    >
+                      {day.label}
                     </Text>
-                    {days.map(day => {
-                      const blockedPrayer = blockedPrayerBySlot[timeSlot];
-                      const selected = isSelected(day.key, timeSlot);
-                      const disabled = saving || Boolean(blockedPrayer);
-
-                      return (
-                        <TouchableOpacity
-                          key={day.key}
-                          style={[
-                            styles.slotCell,
-                            selected && styles.slotSelected,
-                            blockedPrayer && styles.slotPrayerBlocked,
-                          ]}
-                          onPress={() => toggleTimeSlot(day.key, timeSlot)}
-                          disabled={disabled}
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            blockedPrayer
-                              ? `${day.full} ${timeSlot}, Namaz time — not available (${blockedPrayer.label})`
-                              : `${day.full} ${timeSlot}, ${selected ? 'available' : 'not available'}`
-                          }
-                          accessibilityState={{
-                            checked: selected,
-                            disabled,
-                          }}
-                        >
-                          {blockedPrayer ? (
-                            <>
-                              <MaterialCommunityIcons name="moon-waning-crescent" size={14} color={GOLD_TEXT} />
-                              <Text style={styles.slotTextPrayerBlocked}>
-                                {blockedPrayer.label}
-                              </Text>
-                              <Text style={styles.slotTextPrayerSub}>
-                                Namaz
-                              </Text>
-                            </>
-                          ) : (
-                            <Text
-                              style={[
-                                styles.slotText,
-                                selected && styles.slotTextSelected,
-                              ]}
-                            >
-                              {selected ? '✓' : ''}
-                            </Text>
-                          )}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                ))}
-              </View>
+                    {isToday ? (
+                      <Text
+                        style={[
+                          styles.todayBadge,
+                          active && styles.todayBadgeActive,
+                        ]}
+                      >
+                        Today
+                      </Text>
+                    ) : null}
+                    <Text
+                      style={[
+                        styles.dayTabCount,
+                        active && styles.dayTabCountActive,
+                      ]}
+                    >
+                      {count} selected
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </ScrollView>
+
+            {/* Selected day slot chips */}
+            <View style={styles.dayHeadingRow}>
+              <Text style={styles.dayHeading}>{selectedDayInfo.full}</Text>
+              {selectedDay === todayKey ? (
+                <Text style={styles.dayHeadingToday}>Today</Text>
+              ) : null}
+              <Text style={styles.dayHeadingCount}>
+                {selectedCountForDay(selectedDay)} available{' '}
+                {selectedCountForDay(selectedDay) === 1 ? 'block' : 'blocks'}
+              </Text>
+            </View>
+
+            <View style={styles.slotGrid}>
+              {AVAILABILITY_TIME_SLOTS.map(timeSlot => {
+                const blockedPrayer = blockedPrayerBySlot[timeSlot];
+                const selected = isSelected(selectedDay, timeSlot);
+                const disabled = saving || Boolean(blockedPrayer);
+                const rangeLabel = slotRangeLabel(timeSlot);
+
+                return (
+                  <TouchableOpacity
+                    key={timeSlot}
+                    style={[
+                      styles.slotChip,
+                      selected && styles.slotChipSelected,
+                      blockedPrayer && styles.slotChipNamaz,
+                    ]}
+                    onPress={() => toggleTimeSlot(selectedDay, timeSlot)}
+                    disabled={disabled}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      blockedPrayer
+                        ? `${selectedDayInfo.full} ${rangeLabel}, Namaz time — not available (${blockedPrayer.label})`
+                        : `${selectedDayInfo.full} ${rangeLabel}, ${selected ? 'available' : 'not available'}`
+                    }
+                    accessibilityState={{
+                      checked: selected,
+                      disabled,
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.slotChipTime,
+                        selected && styles.slotChipTimeSelected,
+                        blockedPrayer && styles.slotChipTimeNamaz,
+                      ]}
+                    >
+                      {rangeLabel}
+                    </Text>
+                    {blockedPrayer ? (
+                      <View style={styles.slotChipStatusRow}>
+                        <MaterialCommunityIcons name="moon-waning-crescent" size={12} color={GOLD_TEXT} />
+                        <Text style={styles.slotChipStatusNamaz}>
+                          {blockedPrayer.label} · Namaz
+                        </Text>
+                      </View>
+                    ) : selected ? (
+                      <View style={styles.slotChipStatusRow}>
+                        <MaterialCommunityIcons name="check-circle" size={12} color={colors.surface} />
+                        <Text style={styles.slotChipStatusSelected}>
+                          Available
+                        </Text>
+                      </View>
+                    ) : (
+                      <Text style={styles.slotChipStatus}>Tap to select</Text>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
 
             {/* Stats Summary */}
             <View style={styles.statsContainer}>
               <Text style={styles.statsText}>
-                Available 1-hour blocks: {getTotalSelectedSlots()}
+                Available 1-hour blocks this week: {totalSelectedSlots}
               </Text>
             </View>
 
@@ -450,7 +533,6 @@ const AlimAvailability = ({ navigation }) => {
   );
 };
 
-
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.canvas },
   centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 100, gap: spacing.medium },
@@ -461,16 +543,22 @@ const styles = StyleSheet.create({
   eyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
   headerTitle: { color: colors.surface, fontSize: 20, lineHeight: 25, fontWeight: '800', marginTop: 2 },
   headerSpacer: { width: 44 },
-  subtitle: { fontSize: 15, fontWeight: '700', color: colors.text, textAlign: 'center', marginTop: spacing.large, marginBottom: spacing.small },
-  prayerNote: { fontSize: 13, lineHeight: 19, color: colors.textSecondary, textAlign: 'center', marginHorizontal: spacing.large, marginBottom: spacing.medium, padding: spacing.medium, borderRadius: radius.control, borderWidth: 1, borderColor: GOLD_BORDER, backgroundColor: GOLD_SOFT, overflow: 'hidden' },
+  subtitle: { fontSize: 17, fontWeight: '800', color: colors.text, marginHorizontal: spacing.large, marginTop: spacing.large, marginBottom: spacing.xsmall },
+  introText: { fontSize: 13, lineHeight: 19, color: colors.textSecondary, marginHorizontal: spacing.large, marginBottom: spacing.medium },
+  namazCard: { marginHorizontal: spacing.large, marginBottom: spacing.medium, padding: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: GOLD_BORDER, backgroundColor: GOLD_SOFT, ...CARD_SHADOW },
+  namazCardHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.small, marginBottom: spacing.small },
+  namazCardTitle: { fontSize: 15, fontWeight: '800', color: GOLD_TEXT },
+  namazRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: GOLD_BORDER },
+  namazRowLabel: { fontSize: 14, fontWeight: '800', color: GOLD_TEXT },
+  namazRowRange: { fontSize: 14, fontWeight: '700', color: colors.text },
+  namazCardNote: { fontSize: 13, lineHeight: 18, color: colors.textSecondary, marginTop: spacing.small },
+  namazEditLink: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', marginTop: spacing.xsmall },
+  namazEditLinkText: { fontSize: 14, fontWeight: '800', color: colors.brand },
   loadErrorContainer: { alignItems: 'center', marginBottom: spacing.small },
-  profileLinkButton: { alignSelf: 'center', minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.xlarge, paddingVertical: 13, marginBottom: spacing.medium, borderRadius: radius.control, backgroundColor: colors.brand },
+  profileLinkButton: { alignSelf: 'flex-start', minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.xlarge, paddingVertical: 13, marginTop: spacing.medium, borderRadius: radius.control, backgroundColor: colors.brand },
   profileLinkText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
   prayerError: { fontSize: 13, lineHeight: 18, color: colors.danger, textAlign: 'center', marginHorizontal: spacing.large, marginBottom: spacing.medium },
-  dateInfo: { backgroundColor: colors.surface, marginHorizontal: spacing.large, padding: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, marginBottom: spacing.large, ...CARD_SHADOW },
-  todayLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 1.2, color: colors.brand, marginBottom: spacing.xsmall },
-  currentDay: { fontSize: 16, color: colors.text, fontWeight: '800' },
-  sectionTitle: { fontSize: 17, fontWeight: '800', color: colors.text, marginHorizontal: spacing.large, marginBottom: spacing.medium },
+  sectionTitle: { fontSize: 17, fontWeight: '800', color: colors.text, marginHorizontal: spacing.large, marginTop: spacing.small, marginBottom: spacing.medium },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.medium, marginHorizontal: spacing.large, marginBottom: spacing.medium, padding: spacing.medium, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.small },
   legendSwatch: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: radius.small, borderWidth: 1 },
@@ -479,21 +567,30 @@ const styles = StyleSheet.create({
   legendNamaz: { backgroundColor: GOLD_SOFT, borderColor: GOLD },
   legendCheck: { color: colors.surface, fontSize: 14, fontWeight: '800' },
   legendText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
-  table: { marginHorizontal: spacing.large, marginBottom: spacing.large, backgroundColor: colors.surface, borderRadius: radius.surface, overflow: 'hidden', borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW },
-  tableRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: BORDER_SOFT },
-  timeColumn: { width: 84, backgroundColor: colors.surfaceAlt },
-  dayColumn: { width: 72, alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.medium, backgroundColor: colors.successSoft },
-  tableHeader: { fontSize: 13, fontWeight: '800', color: colors.text, textAlign: 'center', paddingVertical: spacing.small },
-  dayFull: { fontSize: 10, color: colors.muted, marginTop: 2 },
-  todayBadge: { fontSize: 9, fontWeight: '800', color: colors.surface, marginTop: spacing.xsmall, backgroundColor: GOLD, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill, overflow: 'hidden' },
-  timeCell: { fontSize: 12, fontWeight: '700', color: colors.textSecondary, textAlign: 'center', textAlignVertical: 'center', paddingVertical: spacing.large },
-  slotCell: { width: 72, minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.small, borderLeftWidth: 1, borderLeftColor: BORDER_SOFT, backgroundColor: colors.surface },
-  slotSelected: { backgroundColor: colors.brand },
-  slotPrayerBlocked: { backgroundColor: GOLD_SOFT, borderLeftColor: GOLD_BORDER, opacity: 1 },
-  slotText: { fontSize: 18, fontWeight: '800', color: colors.brand },
-  slotTextSelected: { color: colors.surface },
-  slotTextPrayerBlocked: { color: GOLD_TEXT, fontSize: 11, fontWeight: '800', marginTop: 2, textAlign: 'center' },
-  slotTextPrayerSub: { color: GOLD_TEXT, fontSize: 9, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
+  dayTabs: { flexDirection: 'row', gap: spacing.small, paddingHorizontal: spacing.large, paddingBottom: spacing.xsmall, marginBottom: spacing.medium },
+  dayTab: { width: 72, minHeight: 72, alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: spacing.small, paddingHorizontal: spacing.xsmall, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, ...CARD_SHADOW },
+  dayTabActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  dayTabLabel: { fontSize: 15, fontWeight: '800', color: colors.text },
+  dayTabLabelActive: { color: colors.surface },
+  todayBadge: { fontSize: 9, fontWeight: '800', color: colors.surface, backgroundColor: GOLD, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill, overflow: 'hidden' },
+  todayBadgeActive: { backgroundColor: 'rgba(255,255,255,0.28)' },
+  dayTabCount: { fontSize: 10, fontWeight: '700', color: colors.muted },
+  dayTabCountActive: { color: HERO_SOFT_TEXT },
+  dayHeadingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.small, marginHorizontal: spacing.large, marginBottom: spacing.medium },
+  dayHeading: { fontSize: 16, fontWeight: '800', color: colors.text },
+  dayHeadingToday: { fontSize: 10, fontWeight: '800', color: colors.surface, backgroundColor: GOLD, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, overflow: 'hidden' },
+  dayHeadingCount: { fontSize: 12, fontWeight: '700', color: colors.muted, marginLeft: 'auto' },
+  slotGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small, marginHorizontal: spacing.large, marginBottom: spacing.large },
+  slotChip: { width: '31%', minHeight: 66, alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: spacing.small, paddingHorizontal: 4, borderRadius: radius.control, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, ...CARD_SHADOW },
+  slotChipSelected: { backgroundColor: colors.brand, borderColor: colors.brand },
+  slotChipNamaz: { backgroundColor: GOLD_SOFT, borderColor: GOLD },
+  slotChipTime: { fontSize: 12, fontWeight: '800', color: colors.text, textAlign: 'center' },
+  slotChipTimeSelected: { color: colors.surface },
+  slotChipTimeNamaz: { color: GOLD_TEXT },
+  slotChipStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  slotChipStatus: { fontSize: 10, fontWeight: '600', color: colors.muted },
+  slotChipStatusSelected: { fontSize: 10, fontWeight: '800', color: colors.surface },
+  slotChipStatusNamaz: { fontSize: 10, fontWeight: '800', color: GOLD_TEXT },
   statsContainer: { backgroundColor: colors.brandSoft, marginHorizontal: spacing.large, padding: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, marginBottom: spacing.large },
   statsText: { fontSize: 14, color: HERO, fontWeight: '800', textAlign: 'center' },
   saveButton: { backgroundColor: colors.brand, marginHorizontal: spacing.large, marginBottom: spacing.large, minHeight: 52, padding: 15, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', ...CARD_SHADOW },

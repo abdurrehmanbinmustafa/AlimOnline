@@ -5,6 +5,7 @@ const {
   hasAnyPrayerTime,
   prayerAtTime,
   slotOverlapsPrayer,
+  blockedSlotsForPrayerTimes,
   to24HourTime,
   formatTime12Hour,
   formatPrayerRange,
@@ -158,6 +159,49 @@ describe('prayer time ranges', () => {
     expect(slotOverlapsPrayer(covering, '21:00')).toMatchObject({ key: 'isha' });
     expect(slotOverlapsPrayer(covering, '22:00')).toBeNull();
     expect(slotOverlapsPrayer(null, '05:00')).toBeNull();
+  });
+
+  it('maps every blocked availability slot to its prayer', () => {
+    const slots = Array.from({ length: 24 }, (_, hour) =>
+      `${String(hour).padStart(2, '0')}:00`,
+    );
+    const blocked = blockedSlotsForPrayerTimes(sample, slots);
+    // Exact ranges block only their own slot.
+    expect(blocked['05:00']).toMatchObject({ key: 'fajr', label: 'Fajr' });
+    expect(blocked['13:00']).toMatchObject({ key: 'zuhr', label: 'Zuhr' });
+    // Maghrib 18:30-19:15 partially overlaps both hourly slots.
+    expect(blocked['18:00']).toMatchObject({ key: 'maghrib' });
+    expect(blocked['19:00']).toMatchObject({ key: 'maghrib' });
+    // Free slots are absent from the map.
+    expect(Object.keys(blocked).sort()).toEqual([
+      '05:00',
+      '13:00',
+      '18:00',
+      '19:00',
+    ]);
+    expect(blocked['09:00']).toBeUndefined();
+    expect(blocked['06:00']).toBeUndefined();
+  });
+
+  it('blocks both slots a partial-hour namaz range touches', () => {
+    const blocked = blockedSlotsForPrayerTimes(
+      { asr: { start: '16:30:00', end: '17:30:00' } },
+      ['15:00', '16:00', '17:00', '18:00'],
+    );
+    expect(Object.keys(blocked).sort()).toEqual(['16:00', '17:00']);
+    expect(blocked['16:00']).toMatchObject({ key: 'asr', label: 'Asr' });
+    expect(blocked['17:00']).toMatchObject({ key: 'asr', label: 'Asr' });
+  });
+
+  it('blocks nothing when namaz times are unset or half-filled', () => {
+    const slots = ['05:00', '13:00', '20:00'];
+    expect(blockedSlotsForPrayerTimes(null, slots)).toEqual({});
+    expect(blockedSlotsForPrayerTimes({}, slots)).toEqual({});
+    expect(
+      blockedSlotsForPrayerTimes({ fajr: { start: '05:00:00' } }, slots),
+    ).toEqual({});
+    expect(blockedSlotsForPrayerTimes(sample, [])).toEqual({});
+    expect(blockedSlotsForPrayerTimes(sample, null)).toEqual({});
   });
 
   it('converts booking times to 24-hour HH:mm', () => {

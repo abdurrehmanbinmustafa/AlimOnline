@@ -327,6 +327,15 @@ export const availabilityApi = {
   getPrayerTimes: async (alimId) => {
     return request(`/api/availability/alim/${alimId}/prayer-times`);
   },
+  // Replaces all five namaz ranges (null clears a prayer) so a namaz
+  // selection in the profile is marked unavailable in Availability
+  // immediately, without waiting for a full profile save. Returns
+  // { alimId, prayerTimes }.
+  updatePrayerTimes: async (alimId, prayerTimes) => {
+    return request(`/api/availability/alim/${alimId}/prayer-times`, 'PUT', {
+      prayerTimes,
+    });
+  },
   saveAvailability: async (availabilityData) => {
     return request('/api/availability', 'POST', availabilityData);
   },
