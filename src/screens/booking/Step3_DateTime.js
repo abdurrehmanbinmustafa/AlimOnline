@@ -74,7 +74,7 @@ const Step3_Time = ({ navigation, route }) => {
       return;
     }
 
-    navigation.navigate('Step4_Review', {
+    navigation.navigate('Step4_NearbyAalims', {
       service,
       fiqh,
       location,

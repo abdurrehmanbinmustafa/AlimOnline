@@ -20,8 +20,8 @@ import RequestsScreen from '../screens/RequestsScreen';
 import Step1_FiqhSelection from '../screens/booking/Step1_FiqhSelection';
 import Step2_Location from '../screens/booking/Step2_Location';
 import Step3_DateTime from '../screens/booking/Step3_DateTime';
-import Step4_Review from '../screens/booking/Step4_Review';
-import Step5_NearbyAalims from '../screens/booking/Step5_NearbyAalims';
+import Step4_NearbyAalims from '../screens/booking/Step4_NearbyAalims';
+import Step5_ReviewConfirm from '../screens/booking/Step5_ReviewConfirm';
 import QuranTeachingScreen from '../screens/QuranTeachingScreen';
 import QuranTutorSearchScreen from '../screens/QuranTutorSearchScreen';
 import AlimTeachingAttendance from '../screens/alim/AlimTeachingAttendance';
@@ -99,10 +99,10 @@ const AppNavigator = () => {
             />
             <Stack.Screen name="Step2_Location" component={Step2_Location} />
             <Stack.Screen name="Step3_DateTime" component={Step3_DateTime} />
-            <Stack.Screen name="Step4_Review" component={Step4_Review} />
+            <Stack.Screen name="Step4_NearbyAalims" component={Step4_NearbyAalims} />
             <Stack.Screen
-              name="Step5_NearbyAalims"
-              component={Step5_NearbyAalims}
+              name="Step5_ReviewConfirm"
+              component={Step5_ReviewConfirm}
             />
           </Stack.Navigator>
         </NavigationContainer>
