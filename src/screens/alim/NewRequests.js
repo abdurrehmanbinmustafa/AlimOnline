@@ -1,18 +1,6 @@
-import { colors, radius, spacing, shadows } from '../../theme';
+import { colors, spacing } from '../../theme';
+import {preview, previewStyles} from './alimPreviewStyles';
 
-// Preview-design tokens; fallbacks keep this screen correct until the
-// upgraded theme (hero/gold/borderSoft + shadows) lands.
-const HERO = colors.hero || '#0B4D33';
-const GOLD = colors.gold || '#E8A13A';
-const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
-const HERO_SOFT_TEXT = '#BFE3CF';
-const CARD_SHADOW = (shadows && shadows.card) || {
-  shadowColor: colors.shadow,
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.08,
-  shadowRadius: 8,
-  elevation: 2,
-};
 
 import React, { useState, useContext, useCallback, useRef } from 'react';
 import {
@@ -134,10 +122,7 @@ const RequestCard = ({ request, onAccept, onReject, processing }) => {
           {processing ? (
             <ActivityIndicator size="small" color={colors.surface} />
           ) : (
-            <>
-              <Text style={styles.buttonIcon}>✓</Text>
-              <Text style={styles.acceptText}>Accept</Text>
-            </>
+            <Text style={styles.acceptText}>Accept</Text>
           )}
         </TouchableOpacity>
 
@@ -148,7 +133,6 @@ const RequestCard = ({ request, onAccept, onReject, processing }) => {
           accessibilityRole="button"
           accessibilityLabel={`Reject request from ${customerName}`}
         >
-          <Text style={styles.rejectIcon}>✗</Text>
           <Text style={styles.rejectText}>Reject</Text>
         </TouchableOpacity>
       </View>
@@ -230,23 +214,16 @@ const NewRequestsScreen = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.container}>
       {/* Header */}
-      <View style={styles.topBar}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
-          <MaterialCommunityIcons name="arrow-left" size={20} color={colors.surface} />
-        </TouchableOpacity>
-
-        <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>ALIM WORKSPACE</Text>
+      <View style={styles.headerBlock}>
+        <View style={styles.headerTitleRow}>
+          <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
+            <MaterialCommunityIcons name="chevron-left" size={28} color={preview.text} />
+          </TouchableOpacity>
           <Text style={styles.title}>New Requests</Text>
-          <Text style={styles.subtitle}>
-            {loading ? 'Loading...' : `${requests.length} pending requests`}
-          </Text>
         </View>
-        {!loading && requests.length > 0 ? (
-          <View style={styles.countBadge}>
-            <Text style={styles.countBadgeText}>{requests.length}</Text>
-          </View>
-        ) : null}
+        <Text style={styles.subtitle}>
+          {loading ? 'Loading...' : `${requests.length} pending requests`}
+        </Text>
       </View>
 
       {/* List */}
@@ -271,7 +248,6 @@ const NewRequestsScreen = ({ navigation }) => {
           </View>
         ) : requests.length === 0 && !loadError ? (
           <View style={styles.emptyContainer}>
-            <View style={styles.emptyIcon}><MaterialCommunityIcons name="inbox-outline" size={30} color={colors.brand} /></View>
             <Text style={styles.emptyTitle}>No Pending Requests</Text>
             <Text style={styles.emptyText}>
               You don't have any pending requests at the moment.
@@ -298,45 +274,39 @@ const NewRequestsScreen = ({ navigation }) => {
 
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.canvas, paddingHorizontal: spacing.large },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium, marginTop: spacing.medium, marginBottom: spacing.large, padding: spacing.large, borderRadius: radius.surface, backgroundColor: HERO, ...CARD_SHADOW },
-  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.16)' },
-  headerCopy: { flex: 1, minWidth: 0 },
-  eyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
-  title: { fontSize: 20, lineHeight: 25, fontWeight: '800', color: colors.surface, marginTop: 2 },
-  subtitle: { fontSize: 12, color: HERO_SOFT_TEXT, marginTop: 2 },
-  countBadge: { minWidth: 28, height: 28, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, borderRadius: radius.pill, backgroundColor: GOLD },
-  countBadgeText: { color: colors.surface, fontSize: 13, fontWeight: '800' },
-  card: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, padding: spacing.large, marginBottom: spacing.medium, ...CARD_SHADOW },
+  container: { flex: 1, backgroundColor: preview.canvas, paddingHorizontal: preview.screenPaddingHorizontal },
+  headerBlock: {...previewStyles.headerBlock},
+  headerTitleRow: {...previewStyles.headerTitleRow},
+  backButton: {...previewStyles.backButton},
+  title: {...previewStyles.headerTitle},
+  subtitle: {...previewStyles.headerSubtitle},
+  card: {...previewStyles.card},
   headerRow: { flexDirection: 'row', alignItems: 'center' },
-  customerInfo: { flex: 1, marginLeft: spacing.medium },
-  avatar: { width: 52, height: 52, borderRadius: radius.pill, backgroundColor: colors.brand, justifyContent: 'center', alignItems: 'center' },
-  avatarText: { color: colors.surface, fontWeight: '800', fontSize: 16 },
+  customerInfo: { flex: 1, minWidth: 0, marginLeft: spacing.medium },
+  avatar: {...previewStyles.avatar},
+  avatarText: {...previewStyles.avatarText},
   name: { fontWeight: '800', fontSize: 16, color: colors.text },
-  tag: { backgroundColor: colors.brandSoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, marginTop: 5, alignSelf: 'flex-start' },
-  tagText: { fontSize: 11, fontWeight: '700', color: colors.brand },
-  divider: { height: 1, backgroundColor: BORDER_SOFT, marginVertical: spacing.medium },
-  detailRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.small, gap: spacing.medium },
-  detailIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: radius.small, backgroundColor: colors.successSoft },
-  detailText: { fontSize: 14, lineHeight: 19, color: colors.textSecondary, flex: 1 },
-  buttonRow: { flexDirection: 'row', marginTop: spacing.medium, gap: spacing.medium },
-  acceptBtn: { flexDirection: 'row', backgroundColor: colors.brand, minHeight: 52, padding: 15, borderRadius: radius.control, flex: 1, justifyContent: 'center', alignItems: 'center' },
-  buttonIcon: { fontSize: 16, color: colors.surface, marginRight: 5, fontWeight: '800' },
-  rejectBtn: { flexDirection: 'row', borderWidth: 1, borderColor: colors.dangerSoft, backgroundColor: colors.dangerSoft, minHeight: 52, padding: 15, borderRadius: radius.control, flex: 1, justifyContent: 'center', alignItems: 'center' },
-  rejectIcon: { fontSize: 16, color: colors.danger, marginRight: 5, fontWeight: '800' },
-  acceptText: { color: colors.surface, fontSize: 15, fontWeight: '800' },
-  rejectText: { color: colors.danger, fontSize: 15, fontWeight: '800' },
+  tag: {...previewStyles.tag},
+  tagText: {...previewStyles.tagText},
+  divider: { height: 1, backgroundColor: preview.divider, marginVertical: spacing.medium },
+  detailRow: {...previewStyles.detailRow},
+  detailIcon: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  detailText: {...previewStyles.detailText},
+  buttonRow: { flexDirection: 'row', marginTop: spacing.medium, gap: 10 },
+  acceptBtn: {...previewStyles.primaryButton, flex: 1},
+  rejectBtn: {...previewStyles.rejectButton, flex: 1},
+  acceptText: {...previewStyles.primaryButtonText},
+  rejectText: {...previewStyles.rejectButtonText},
   buttonDisabled: { opacity: 0.55 },
-  errorContainer: { alignItems: 'center', padding: spacing.xlarge, marginBottom: spacing.medium, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.dangerSoft, backgroundColor: colors.surface },
+  errorContainer: {...previewStyles.card, alignItems: 'center'},
   errorText: { color: colors.danger, fontSize: 14, lineHeight: 19, textAlign: 'center' },
-  retryBtn: { marginTop: spacing.medium, minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.xlarge, paddingVertical: 13, borderRadius: radius.control, backgroundColor: colors.brand },
-  retryText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  retryBtn: {...previewStyles.primaryButton, marginTop: 14, alignSelf: 'stretch'},
+  retryText: {...previewStyles.primaryButtonText},
   loadingContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 56 },
   loadingText: { marginTop: spacing.medium, color: colors.muted, fontSize: 14 },
-  emptyContainer: { alignItems: 'center', padding: spacing.xlarge, marginBottom: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, ...CARD_SHADOW },
-  emptyIcon: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.brandSoft, marginBottom: spacing.large },
-  emptyTitle: { fontSize: 17, fontWeight: '800', color: colors.text, marginBottom: spacing.small, textAlign: 'center' },
-  emptyText: { fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center' },
+  emptyContainer: {...previewStyles.card, alignItems: 'center'},
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: preview.text, textAlign: 'center' },
+  emptyText: { fontSize: 13, lineHeight: 18, color: preview.muted, textAlign: 'center', marginTop: 2 },
 });
 
 export default NewRequestsScreen;

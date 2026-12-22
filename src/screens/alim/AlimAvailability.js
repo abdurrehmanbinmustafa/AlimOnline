@@ -1,21 +1,6 @@
-import { colors, radius, spacing, shadows } from '../../theme';
+import { colors, radius, spacing } from '../../theme';
+import {preview, previewStyles} from './alimPreviewStyles';
 
-// Preview-design tokens; fallbacks keep this screen correct until the
-// upgraded theme (hero/gold/borderSoft + shadows) lands.
-const HERO = colors.hero || '#0B4D33';
-const GOLD = colors.gold || '#E8A13A';
-const GOLD_SOFT = '#FBF0DC';
-const GOLD_BORDER = '#F0D9AE';
-const GOLD_TEXT = '#7A5210';
-const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
-const HERO_SOFT_TEXT = '#BFE3CF';
-const CARD_SHADOW = (shadows && shadows.card) || {
-  shadowColor: colors.shadow,
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.08,
-  shadowRadius: 8,
-  elevation: 2,
-};
 
 import React, { useState, useContext, useEffect, useCallback, useRef } from 'react';
 import {
@@ -251,19 +236,17 @@ const AlimAvailability = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={HERO} barStyle="light-content" />
+      <StatusBar backgroundColor={preview.canvas} barStyle="dark-content" />
 
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
-            <MaterialCommunityIcons name="arrow-left" size={20} color={colors.surface} />
-          </TouchableOpacity>
-          <View style={styles.headerCopy}>
-            <Text style={styles.eyebrow}>ALIM WORKSPACE</Text>
+        <View style={styles.headerBlock}>
+          <View style={styles.headerTitleRow}>
+            <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
+              <MaterialCommunityIcons name="chevron-left" size={28} color={preview.text} />
+            </TouchableOpacity>
             <Text style={styles.headerTitle}>Set Availability</Text>
           </View>
-          <View style={styles.headerSpacer} />
         </View>
 
         {loading ? (
@@ -284,7 +267,7 @@ const AlimAvailability = ({ navigation }) => {
             {/* Namaz summary */}
             <View style={styles.namazCard}>
               <View style={styles.namazCardHeader}>
-                <MaterialCommunityIcons name="moon-waning-crescent" size={18} color={GOLD_TEXT} />
+                <MaterialCommunityIcons name="moon-waning-crescent" size={18} color={preview.namazText} />
                 <Text style={styles.namazCardTitle}>
                   Namaz time — not available
                 </Text>
@@ -374,7 +357,7 @@ const AlimAvailability = ({ navigation }) => {
               </View>
               <View style={styles.legendItem}>
                 <View style={[styles.legendSwatch, styles.legendNamaz]}>
-                  <MaterialCommunityIcons name="moon-waning-crescent" size={13} color={GOLD_TEXT} />
+                  <MaterialCommunityIcons name="moon-waning-crescent" size={13} color={preview.namazText} />
                 </View>
                 <Text style={styles.legendText}>Namaz — blocked</Text>
               </View>
@@ -481,7 +464,7 @@ const AlimAvailability = ({ navigation }) => {
                     </Text>
                     {blockedPrayer ? (
                       <View style={styles.slotChipStatusRow}>
-                        <MaterialCommunityIcons name="moon-waning-crescent" size={12} color={GOLD_TEXT} />
+                        <MaterialCommunityIcons name="moon-waning-crescent" size={12} color={preview.namazText} />
                         <Text style={styles.slotChipStatusNamaz}>
                           {blockedPrayer.label} · Namaz
                         </Text>
@@ -534,68 +517,66 @@ const AlimAvailability = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.canvas },
+  container: { flex: 1, backgroundColor: preview.canvas },
   centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 100, gap: spacing.medium },
   loadingText: { fontSize: 15, color: colors.muted },
-  header: { backgroundColor: HERO, flexDirection: 'row', alignItems: 'center', gap: spacing.medium, paddingHorizontal: spacing.large, paddingVertical: spacing.large },
-  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.16)' },
-  headerCopy: { flex: 1 },
-  eyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
-  headerTitle: { color: colors.surface, fontSize: 20, lineHeight: 25, fontWeight: '800', marginTop: 2 },
-  headerSpacer: { width: 44 },
-  subtitle: { fontSize: 17, fontWeight: '800', color: colors.text, marginHorizontal: spacing.large, marginTop: spacing.large, marginBottom: spacing.xsmall },
-  introText: { fontSize: 13, lineHeight: 19, color: colors.textSecondary, marginHorizontal: spacing.large, marginBottom: spacing.medium },
-  namazCard: { marginHorizontal: spacing.large, marginBottom: spacing.medium, padding: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: GOLD_BORDER, backgroundColor: GOLD_SOFT, ...CARD_SHADOW },
+  headerBlock: {...previewStyles.headerBlock, paddingHorizontal: preview.screenPaddingHorizontal, marginBottom: 0},
+  headerTitleRow: {...previewStyles.headerTitleRow},
+  backButton: {...previewStyles.backButton},
+  headerTitle: {...previewStyles.headerTitle},
+  subtitle: { fontSize: 17, fontWeight: '800', color: preview.text, marginHorizontal: preview.screenPaddingHorizontal, marginTop: 8, marginBottom: 2 },
+  introText: { fontSize: 13, lineHeight: 18, color: preview.muted, marginHorizontal: preview.screenPaddingHorizontal, marginBottom: spacing.medium },
+  namazCard: { marginHorizontal: preview.screenPaddingHorizontal, marginBottom: 10, padding: 16, borderRadius: preview.cardRadius, borderWidth: 1, borderColor: preview.namazBorder, backgroundColor: preview.namazBackground },
   namazCardHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.small, marginBottom: spacing.small },
-  namazCardTitle: { fontSize: 15, fontWeight: '800', color: GOLD_TEXT },
-  namazRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: GOLD_BORDER },
-  namazRowLabel: { fontSize: 14, fontWeight: '800', color: GOLD_TEXT },
-  namazRowRange: { fontSize: 14, fontWeight: '700', color: colors.text },
+  namazCardTitle: { fontSize: 15, fontWeight: '800', color: preview.namazText },
+  namazRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: preview.namazBorder },
+  namazRowLabel: { fontSize: 14, color: preview.text },
+  namazRowRange: { fontSize: 14, fontWeight: '700', color: preview.namazText },
   namazCardNote: { fontSize: 13, lineHeight: 18, color: colors.textSecondary, marginTop: spacing.small },
   namazEditLink: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', marginTop: spacing.xsmall },
-  namazEditLinkText: { fontSize: 14, fontWeight: '800', color: colors.brand },
+  namazEditLinkText: { fontSize: 14, fontWeight: '700', color: preview.brand },
   loadErrorContainer: { alignItems: 'center', marginBottom: spacing.small },
-  profileLinkButton: { alignSelf: 'flex-start', minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.xlarge, paddingVertical: 13, marginTop: spacing.medium, borderRadius: radius.control, backgroundColor: colors.brand },
-  profileLinkText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
-  prayerError: { fontSize: 13, lineHeight: 18, color: colors.danger, textAlign: 'center', marginHorizontal: spacing.large, marginBottom: spacing.medium },
-  sectionTitle: { fontSize: 17, fontWeight: '800', color: colors.text, marginHorizontal: spacing.large, marginTop: spacing.small, marginBottom: spacing.medium },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.medium, marginHorizontal: spacing.large, marginBottom: spacing.medium, padding: spacing.medium, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface },
+  profileLinkButton: {...previewStyles.primaryButton, alignSelf: 'stretch', marginTop: 14},
+  profileLinkText: {...previewStyles.primaryButtonText},
+  prayerError: { fontSize: 13, lineHeight: 18, color: colors.danger, textAlign: 'center', marginHorizontal: preview.screenPaddingHorizontal, marginBottom: spacing.medium },
+  sectionTitle: { fontSize: 18, fontWeight: '800', color: preview.text, marginHorizontal: preview.screenPaddingHorizontal, marginTop: 18, marginBottom: 10 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginHorizontal: preview.screenPaddingHorizontal, marginBottom: 10, paddingHorizontal: 14, paddingVertical: 12, borderRadius: preview.cardRadius, borderWidth: 1, borderColor: preview.border, backgroundColor: preview.surface },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.small },
-  legendSwatch: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: radius.small, borderWidth: 1 },
+  legendSwatch: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1 },
   legendAvailable: { backgroundColor: colors.brand, borderColor: colors.brand },
-  legendFree: { backgroundColor: colors.surface, borderColor: BORDER_SOFT },
-  legendNamaz: { backgroundColor: GOLD_SOFT, borderColor: GOLD },
+  legendFree: { backgroundColor: colors.surface, borderColor: preview.border },
+  legendNamaz: { backgroundColor: preview.namazBackground, borderColor: preview.gold },
   legendCheck: { color: colors.surface, fontSize: 14, fontWeight: '800' },
-  legendText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
-  dayTabs: { flexDirection: 'row', gap: spacing.small, paddingHorizontal: spacing.large, paddingBottom: spacing.xsmall, marginBottom: spacing.medium },
-  dayTab: { width: 72, minHeight: 72, alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: spacing.small, paddingHorizontal: spacing.xsmall, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, ...CARD_SHADOW },
+  legendText: { fontSize: 12, fontWeight: '600', color: '#425248' },
+  dayTabs: { flexDirection: 'row', gap: spacing.small, paddingHorizontal: preview.screenPaddingHorizontal, paddingTop: 2, paddingBottom: spacing.small, marginBottom: 6 },
+  dayTab: { width: 68, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 4, borderRadius: preview.cardRadius, borderWidth: 1, borderColor: preview.border, backgroundColor: preview.surface, shadowColor: '#143B2A', shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   dayTabActive: { backgroundColor: colors.brand, borderColor: colors.brand },
   dayTabLabel: { fontSize: 15, fontWeight: '800', color: colors.text },
   dayTabLabelActive: { color: colors.surface },
-  todayBadge: { fontSize: 9, fontWeight: '800', color: colors.surface, backgroundColor: GOLD, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill, overflow: 'hidden' },
+  todayBadge: { fontSize: 9, fontWeight: '800', color: preview.surface, backgroundColor: preview.gold, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill, overflow: 'hidden', marginTop: 3 },
   todayBadgeActive: { backgroundColor: 'rgba(255,255,255,0.28)' },
-  dayTabCount: { fontSize: 10, fontWeight: '700', color: colors.muted },
-  dayTabCountActive: { color: HERO_SOFT_TEXT },
-  dayHeadingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.small, marginHorizontal: spacing.large, marginBottom: spacing.medium },
+  dayTabCount: { fontSize: 10, fontWeight: '700', color: preview.muted, marginTop: 3 },
+  dayTabCountActive: { color: '#BFE3CF' },
+  dayHeadingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.small, marginHorizontal: preview.screenPaddingHorizontal, marginTop: 8, marginBottom: 10 },
   dayHeading: { fontSize: 16, fontWeight: '800', color: colors.text },
-  dayHeadingToday: { fontSize: 10, fontWeight: '800', color: colors.surface, backgroundColor: GOLD, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, overflow: 'hidden' },
-  dayHeadingCount: { fontSize: 12, fontWeight: '700', color: colors.muted, marginLeft: 'auto' },
-  slotGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small, marginHorizontal: spacing.large, marginBottom: spacing.large },
-  slotChip: { width: '31%', minHeight: 66, alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: spacing.small, paddingHorizontal: 4, borderRadius: radius.control, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, ...CARD_SHADOW },
+  dayHeadingToday: { fontSize: 10, fontWeight: '800', color: colors.surface, backgroundColor: preview.gold, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, overflow: 'hidden' },
+  dayHeadingCount: { fontSize: 12, fontWeight: '700', color: preview.muted, marginLeft: 'auto' },
+  slotGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small, marginHorizontal: preview.screenPaddingHorizontal, marginBottom: spacing.medium },
+  slotChip: { width: '31%', minHeight: 66, alignItems: 'center', justifyContent: 'center', paddingVertical: 9, paddingHorizontal: 4, borderRadius: preview.buttonRadius, borderWidth: 1, borderColor: preview.border, backgroundColor: preview.surface, shadowColor: '#143B2A', shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   slotChipSelected: { backgroundColor: colors.brand, borderColor: colors.brand },
-  slotChipNamaz: { backgroundColor: GOLD_SOFT, borderColor: GOLD },
+  slotChipNamaz: { backgroundColor: preview.namazBackground, borderColor: preview.gold },
   slotChipTime: { fontSize: 12, fontWeight: '800', color: colors.text, textAlign: 'center' },
   slotChipTimeSelected: { color: colors.surface },
-  slotChipTimeNamaz: { color: GOLD_TEXT },
+  slotChipTimeNamaz: { color: preview.namazText },
   slotChipStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  slotChipStatus: { fontSize: 10, fontWeight: '600', color: colors.muted },
-  slotChipStatusSelected: { fontSize: 10, fontWeight: '800', color: colors.surface },
-  slotChipStatusNamaz: { fontSize: 10, fontWeight: '800', color: GOLD_TEXT },
-  statsContainer: { backgroundColor: colors.brandSoft, marginHorizontal: spacing.large, padding: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, marginBottom: spacing.large },
-  statsText: { fontSize: 14, color: HERO, fontWeight: '800', textAlign: 'center' },
-  saveButton: { backgroundColor: colors.brand, marginHorizontal: spacing.large, marginBottom: spacing.large, minHeight: 52, padding: 15, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', ...CARD_SHADOW },
+  slotChipStatus: { fontSize: 10, fontWeight: '600', color: preview.muted, marginTop: 4 },
+  slotChipStatusSelected: { fontSize: 10, fontWeight: '800', color: preview.surface, marginTop: 4 },
+  slotChipStatusNamaz: { fontSize: 10, fontWeight: '800', color: preview.namazText, marginTop: 4 },
+  statsContainer: {...previewStyles.card, marginHorizontal: preview.screenPaddingHorizontal, alignItems: 'center'},
+  statsText: { fontSize: 16, color: preview.text, fontWeight: '800', textAlign: 'center' },
+  saveButton: {...previewStyles.primaryButton, marginHorizontal: preview.screenPaddingHorizontal, marginTop: 4, marginBottom: 20},
   saveButtonDisabled: { opacity: 0.55 },
-  saveButtonText: { color: colors.surface, fontSize: 16, fontWeight: '800' },
+  saveButtonText: {...previewStyles.primaryButtonText},
 });
 
 export default AlimAvailability;

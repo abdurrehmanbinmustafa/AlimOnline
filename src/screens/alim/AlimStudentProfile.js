@@ -1,17 +1,6 @@
-import { colors, radius, spacing, shadows } from '../../theme';
+import { colors, spacing } from '../../theme';
+import {preview, previewStyles} from './alimPreviewStyles';
 
-// Preview-design tokens; fallbacks keep this screen correct until the
-// upgraded theme (hero/gold/borderSoft + shadows) lands.
-const HERO = colors.hero || '#0B4D33';
-const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
-const HERO_SOFT_TEXT = '#BFE3CF';
-const CARD_SHADOW = (shadows && shadows.card) || {
-  shadowColor: colors.shadow,
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.08,
-  shadowRadius: 8,
-  elevation: 2,
-};
 
 import React, { useCallback, useContext, useRef, useState } from 'react';
 import {
@@ -152,16 +141,15 @@ const AlimStudentProfile = ({ navigation, route }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={HERO} barStyle="light-content" />
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
-          <MaterialCommunityIcons name="arrow-left" size={20} color={colors.surface} />
-        </TouchableOpacity>
-        <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>QURAN TEACHING</Text>
+      <StatusBar backgroundColor={preview.canvas} barStyle="dark-content" />
+      <View style={styles.headerBlock}>
+        <View style={styles.headerTitleRow}>
+          <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
+            <MaterialCommunityIcons name="chevron-left" size={28} color={preview.text} />
+          </TouchableOpacity>
           <Text style={styles.title}>Student Profile</Text>
-          <Text style={styles.subtitle}>Quran learning details</Text>
         </View>
+        <Text style={styles.subtitle}>Quran learning details · ruku-wise</Text>
       </View>
 
       {loading ? (
@@ -188,28 +176,15 @@ const AlimStudentProfile = ({ navigation, route }) => {
               <Text style={styles.avatarText}>{getInitials(profile?.fullName || studentName)}</Text>
             </View>
             <Text style={styles.name}>{profile?.fullName || studentName || 'Student'}</Text>
+            <View style={styles.studentBadge}>
+              <Text style={styles.studentBadgeText}>Quran Teaching student</Text>
+            </View>
             {profile?.phoneNumber ? <Text style={styles.contact}>{profile.phoneNumber}</Text> : null}
             {profile?.city ? <Text style={styles.contact}>{profile.city}</Text> : null}
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Last completed lesson</Text>
-            {lastCompletedLesson ? (
-              <>
-                <Text style={styles.detailValue}>{formatDate(lastCompletedLesson.appointmentDate)}</Text>
-                <Text style={styles.detailCaption}>
-                  {lastCompletedLesson.attendanceStatus
-                    ? `Attendance: ${lastCompletedLesson.attendanceStatus}`
-                    : 'Attendance has not been marked'}
-                </Text>
-              </>
-            ) : (
-              <Text style={styles.emptyText}>No completed lesson has been recorded yet.</Text>
-            )}
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Ruku-wise Quran progress</Text>
+            <Text style={styles.progressEyebrow}>RUKU-WISE QURAN PROGRESS</Text>
             {rukuSummary ? (
               <>
                 <Text style={styles.currentLessonTitle}>
@@ -236,6 +211,7 @@ const AlimStudentProfile = ({ navigation, route }) => {
                 <View style={styles.rateLabelRow}>
                   <Text style={styles.detailCaption}>Quran progress</Text>
                   <Text style={styles.rateValue}>
+                    {rukuSummary.completedRukus} / {rukuSummary.totalRukus || TOTAL_RUKUS} rukus ·{' '}
                     {Number.isInteger(rukuSummary.percentComplete)
                       ? rukuSummary.percentComplete
                       : Number(rukuSummary.percentComplete || 0).toFixed(1)}%
@@ -271,12 +247,20 @@ const AlimStudentProfile = ({ navigation, route }) => {
                     <Text style={styles.statLabel}>Est. study days to complete</Text>
                   </View>
                 </View>
-                <Text style={styles.detailCaption}>
-                  Start {formatRukuDate(rukuSummary.startDate)} · Last lesson {formatRukuDate(rukuSummary.lastLessonDate)}
-                </Text>
-                <Text style={styles.detailCaption}>
-                  Estimated completion: {rukuSummary.isComplete ? 'Completed' : formatRukuDate(rukuSummary.expectedCompletionDate)}
-                </Text>
+                <View style={styles.dateRow}>
+                  <Text style={styles.dateLabel}>Start date</Text>
+                  <Text style={styles.dateValue}>{formatRukuDate(rukuSummary.startDate)}</Text>
+                </View>
+                <View style={styles.dateRow}>
+                  <Text style={styles.dateLabel}>Last lesson</Text>
+                  <Text style={styles.dateValue}>{formatRukuDate(rukuSummary.lastLessonDate)}</Text>
+                </View>
+                <View style={[styles.dateRow, styles.dateRowLast]}>
+                  <Text style={styles.dateLabel}>Estimated completion</Text>
+                  <Text style={styles.dateValue}>
+                    {rukuSummary.isComplete ? 'Completed' : formatRukuDate(rukuSummary.expectedCompletionDate)}
+                  </Text>
+                </View>
                 {estimateLabel(rukuSummary) ? (
                   <Text style={styles.estimateText}>{estimateLabel(rukuSummary)}</Text>
                 ) : null}
@@ -293,15 +277,29 @@ const AlimStudentProfile = ({ navigation, route }) => {
                     {markingRuku ? (
                       <ActivityIndicator color={colors.surface} />
                     ) : (
-                      <Text style={styles.markRukuText}>
-                        Mark ruku complete · Ruku {rukuSummary.currentRukuOverall}
-                      </Text>
+                      <Text style={styles.markRukuText}>Mark ruku complete</Text>
                     )}
                   </TouchableOpacity>
                 ) : null}
               </>
             ) : (
               <Text style={styles.emptyText}>No ruku progress has been recorded yet.</Text>
+            )}
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Last completed lesson</Text>
+            {lastCompletedLesson ? (
+              <>
+                <Text style={styles.detailValue}>{formatDate(lastCompletedLesson.appointmentDate)}</Text>
+                <Text style={styles.detailCaption}>
+                  {lastCompletedLesson.attendanceStatus
+                    ? `Attendance: ${lastCompletedLesson.attendanceStatus}`
+                    : 'Attendance has not been marked'}
+                </Text>
+              </>
+            ) : (
+              <Text style={styles.emptyText}>No completed lesson has been recorded yet.</Text>
             )}
           </View>
 
@@ -332,49 +330,55 @@ export default AlimStudentProfile;
 
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.canvas },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium, paddingHorizontal: spacing.large, paddingVertical: spacing.large, backgroundColor: HERO },
-  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.16)' },
-  headerCopy: { flex: 1 },
-  eyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
-  title: { color: colors.surface, fontSize: 20, lineHeight: 25, fontWeight: '800', marginTop: 2 },
-  subtitle: { color: HERO_SOFT_TEXT, fontSize: 12, marginTop: 2 },
+  container: { flex: 1, backgroundColor: preview.canvas },
+  headerBlock: {...previewStyles.headerBlock, paddingHorizontal: preview.screenPaddingHorizontal},
+  headerTitleRow: {...previewStyles.headerTitleRow},
+  backButton: {...previewStyles.backButton},
+  title: {...previewStyles.headerTitle},
+  subtitle: {...previewStyles.headerSubtitle},
   loading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  content: { padding: spacing.large, paddingBottom: spacing.xlarge },
-  profileCard: { alignItems: 'center', padding: spacing.xlarge, marginBottom: spacing.medium, backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW },
-  avatar: { width: 72, height: 72, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand, marginBottom: spacing.medium },
-  avatarText: { color: colors.surface, fontSize: 24, fontWeight: '800' },
-  name: { color: colors.text, fontSize: 21, fontWeight: '800', textAlign: 'center' },
-  contact: { color: colors.brand, backgroundColor: colors.brandSoft, fontSize: 13, fontWeight: '700', marginTop: spacing.small, paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, overflow: 'hidden' },
-  section: { padding: spacing.large, marginBottom: spacing.medium, backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW },
-  sectionTitle: { color: colors.brand, fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginBottom: spacing.medium },
+  content: { paddingHorizontal: preview.screenPaddingHorizontal, paddingBottom: 96 },
+  profileCard: {...previewStyles.card, alignItems: 'center'},
+  avatar: {...previewStyles.avatarLarge},
+  avatarText: {...previewStyles.avatarLargeText},
+  name: { color: preview.text, fontSize: 19, fontWeight: '800', textAlign: 'center', marginTop: 10, marginBottom: 2 },
+  studentBadge: {...previewStyles.badge, marginTop: 6},
+  studentBadgeText: {...previewStyles.badgeText},
+  contact: { color: preview.muted, fontSize: 13, lineHeight: 18, marginTop: 4, textAlign: 'center' },
+  section: {...previewStyles.card},
+  sectionTitle: { color: preview.text, fontSize: 17, fontWeight: '800', marginBottom: spacing.medium },
+  progressEyebrow: { color: preview.muted, fontSize: 13, lineHeight: 18 },
   detailValue: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  currentLessonTitle: { color: HERO, fontSize: 21, lineHeight: 29, fontWeight: '800' },
-  rukuOverallText: { color: colors.textSecondary, fontSize: 15.5, lineHeight: 22, fontWeight: '700', marginTop: 6 },
-  rateLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.medium },
-  rateValue: { color: HERO, fontSize: 15, fontWeight: '800' },
-  rateTrack: { height: 6, overflow: 'hidden', marginTop: 7, borderRadius: radius.pill, backgroundColor: colors.brandSoft },
-  rateFill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.brand },
-  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: spacing.medium, marginBottom: spacing.small },
-  statTile: { width: '48.5%', minHeight: 72, alignItems: 'center', justifyContent: 'center', borderRadius: radius.control, backgroundColor: colors.canvas, borderWidth: 1, borderColor: BORDER_SOFT, paddingHorizontal: 8, paddingVertical: 10 },
-  absentTile: { backgroundColor: colors.dangerSoft, borderColor: colors.dangerSoft },
-  statValue: { color: colors.text, fontSize: 20, fontWeight: '800' },
-  statLabel: { color: colors.muted, fontSize: 11, marginTop: 2, fontWeight: '600', textAlign: 'center' },
-  absentStat: { color: colors.danger },
-  estimateText: { color: HERO, fontSize: 14, fontWeight: '700', marginTop: spacing.small, lineHeight: 18 },
-  markedFeedback: { color: HERO, fontSize: 14.5, lineHeight: 21, fontWeight: '700', marginTop: spacing.medium, backgroundColor: colors.brandSoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden', alignSelf: 'flex-start' },
-  markRukuButton: { minHeight: 52, justifyContent: 'center', alignItems: 'center', padding: 15, marginTop: spacing.medium, borderRadius: radius.control, backgroundColor: colors.brand },
-  markRukuText: { color: colors.surface, fontSize: 16, fontWeight: '800', textAlign: 'center' },
+  currentLessonTitle: { color: preview.hero, fontSize: 24, lineHeight: 32, fontWeight: '800', marginTop: 6, marginBottom: 4 },
+  rukuOverallText: { color: '#234636', fontSize: 15.5, lineHeight: 23, fontWeight: '700' },
+  rateLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 9 },
+  rateValue: { color: preview.hero, fontSize: 16, fontWeight: '800' },
+  rateTrack: { height: 6, overflow: 'hidden', marginTop: 10, marginBottom: 18, borderRadius: 9, backgroundColor: preview.border },
+  rateFill: { height: '100%', backgroundColor: preview.brand },
+  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginBottom: 12 },
+  statTile: { width: '48.5%', minHeight: 86, borderRadius: preview.metricRadius, backgroundColor: preview.surface, borderWidth: 1, borderColor: preview.border, padding: spacing.medium },
+  absentTile: { backgroundColor: preview.surface },
+  statValue: { color: preview.text, fontSize: 23, lineHeight: 28, fontWeight: '800', marginTop: 4 },
+  statLabel: { color: preview.muted, fontSize: 11, lineHeight: 15, fontWeight: '600' },
+  absentStat: { color: preview.text },
+  estimateText: { color: preview.muted, fontSize: 13, lineHeight: 18, marginTop: spacing.small },
+  dateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.medium, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: preview.divider },
+  dateRowLast: { borderBottomWidth: 0 },
+  dateLabel: { color: preview.muted, fontSize: 13, lineHeight: 18 },
+  dateValue: { color: preview.text, fontSize: 14, fontWeight: '700', textAlign: 'right' },
+  markedFeedback: {...previewStyles.rukuFeedback},
+  markRukuButton: {...previewStyles.primaryButton, marginTop: 14},
+  markRukuText: {...previewStyles.primaryButtonText},
   buttonDisabled: { opacity: 0.45 },
-  detailCaption: { color: colors.muted, fontSize: 13, marginTop: 5 },
-  emptyText: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  lessonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.medium, paddingVertical: spacing.medium, borderTopWidth: 1, borderTopColor: BORDER_SOFT },
+  detailCaption: { color: preview.muted, fontSize: 13, lineHeight: 18 },
+  emptyText: { color: preview.muted, fontSize: 13, lineHeight: 18 },
+  lessonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.medium, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: preview.divider },
   lessonCopy: { flex: 1 },
-  lessonStatusBadge: { backgroundColor: colors.brandSoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill },
-  lessonStatus: { color: colors.brand, fontSize: 11, fontWeight: '800', textTransform: 'capitalize' },
-  messageContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xlarge, margin: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface },
+  lessonStatusBadge: {...previewStyles.badge},
+  lessonStatus: {...previewStyles.badgeText, textTransform: 'capitalize'},
+  messageContainer: {...previewStyles.card, alignItems: 'center', justifyContent: 'center', marginHorizontal: preview.screenPaddingHorizontal},
   errorText: { color: colors.danger, textAlign: 'center', fontSize: 15, lineHeight: 21 },
-  retryButton: { marginTop: spacing.large, minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.xlarge, paddingVertical: 13, borderRadius: radius.control, backgroundColor: colors.brand },
-  retryText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  retryButton: {...previewStyles.primaryButton, marginTop: 14, alignSelf: 'stretch'},
+  retryText: {...previewStyles.primaryButtonText},
 });
 

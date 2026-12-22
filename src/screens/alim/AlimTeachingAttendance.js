@@ -1,17 +1,6 @@
-import { colors, radius, spacing, shadows } from '../../theme';
+import { colors, spacing } from '../../theme';
+import {preview, previewStyles} from './alimPreviewStyles';
 
-// Preview-design tokens; fallbacks keep this screen correct until the
-// upgraded theme (hero/gold/borderSoft + shadows) lands.
-const HERO = colors.hero || '#0B4D33';
-const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
-const HERO_SOFT_TEXT = '#BFE3CF';
-const CARD_SHADOW = (shadows && shadows.card) || {
-  shadowColor: colors.shadow,
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.08,
-  shadowRadius: 8,
-  elevation: 2,
-};
 
 import React, { useCallback, useContext, useRef, useState } from 'react';
 import {
@@ -178,14 +167,25 @@ const AlimTeachingAttendance = ({ navigation }) => {
             </Text>
           </View>
           <View style={styles.lessonInfo}>
-          <Text style={styles.studentName}>{item.studentName || 'Student'}</Text>
-          <Text style={styles.lessonDate}>
-            {formatDate(item.appointmentDate)} · {formatTime(item.appointmentTime)}
-          </Text>
-          <Text style={styles.lessonStatus}>Lesson: {item.status || 'Scheduled'}</Text>
-          <Text style={styles.attendanceStatus}>
-            Attendance: {item.attendanceStatus || 'Not marked'}
-          </Text>
+            <Text style={styles.studentName}>{item.studentName || 'Student'}</Text>
+            <Text style={styles.lessonSummary}>
+              Quran Teaching · {item.status || 'Scheduled'}
+              {item.attendanceStatus
+                ? ` · Attendance: ${item.attendanceStatus}`
+                : ''}
+            </Text>
+            <Text style={styles.lessonDate}>
+              {formatDate(item.appointmentDate)} · {formatTime(item.appointmentTime)}
+            </Text>
+          </View>
+          <View style={styles.statusBadge}>
+            <Text style={styles.statusBadgeText}>
+              {attendance === 'present'
+                ? 'Present'
+                : attendance === 'absent'
+                  ? 'Absent'
+                  : item.status || 'Scheduled'}
+            </Text>
           </View>
         </View>
         <TouchableOpacity
@@ -242,13 +242,19 @@ const AlimTeachingAttendance = ({ navigation }) => {
           </Text>
         ) : null}
         {completed ? null : canComplete ? (
-          <TouchableOpacity
+          <>
+            <Text style={styles.rukuHint}>
+              Lesson complete + student Present ho to yahan "Mark ruku
+              complete" aayega.
+            </Text>
+            <TouchableOpacity
             style={styles.completeButton}
             onPress={() => completeLesson(item)}
             disabled={saving}
           >
-            <Text style={styles.completeButtonText}>{saving ? 'Saving...' : 'Mark lesson complete'}</Text>
-          </TouchableOpacity>
+              <Text style={styles.completeButtonText}>{saving ? 'Saving...' : 'Mark lesson complete'}</Text>
+            </TouchableOpacity>
+          </>
         ) : null}
       </View>
     );
@@ -256,16 +262,18 @@ const AlimTeachingAttendance = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={HERO} barStyle="light-content" />
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
-          <MaterialCommunityIcons name="arrow-left" size={20} color={colors.surface} />
-        </TouchableOpacity>
-        <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>ALIM WORKSPACE</Text>
+      <StatusBar backgroundColor={preview.canvas} barStyle="dark-content" />
+      <View style={styles.headerBlock}>
+        <View style={styles.headerTitleRow}>
+          <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
+            <MaterialCommunityIcons name="chevron-left" size={28} color={preview.text} />
+          </TouchableOpacity>
           <Text style={styles.title}>Teaching Attendance</Text>
-          <Text style={styles.subtitle}>Mark attendance for completed Quran lessons</Text>
         </View>
+        <Text style={styles.subtitle}>
+          Mark attendance for completed Quran lessons, then mark the ruku
+          complete
+        </Text>
       </View>
       {loading && lessons.length === 0 ? (
         <View style={styles.loading}>
@@ -303,46 +311,46 @@ export default AlimTeachingAttendance;
 
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.canvas },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium, paddingHorizontal: spacing.large, paddingVertical: spacing.large, backgroundColor: HERO },
-  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.16)' },
-  headerCopy: { flex: 1 },
-  eyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
-  title: { color: colors.surface, fontSize: 20, lineHeight: 25, fontWeight: '800', marginTop: 2 },
-  subtitle: { color: HERO_SOFT_TEXT, fontSize: 12, marginTop: 2 },
+  container: { flex: 1, backgroundColor: preview.canvas },
+  headerBlock: {...previewStyles.headerBlock, paddingHorizontal: preview.screenPaddingHorizontal},
+  headerTitleRow: {...previewStyles.headerTitleRow},
+  backButton: {...previewStyles.backButton},
+  title: {...previewStyles.headerTitle},
+  subtitle: {...previewStyles.headerSubtitle},
   loading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  list: { padding: spacing.large, flexGrow: 1 },
-  lessonRow: { padding: spacing.large, marginBottom: spacing.medium, backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW },
-  lessonHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.medium, marginBottom: spacing.medium },
-  avatar: { width: 52, height: 52, borderRadius: radius.pill, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: colors.surface, fontSize: 16, fontWeight: '800' },
-  lessonInfo: { flex: 1 },
+  list: { paddingHorizontal: preview.screenPaddingHorizontal, paddingBottom: spacing.large, flexGrow: 1 },
+  lessonRow: {...previewStyles.card},
+  lessonHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium },
+  avatar: {...previewStyles.avatar},
+  avatarText: {...previewStyles.avatarText},
+  lessonInfo: { flex: 1, minWidth: 0 },
   studentName: { color: colors.text, fontSize: 16, fontWeight: '800' },
-  lessonDate: { color: colors.textSecondary, fontSize: 13, marginTop: spacing.xsmall },
-  lessonStatus: { color: colors.muted, fontSize: 12, marginTop: 3, textTransform: 'capitalize' },
-  attendanceStatus: { color: colors.brand, backgroundColor: colors.brandSoft, alignSelf: 'flex-start', fontSize: 12, fontWeight: '800', marginTop: spacing.small, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, overflow: 'hidden', textTransform: 'capitalize' },
-  profileButton: { minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingVertical: 13, borderRadius: radius.control, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.successSoft, marginBottom: spacing.medium },
-  profileButtonText: { color: colors.brand, fontSize: 14, fontWeight: '800' },
-  actions: { flexDirection: 'row', gap: spacing.xsmall, padding: spacing.xsmall, borderRadius: radius.control, backgroundColor: colors.surfaceAlt },
-  actionButton: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingVertical: 13, borderRadius: radius.small },
+  lessonSummary: { color: preview.muted, fontSize: 13, lineHeight: 18, textTransform: 'capitalize' },
+  lessonDate: { color: preview.muted, fontSize: 13, lineHeight: 18 },
+  statusBadge: {...previewStyles.badge},
+  statusBadgeText: {...previewStyles.badgeText, textTransform: 'capitalize'},
+  profileButton: {...previewStyles.outlineButton, marginTop: 14},
+  profileButtonText: {...previewStyles.outlineButtonText},
+  actions: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  actionButton: {...previewStyles.outlineButton, flex: 1, borderColor: preview.border},
   presentButton: { backgroundColor: 'transparent' },
   absentButton: { backgroundColor: 'transparent' },
-  selectedButton: { backgroundColor: colors.brand },
-  selectedAbsentButton: { backgroundColor: colors.danger },
-  actionText: { color: colors.brand, fontSize: 14, fontWeight: '800' },
-  absentText: { color: colors.danger },
+  selectedButton: { backgroundColor: preview.brand, borderColor: preview.brand },
+  selectedAbsentButton: { backgroundColor: preview.rejectText, borderColor: preview.rejectText },
+  actionText: {...previewStyles.outlineButtonText},
+  absentText: { color: preview.rejectText },
   selectedActionText: { color: colors.surface },
   buttonDisabled: { opacity: 0.5 },
-  retryButton: { marginTop: spacing.large, minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.xlarge, paddingVertical: 13, borderRadius: radius.control, backgroundColor: colors.brand },
-  retryButtonText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
-  completeButton: { minHeight: 52, justifyContent: 'center', alignItems: 'center', padding: 15, borderRadius: radius.control, backgroundColor: colors.brand },
-  completeButtonText: { color: colors.surface, fontSize: 15, fontWeight: '800' },
-  rukuButton: { minHeight: 52, justifyContent: 'center', alignItems: 'center', padding: 15, marginTop: spacing.medium, borderRadius: radius.control, backgroundColor: HERO },
-  rukuButtonText: { color: colors.surface, fontSize: 16, fontWeight: '800', textAlign: 'center' },
-  rukuFeedback: { color: HERO, fontSize: 14.5, lineHeight: 21, fontWeight: '700', marginTop: spacing.small, backgroundColor: colors.brandSoft, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden', alignSelf: 'flex-start' },
-  rukuHint: { color: colors.textSecondary, fontSize: 14, lineHeight: 20, fontWeight: '600', marginTop: spacing.small },
-  empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.xlarge, margin: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface },
-  emptyTitle: { color: colors.text, fontSize: 17, fontWeight: '800', textAlign: 'center' },
-  emptyText: { color: colors.muted, fontSize: 14, textAlign: 'center', marginTop: spacing.small, lineHeight: 20 },
+  retryButton: {...previewStyles.primaryButton, marginTop: 14, alignSelf: 'stretch'},
+  retryButtonText: {...previewStyles.primaryButtonText},
+  completeButton: {...previewStyles.primaryButton, marginTop: 14},
+  completeButtonText: {...previewStyles.primaryButtonText},
+  rukuButton: {...previewStyles.primaryButton, marginTop: 14},
+  rukuButtonText: {...previewStyles.primaryButtonText},
+  rukuFeedback: {...previewStyles.rukuFeedback},
+  rukuHint: { color: preview.muted, fontSize: 13, lineHeight: 18, marginTop: spacing.medium },
+  empty: {...previewStyles.card, alignItems: 'center', justifyContent: 'center', marginHorizontal: preview.screenPaddingHorizontal},
+  emptyTitle: { color: preview.text, fontSize: 16, fontWeight: '800', textAlign: 'center' },
+  emptyText: { color: preview.muted, fontSize: 13, textAlign: 'center', marginTop: 2, lineHeight: 18 },
 });
 

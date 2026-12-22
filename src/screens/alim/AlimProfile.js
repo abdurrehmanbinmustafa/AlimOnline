@@ -1,20 +1,6 @@
-import { colors, radius, spacing, shadows } from '../../theme';
+import { colors, spacing } from '../../theme';
+import {preview, previewStyles} from './alimPreviewStyles';
 
-// Preview-design tokens; fallbacks keep this screen correct until the
-// upgraded theme (hero/gold/borderSoft + shadows) lands.
-const HERO = colors.hero || '#0B4D33';
-const GOLD_SOFT = '#FBF0DC';
-const GOLD_BORDER = '#F0D9AE';
-const GOLD_TEXT = '#7A5210';
-const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
-const HERO_SOFT_TEXT = '#BFE3CF';
-const CARD_SHADOW = (shadows && shadows.card) || {
-  shadowColor: colors.shadow,
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.08,
-  shadowRadius: 8,
-  elevation: 2,
-};
 
 import React, { useState, useContext, useRef } from 'react';
 import {
@@ -582,34 +568,33 @@ const ProfileScreen = ({ navigation }) => {
       edges={Platform.OS === 'ios' ? ['top'] : []}
     >
       <View style={styles.container}>
-        <StatusBar backgroundColor={HERO} barStyle="light-content" />
+        <StatusBar backgroundColor={preview.canvas} barStyle="dark-content" />
 
         <ScrollView showsVerticalScrollIndicator={false}>
           {/* Header */}
-          <View style={styles.header}>
-            <TouchableOpacity
-              style={styles.headerActionSlot}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              onPress={() => navigation.goBack()}
-            >
-              <MaterialCommunityIcons name="arrow-left" size={20} color={colors.surface} />
-            </TouchableOpacity>
-            <View style={styles.headerCopy}>
-              <Text style={styles.eyebrow}>ALIM WORKSPACE</Text>
-              <Text style={styles.headerTitle}>Profile</Text>
-            </View>
-            <View style={styles.headerActionSlot}>
+          <View style={styles.headerBlock}>
+            <View style={styles.headerTitleRow}>
               <TouchableOpacity
-                style={styles.editButton}
+                style={styles.backButton}
                 accessibilityRole="button"
-                disabled={saving}
-                onPress={toggleEditing}
+                accessibilityLabel="Go back"
+                onPress={() => navigation.goBack()}
               >
-                <Text style={styles.editButtonText}>
-                  {isEditing ? 'Cancel' : 'Edit'}
-                </Text>
+                <MaterialCommunityIcons name="chevron-left" size={28} color={preview.text} />
               </TouchableOpacity>
+              <Text style={styles.headerTitle}>Profile</Text>
+              <View style={styles.headerActionSlot}>
+                <TouchableOpacity
+                  style={styles.editButton}
+                  accessibilityRole="button"
+                  disabled={saving}
+                  onPress={toggleEditing}
+                >
+                  <Text style={styles.editButtonText}>
+                    {isEditing ? 'Cancel' : 'Edit'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
 
@@ -617,11 +602,14 @@ const ProfileScreen = ({ navigation }) => {
           <View style={styles.profileCard}>
             <View style={styles.avatarContainer}>
               <Text style={styles.avatarText}>
-                {profile.fullName.trim().charAt(0).toUpperCase() || 'A'}
+                {profile.fullName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'A'}
               </Text>
             </View>
             <Text style={styles.name}>{profile.fullName}</Text>
             <Text style={styles.email}>{profile.email}</Text>
+            <View style={styles.alimBadge}>
+              <Text style={styles.alimBadgeText}>Alim</Text>
+            </View>
           </View>
 
           {/* Personal Information */}
@@ -763,8 +751,9 @@ const ProfileScreen = ({ navigation }) => {
                 <TouchableOpacity
                   key={service}
                   style={[
-                    styles.optionButton,
-                    profile.selectedServices[service] && styles.optionSelected,
+                    styles.serviceOption,
+                    profile.selectedServices[service] &&
+                      styles.serviceOptionSelected,
                   ]}
                   onPress={() => isEditing && updateService(service)}
                   disabled={!isEditing}
@@ -773,7 +762,7 @@ const ProfileScreen = ({ navigation }) => {
                     style={[
                       styles.optionText,
                       profile.selectedServices[service] &&
-                        styles.optionTextSelected,
+                        styles.serviceOptionTextSelected,
                     ]}
                   >
                     {service} {profile.selectedServices[service] && '✓'}
@@ -797,7 +786,6 @@ const ProfileScreen = ({ navigation }) => {
               return (
                 <View key={key} style={styles.prayerRow}>
                   <View style={styles.prayerName}>
-                    <MaterialCommunityIcons name="moon-waning-crescent" size={16} color={GOLD_TEXT} />
                     <Text style={styles.prayerLabel}>{label}</Text>
                   </View>
                   {['start', 'end'].map(field => (
@@ -1032,78 +1020,82 @@ const ProfileScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: HERO },
-  container: { flex: 1, backgroundColor: colors.canvas },
-  header: { backgroundColor: HERO, flexDirection: 'row', alignItems: 'center', gap: spacing.medium, paddingHorizontal: spacing.large, paddingVertical: spacing.large },
-  headerActionSlot: { minWidth: 64, minHeight: 44, justifyContent: 'center', alignItems: 'flex-start' },
-  backButton: { color: colors.surface, fontSize: 26, fontWeight: '500' },
-  headerCopy: { flex: 1, alignItems: 'center' },
-  eyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
-  headerTitle: { textAlign: 'center', color: colors.surface, fontSize: 20, lineHeight: 25, fontWeight: '800', marginTop: 2 },
-  editButton: { minWidth: 64, minHeight: 44, paddingHorizontal: spacing.medium, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
-  editButtonText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
-  profileCard: { backgroundColor: colors.surface, alignItems: 'center', padding: spacing.xlarge, margin: spacing.large, marginBottom: spacing.medium, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW },
-  avatarContainer: { width: 84, height: 84, borderRadius: radius.pill, backgroundColor: colors.brand, justifyContent: 'center', alignItems: 'center', marginBottom: spacing.medium },
-  avatarText: { color: colors.surface, fontSize: 34, fontWeight: '800' },
-  name: { fontSize: 21, fontWeight: '800', color: colors.text, textAlign: 'center' },
-  email: { fontSize: 13, fontWeight: '600', color: colors.brand, backgroundColor: colors.brandSoft, marginTop: spacing.small, paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, overflow: 'hidden' },
-  section: { backgroundColor: colors.surface, marginHorizontal: spacing.large, marginBottom: spacing.medium, padding: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, ...CARD_SHADOW },
-  sectionTitle: { fontSize: 17, fontWeight: '800', color: colors.text, marginBottom: spacing.large },
-  sectionNote: { fontSize: 13, color: colors.textSecondary, lineHeight: 19, marginTop: -spacing.small, marginBottom: spacing.medium, padding: spacing.medium, borderRadius: radius.control, borderWidth: 1, borderColor: GOLD_BORDER, backgroundColor: GOLD_SOFT, overflow: 'hidden' },
+  safeArea: { flex: 1, backgroundColor: preview.canvas },
+  container: { flex: 1, backgroundColor: preview.canvas },
+  headerBlock: {...previewStyles.headerBlock, paddingHorizontal: preview.screenPaddingHorizontal, marginBottom: 0},
+  headerTitleRow: {...previewStyles.headerTitleRow},
+  backButton: {...previewStyles.backButton},
+  headerTitle: {...previewStyles.headerTitle},
+  headerActionSlot: { minHeight: 44, justifyContent: 'center', alignItems: 'flex-end' },
+  editButton: { minHeight: 44, paddingHorizontal: 14, borderRadius: preview.buttonRadius, backgroundColor: preview.surface, borderWidth: 1.5, borderColor: preview.brand, alignItems: 'center', justifyContent: 'center' },
+  editButtonText: { color: preview.brand, fontSize: 14, fontWeight: '700' },
+  profileCard: {...previewStyles.card, alignItems: 'center', marginHorizontal: preview.screenPaddingHorizontal, marginTop: 10},
+  avatarContainer: {...previewStyles.avatarLarge},
+  avatarText: {...previewStyles.avatarLargeText},
+  name: { fontSize: 19, fontWeight: '800', color: preview.text, textAlign: 'center', marginTop: 10, marginBottom: 2 },
+  email: { fontSize: 13, lineHeight: 18, color: preview.muted, textAlign: 'center' },
+  alimBadge: {...previewStyles.badge, marginTop: 8},
+  alimBadgeText: {...previewStyles.badgeText},
+  section: { marginHorizontal: preview.screenPaddingHorizontal, marginBottom: 10 },
+  sectionTitle: { fontSize: 18, fontWeight: '800', color: preview.text, marginTop: 18, marginBottom: 10 },
+  sectionNote: { fontSize: 13, color: preview.muted, lineHeight: 18, marginBottom: spacing.medium },
   infoGrid: { flexDirection: 'column' },
-  infoBox: { backgroundColor: colors.successSoft, borderRadius: radius.control, padding: spacing.medium, marginBottom: spacing.medium, borderWidth: 1, borderColor: BORDER_SOFT },
-  fieldHint: { fontSize: 12, color: colors.muted, marginTop: spacing.small },
-  label: { fontSize: 11, color: colors.brand, marginBottom: spacing.small, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 },
-  value: { fontSize: 16, lineHeight: 22, color: colors.text, fontWeight: '600' },
-  input: { borderWidth: 1, borderColor: BORDER_SOFT, borderRadius: radius.control, minHeight: 52, paddingHorizontal: spacing.medium, paddingVertical: 13, fontSize: 16, backgroundColor: colors.surface, color: colors.text },
+  infoBox: { marginBottom: spacing.medium },
+  fieldHint: { fontSize: 13, color: preview.muted, marginTop: 6, marginBottom: spacing.medium },
+  label: { fontSize: 13, color: preview.detailText, marginBottom: 6, fontWeight: '600' },
+  value: { fontSize: 15, lineHeight: 20, color: preview.text, backgroundColor: preview.surface, borderWidth: 1, borderColor: preview.inputBorder, borderRadius: preview.buttonRadius, padding: 14, overflow: 'hidden' },
+  input: { borderWidth: 1, borderColor: preview.inputBorder, borderRadius: preview.buttonRadius, minHeight: 52, padding: 14, fontSize: 15, backgroundColor: preview.surface, color: preview.text },
   textArea: { minHeight: 76, textAlignVertical: 'top' },
   citySelector: { flexDirection: 'row', flexWrap: 'wrap' },
-  cityOption: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.large, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: colors.brandSoft, marginRight: spacing.small, marginBottom: spacing.small },
-  cityOptionSelected: { backgroundColor: colors.brand },
-  cityText: { fontSize: 14, fontWeight: '700', color: colors.brand },
+  cityOption: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 13, paddingVertical: 10, borderRadius: 20, backgroundColor: preview.surface, borderWidth: 1.5, borderColor: preview.border, marginRight: spacing.small, marginBottom: spacing.small },
+  cityOptionSelected: { backgroundColor: preview.brand, borderColor: preview.brand },
+  cityText: { fontSize: 15, color: preview.text },
   cityTextSelected: { color: colors.surface },
   optionsGrid: { flexDirection: 'row', flexWrap: 'wrap' },
-  optionButton: { minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.large, paddingVertical: 12, borderRadius: radius.pill, backgroundColor: colors.brandSoft, marginRight: spacing.small, marginBottom: spacing.small },
-  optionSelected: { backgroundColor: colors.brand },
-  optionText: { fontSize: 14, fontWeight: '700', color: colors.brand },
+  optionButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 13, paddingVertical: 10, borderRadius: 20, backgroundColor: preview.surface, borderWidth: 1.5, borderColor: preview.border, marginRight: spacing.small, marginBottom: spacing.small },
+  serviceOption: { width: '100%', minHeight: 52, justifyContent: 'center', padding: 13, borderRadius: preview.buttonRadius, backgroundColor: preview.surface, borderWidth: 1.5, borderColor: preview.border, marginBottom: spacing.small },
+  serviceOptionSelected: { backgroundColor: preview.badgeBackground, borderColor: preview.brand },
+  serviceOptionTextSelected: { color: preview.brand, fontWeight: '700' },
+  optionSelected: { backgroundColor: preview.brand, borderColor: preview.brand },
+  optionText: { fontSize: 15, color: preview.text },
   optionTextSelected: { color: colors.surface },
-  prayerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.small, marginBottom: spacing.small, padding: spacing.small, borderRadius: radius.control, borderWidth: 1, borderColor: GOLD_BORDER, backgroundColor: GOLD_SOFT },
-  prayerName: { width: 82, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  prayerLabel: { fontSize: 14, fontWeight: '800', color: GOLD_TEXT },
-  prayerTimeButton: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.small, paddingVertical: 12, borderRadius: radius.control, borderWidth: 1, borderColor: GOLD_BORDER, backgroundColor: colors.surface },
-  prayerTimeButtonDisabled: { borderColor: BORDER_SOFT, backgroundColor: colors.surface },
-  prayerTimeButtonText: { fontSize: 13, fontWeight: '800', color: HERO, textAlign: 'center' },
-  prayerClearButton: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.small, borderRadius: radius.control, backgroundColor: colors.dangerSoft },
-  prayerClearText: { fontSize: 13, fontWeight: '800', color: colors.danger },
-  prayerSaveStatus: { fontSize: 13, lineHeight: 18, fontWeight: '700', color: GOLD_TEXT, marginTop: spacing.small },
-  prayerSaveStatusSaved: { color: colors.brand },
+  prayerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.small, marginBottom: spacing.small },
+  prayerName: { width: 62 },
+  prayerLabel: { fontSize: 14, fontWeight: '700', color: preview.text },
+  prayerTimeButton: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.small, paddingVertical: 10, borderRadius: preview.buttonRadius, borderWidth: 1, borderColor: preview.inputBorder, backgroundColor: preview.surface },
+  prayerTimeButtonDisabled: { borderColor: preview.inputBorder, backgroundColor: preview.surface },
+  prayerTimeButtonText: { fontSize: 14, color: preview.text, textAlign: 'center' },
+  prayerClearButton: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  prayerClearText: { fontSize: 14, fontWeight: '700', color: preview.rejectText },
+  prayerSaveStatus: { fontSize: 13, lineHeight: 18, fontWeight: '700', color: preview.namazText, marginTop: spacing.small },
+  prayerSaveStatusSaved: { color: preview.brand },
   prayerSaveStatusError: { color: colors.danger },
-  radiusContainer: { marginBottom: spacing.large },
-  radiusLabel: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: spacing.small },
+  radiusContainer: {...previewStyles.card, marginBottom: 10},
+  radiusLabel: { fontSize: 16, fontWeight: '800', color: preview.text, marginBottom: spacing.small },
   slider: { width: '100%', height: 44 },
   radiusRangeLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -4 },
   radiusRangeText: { color: colors.muted, fontSize: 12, fontWeight: '600' },
-  radiusHint: { backgroundColor: colors.brandSoft, padding: spacing.medium, borderRadius: radius.control, marginTop: spacing.small },
-  radiusHintText: { fontSize: 13, lineHeight: 18, color: HERO, fontWeight: '600' },
-  radiusDisplay: { backgroundColor: colors.brandSoft, padding: spacing.medium, borderRadius: radius.control },
-  radiusValue: { fontSize: 14, color: HERO, fontWeight: '700' },
-  mapContainer: { height: 260, marginTop: spacing.small, overflow: 'hidden', borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, position: 'relative' },
+  radiusHint: { marginTop: spacing.small },
+  radiusHintText: { fontSize: 13, lineHeight: 18, color: preview.muted },
+  radiusDisplay: { marginTop: spacing.xsmall },
+  radiusValue: { fontSize: 13, lineHeight: 18, color: preview.muted },
+  mapContainer: { height: 260, marginTop: spacing.small, overflow: 'hidden', borderRadius: preview.cardRadius, borderWidth: 1, borderColor: preview.border, position: 'relative' },
   mapLoadingOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', gap: spacing.small, backgroundColor: colors.canvas },
   mapLoadingText: { color: colors.brand, fontSize: 14, fontWeight: '700' },
   mapHint: { color: colors.textSecondary, fontSize: 13, marginTop: spacing.small, lineHeight: 19 },
-  coordinatesBox: { marginTop: spacing.medium, padding: spacing.medium, borderRadius: radius.control, backgroundColor: colors.brandSoft },
-  coordinatesText: { color: HERO, fontSize: 13, fontWeight: '700' },
+  coordinatesBox: {...previewStyles.card, marginTop: spacing.medium, marginBottom: 0},
+  coordinatesText: { color: preview.hero, fontSize: 13, fontWeight: '700' },
   coordinatesSubtext: { color: colors.muted, fontSize: 12, marginTop: spacing.xsmall },
-  saveButton: { backgroundColor: colors.brand, marginHorizontal: spacing.large, marginBottom: spacing.medium, minHeight: 52, padding: 15, borderRadius: radius.control, flexDirection: 'row', gap: spacing.small, alignItems: 'center', justifyContent: 'center', ...CARD_SHADOW },
+  saveButton: {...previewStyles.primaryButton, marginHorizontal: preview.screenPaddingHorizontal, marginTop: 14, marginBottom: 14, flexDirection: 'row', gap: spacing.small},
   saveButtonDisabled: { opacity: 0.55 },
-  saveButtonText: { color: colors.surface, fontSize: 16, fontWeight: '800' },
-  currentLocationButton: { minHeight: 48, justifyContent: 'center', alignItems: 'center', marginTop: spacing.medium, paddingHorizontal: spacing.medium, paddingVertical: 13, borderRadius: radius.control, backgroundColor: colors.brand },
-  currentLocationButtonText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
-  actionButtons: { paddingHorizontal: spacing.large, gap: spacing.medium, marginBottom: spacing.large },
-  availabilityButton: { backgroundColor: colors.brand, minHeight: 52, padding: 15, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', ...CARD_SHADOW },
-  availabilityButtonText: { color: colors.surface, fontSize: 16, fontWeight: '800' },
-  logoutButton: { backgroundColor: colors.dangerSoft, minHeight: 52, padding: 15, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
-  logoutButtonText: { color: colors.danger, fontSize: 16, fontWeight: '800' },
+  saveButtonText: {...previewStyles.primaryButtonText},
+  currentLocationButton: {...previewStyles.primaryButton, marginTop: 14},
+  currentLocationButtonText: {...previewStyles.primaryButtonText},
+  actionButtons: { paddingHorizontal: preview.screenPaddingHorizontal, gap: 14, marginTop: 14, marginBottom: 20 },
+  availabilityButton: {...previewStyles.outlineButton},
+  availabilityButtonText: {...previewStyles.outlineButtonText},
+  logoutButton: {...previewStyles.outlineButton},
+  logoutButtonText: {...previewStyles.outlineButtonText},
 });
 
 export default ProfileScreen;

@@ -1,17 +1,6 @@
-import { colors, radius, spacing, shadows } from '../../theme';
+import { colors, radius, spacing } from '../../theme';
+import {preview, previewStyles} from './alimPreviewStyles';
 
-// Preview-design tokens; fallbacks keep this screen correct until the
-// upgraded theme (hero/gold/borderSoft + shadows) lands.
-const HERO = colors.hero || '#0B4D33';
-const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
-const HERO_SOFT_TEXT = '#BFE3CF';
-const CARD_SHADOW = (shadows && shadows.card) || {
-  shadowColor: colors.shadow,
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.08,
-  shadowRadius: 8,
-  elevation: 2,
-};
 
 import React, { useCallback, useContext, useRef, useState } from 'react';
 import {
@@ -325,24 +314,23 @@ const AlimAppointmentsScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.topBar}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-        >
-          <MaterialCommunityIcons name="arrow-left" size={20} color={colors.surface} />
-        </TouchableOpacity>
-        <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>ALIM WORKSPACE</Text>
+      <View style={styles.headerBlock}>
+        <View style={styles.headerTitleRow}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => navigation.goBack()}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <MaterialCommunityIcons name="chevron-left" size={28} color={preview.text} />
+          </TouchableOpacity>
           <Text style={styles.title}>My Appointments</Text>
-          <Text style={styles.subtitle}>
-            {loading && appointments.length === 0
-              ? 'Loading...'
-              : `${activeCount} upcoming · ${completedCount} completed`}
-          </Text>
         </View>
+        <Text style={styles.subtitle}>
+          {loading && appointments.length === 0
+            ? 'Loading...'
+            : `${activeCount} upcoming · ${completedCount} completed`}
+        </Text>
       </View>
 
       {loading && appointments.length === 0 ? (
@@ -376,7 +364,6 @@ const AlimAppointmentsScreen = ({ navigation }) => {
           }
           ListEmptyComponent={
             <View style={styles.centerState}>
-              <View style={styles.emptyIcon}><MaterialCommunityIcons name="calendar-blank-outline" size={30} color={colors.brand} /></View>
               <Text style={styles.stateTitle}>No appointments yet</Text>
               <Text style={styles.stateText}>
                 Accepted requests will appear here as appointments.
@@ -489,58 +476,57 @@ export default AlimAppointmentsScreen;
 
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.canvas, paddingHorizontal: spacing.large },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium, marginTop: spacing.medium, marginBottom: spacing.large, padding: spacing.large, borderRadius: radius.surface, backgroundColor: HERO, ...CARD_SHADOW },
-  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.16)' },
-  headerCopy: { flex: 1, minWidth: 0 },
-  eyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
-  title: { fontSize: 20, lineHeight: 25, fontWeight: '800', color: colors.surface, marginTop: 2 },
-  subtitle: { fontSize: 12, color: HERO_SOFT_TEXT, marginTop: 2 },
+  container: { flex: 1, backgroundColor: preview.canvas, paddingHorizontal: preview.screenPaddingHorizontal },
+  headerBlock: {...previewStyles.headerBlock},
+  headerTitleRow: {...previewStyles.headerTitleRow},
+  backButton: {...previewStyles.backButton},
+  title: {...previewStyles.headerTitle},
+  subtitle: {...previewStyles.headerSubtitle},
   listContent: { paddingBottom: spacing.large, flexGrow: 1 },
-  card: { backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, padding: spacing.large, marginBottom: spacing.medium, ...CARD_SHADOW },
-  completedCard: { backgroundColor: colors.successSoft, borderColor: BORDER_SOFT },
+  card: {...previewStyles.card},
+  completedCard: { backgroundColor: preview.surface },
   headerRow: { flexDirection: 'row', alignItems: 'center' },
-  cardHeaderCopy: { flex: 1, marginLeft: spacing.medium },
-  avatar: { width: 52, height: 52, borderRadius: radius.pill, backgroundColor: colors.brand, justifyContent: 'center', alignItems: 'center' },
-  avatarText: { color: colors.surface, fontWeight: '800', fontSize: 16 },
+  cardHeaderCopy: { flex: 1, minWidth: 0, marginLeft: spacing.medium },
+  avatar: {...previewStyles.avatar},
+  avatarText: {...previewStyles.avatarText},
   name: { fontWeight: '800', fontSize: 16, color: colors.text },
-  tag: { backgroundColor: colors.brandSoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, marginTop: 5, alignSelf: 'flex-start' },
-  tagText: { fontSize: 11, fontWeight: '700', color: colors.brand },
-  statusBadge: { backgroundColor: colors.brandSoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill },
-  statusCompleted: { backgroundColor: colors.successSoft, borderWidth: 1, borderColor: BORDER_SOFT },
+  tag: {...previewStyles.tag},
+  tagText: {...previewStyles.tagText},
+  statusBadge: {...previewStyles.badge},
+  statusCompleted: { backgroundColor: preview.badgeBackground },
   statusCancelled: { backgroundColor: colors.dangerSoft },
-  statusText: { fontSize: 11, color: colors.brand, fontWeight: '800' },
+  statusText: {...previewStyles.badgeText},
   statusTextCompleted: { color: colors.success },
   statusTextCancelled: { color: colors.danger },
-  divider: { height: 1, backgroundColor: BORDER_SOFT, marginVertical: spacing.medium },
-  detailRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.small, gap: spacing.medium },
-  detailIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: radius.small, backgroundColor: colors.successSoft },
-  detailText: { fontSize: 14, color: colors.textSecondary },
-  actionRow: { flexDirection: 'row', gap: spacing.medium, marginTop: spacing.medium },
+  divider: { height: 1, backgroundColor: preview.divider, marginVertical: spacing.medium },
+  detailRow: {...previewStyles.detailRow},
+  detailIcon: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  detailText: {...previewStyles.detailText},
+  actionRow: { flexDirection: 'row', gap: 10, marginTop: spacing.medium },
   actionBtn: { flex: 1 },
-  completeBtn: { backgroundColor: colors.brand, padding: 15, borderRadius: radius.control, justifyContent: 'center', alignItems: 'center', minHeight: 52 },
+  completeBtn: {...previewStyles.primaryButton},
   completeBtnDisabled: { opacity: 0.55 },
-  completeText: { color: colors.surface, fontSize: 15, fontWeight: '800' },
-  transferBtn: { flexDirection: 'row', gap: 6, backgroundColor: colors.brandSoft, borderWidth: 1, borderColor: BORDER_SOFT, padding: 15, borderRadius: radius.control, justifyContent: 'center', alignItems: 'center', minHeight: 52 },
-  transferText: { color: colors.brand, fontSize: 15, fontWeight: '800' },
+  completeText: {...previewStyles.primaryButtonText},
+  transferBtn: {...previewStyles.outlineButton, flexDirection: 'row', gap: 6},
+  transferText: {...previewStyles.outlineButtonText},
   modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' },
-  modalSheet: { maxHeight: '82%', backgroundColor: colors.canvas, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.large },
+  modalSheet: { maxHeight: '86%', backgroundColor: preview.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 24 },
   modalHeader: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: spacing.medium },
   modalHeaderCopy: { flex: 1, minWidth: 0 },
   modalTitle: { fontSize: 19, fontWeight: '800', color: colors.text },
   modalSubtitle: { fontSize: 13, color: colors.textSecondary, marginTop: 3 },
   modalHint: { fontSize: 12, color: colors.muted, marginTop: 2 },
-  modalClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: BORDER_SOFT },
-  modalState: { alignItems: 'center', justifyContent: 'center', padding: spacing.xlarge, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface },
-  candidateCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium, backgroundColor: colors.surface, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, padding: spacing.large, marginBottom: spacing.medium, minHeight: 72, ...CARD_SHADOW },
+  modalClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: preview.border },
+  modalState: {...previewStyles.card, alignItems: 'center', justifyContent: 'center'},
+  candidateCard: {...previewStyles.card, flexDirection: 'row', alignItems: 'center', gap: spacing.medium},
   candidateCopy: { flex: 1, minWidth: 0 },
-  candidateMeta: { fontSize: 12, lineHeight: 17, color: colors.muted, marginTop: 2 },
-  centerState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xlarge, marginBottom: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface },
-  emptyIcon: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.brandSoft, marginBottom: spacing.large },
-  stateTitle: { fontSize: 17, fontWeight: '800', color: colors.text, marginBottom: spacing.small, textAlign: 'center' },
-  stateText: { fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center', marginTop: spacing.small },
+  candidateMeta: { fontSize: 13, lineHeight: 18, color: preview.muted, marginTop: 2 },
+  centerState: {...previewStyles.card, alignItems: 'center', justifyContent: 'center'},
+  emptyIcon: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: preview.canvas, marginBottom: spacing.medium },
+  stateTitle: { fontSize: 16, fontWeight: '800', color: preview.text, textAlign: 'center' },
+  stateText: { fontSize: 13, lineHeight: 18, color: preview.muted, textAlign: 'center', marginTop: 2 },
   errorText: { color: colors.danger, fontSize: 13, lineHeight: 18, marginBottom: spacing.medium, padding: spacing.medium, borderRadius: radius.control, backgroundColor: colors.dangerSoft, overflow: 'hidden' },
-  retryBtn: { marginTop: spacing.large, minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.xlarge, paddingVertical: 13, borderRadius: radius.control, backgroundColor: colors.brand },
-  retryText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
+  retryBtn: {...previewStyles.primaryButton, marginTop: 14, alignSelf: 'stretch'},
+  retryText: {...previewStyles.primaryButtonText},
 });
 

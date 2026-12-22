@@ -15,21 +15,9 @@ import { appointmentsApi, requestsApi } from '../../api/api';
 import BottomNavigation from '../../components/BottomNavigation';
 import { AuthContext } from '../../context/AuthContext';
 import Logo from '../../assets/images/Logo';
-import { colors, radius, spacing, shadows } from '../../theme';
+import { colors, radius, spacing } from '../../theme';
+import {preview, previewStyles} from './alimPreviewStyles';
 
-// Preview-design tokens; fallbacks keep this screen correct until the
-// upgraded theme (hero/gold/borderSoft + shadows) lands.
-const HERO = colors.hero || '#0B4D33';
-const GOLD = colors.gold || '#E8A13A';
-const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
-const HERO_SOFT_TEXT = '#BFE3CF';
-const CARD_SHADOW = (shadows && shadows.card) || {
-  shadowColor: colors.shadow,
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.08,
-  shadowRadius: 8,
-  elevation: 2,
-};
 
 
 const Metric = ({ label, value, icon, accent }) => (
@@ -51,7 +39,7 @@ const ActionTile = ({ title, description, icon, count, onPress }) => (
   >
     <View style={styles.actionTopRow}>
       <View style={styles.actionIcon}>
-        <MaterialCommunityIcons name={icon} size={22} color={colors.brand} />
+        <MaterialCommunityIcons name={icon} size={19} color={colors.brand} />
       </View>
       {count > 0 && (
         <View style={styles.actionBadge}>
@@ -61,7 +49,6 @@ const ActionTile = ({ title, description, icon, count, onPress }) => (
     </View>
     <Text style={styles.actionTitle}>{title}</Text>
     <Text style={styles.actionDescription}>{description}</Text>
-    <MaterialCommunityIcons name="arrow-top-right" size={17} color={colors.muted} style={styles.actionArrow} />
   </TouchableOpacity>
 );
 
@@ -178,7 +165,6 @@ const AlimDashboardScreen = ({ navigation }) => {
             style={styles.profileButton}
           >
             <Text style={styles.profileInitials}>{getInitials(user?.fullName)}</Text>
-            <MaterialCommunityIcons name="cog-outline" size={15} color={colors.brand} style={styles.profileSettings} />
           </TouchableOpacity>
         </View>
 
@@ -200,7 +186,7 @@ const AlimDashboardScreen = ({ navigation }) => {
             style={styles.heroAction}
           >
             <Text style={styles.heroActionText}>{stats.pendingRequests > 0 ? 'Review requests' : 'Open requests'}</Text>
-            <MaterialCommunityIcons name="arrow-right" size={18} color={colors.brandDark} />
+            <MaterialCommunityIcons name="arrow-right" size={18} color={preview.hero} />
           </TouchableOpacity>
         </View>
 
@@ -289,8 +275,14 @@ const AlimDashboardScreen = ({ navigation }) => {
             onPress={() => navigation.navigate('AlimAvailability')}
           />
           <ActionTile
+            title="History"
+            description="Completed sessions & feedback"
+            icon="book-open-outline"
+            onPress={() => navigation.navigate('AlimHistory')}
+          />
+          <ActionTile
             title="Quran attendance"
-            description="Track completed lessons"
+            description="Attendance & ruku progress"
             icon="book-check-outline"
             onPress={() => navigation.navigate('AlimTeachingAttendance')}
           />
@@ -305,55 +297,53 @@ export default AlimDashboardScreen;
 
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.canvas },
-  scrollContent: { paddingHorizontal: spacing.large, paddingTop: spacing.large, paddingBottom: spacing.xlarge },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium, marginBottom: spacing.large },
-  brandMark: { width: 44, height: 44 },
+  container: { flex: 1, backgroundColor: preview.canvas },
+  scrollContent: { paddingHorizontal: preview.screenPaddingHorizontal, paddingTop: preview.screenPaddingTop, paddingBottom: 96 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandMark: { width: 46, height: 46, borderRadius: radius.pill, backgroundColor: preview.canvas, alignItems: 'center', justifyContent: 'center' },
   headerCopy: { flex: 1, minWidth: 0 },
-  brandLabel: { color: colors.brand, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
-  title: { color: colors.text, fontSize: 20, lineHeight: 25, fontWeight: '800' },
-  dateLabel: { color: colors.muted, fontSize: 12, fontWeight: '600', marginTop: 2 },
-  profileButton: { width: 52, height: 52, borderRadius: radius.pill, backgroundColor: colors.brandSoft, borderWidth: 1, borderColor: BORDER_SOFT, alignItems: 'center', justifyContent: 'center', position: 'relative' },
-  profileInitials: { color: colors.brand, fontSize: 16, fontWeight: '800' },
-  profileSettings: { position: 'absolute', right: -2, bottom: -2, backgroundColor: colors.surface, borderRadius: radius.small, overflow: 'hidden' },
-  hero: { padding: spacing.xlarge, marginBottom: spacing.xlarge, borderRadius: radius.surface, backgroundColor: HERO, ...CARD_SHADOW },
+  brandLabel: { color: preview.brand, fontSize: 10, fontWeight: '800' },
+  title: { color: preview.text, fontSize: 18, lineHeight: 23, fontWeight: '800' },
+  dateLabel: { color: preview.muted, fontSize: 11, lineHeight: 15 },
+  profileButton: { width: 46, height: 46, borderRadius: radius.pill, backgroundColor: preview.canvas, alignItems: 'center', justifyContent: 'center' },
+  profileInitials: { color: preview.brand, fontSize: 16, fontWeight: '800' },
+  hero: { padding: 18, marginTop: 14, marginBottom: 20, borderRadius: preview.buttonRadius, backgroundColor: preview.hero },
   heroTopline: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  heroEyebrow: { color: HERO_SOFT_TEXT, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
-  heroTitle: { color: colors.surface, fontSize: 24, lineHeight: 29, fontWeight: '800', marginTop: spacing.medium },
-  heroCopy: { color: HERO_SOFT_TEXT, fontSize: 14, lineHeight: 20, marginTop: spacing.small },
-  heroAction: { minHeight: 48, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: spacing.small, paddingHorizontal: spacing.large, paddingVertical: 13, marginTop: spacing.large, borderRadius: radius.control, backgroundColor: colors.surface },
-  heroActionText: { color: HERO, fontSize: 14, fontWeight: '800' },
-  sectionHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.medium },
-  sectionTitle: { color: colors.text, fontSize: 17, fontWeight: '800' },
+  heroEyebrow: { color: preview.heroSoftText, fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
+  heroTitle: { color: preview.surface, fontSize: 21, lineHeight: 26, fontWeight: '800', marginTop: 10 },
+  heroCopy: { color: preview.heroCopyText, fontSize: 13, lineHeight: 19, marginTop: 5 },
+  heroAction: { minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: spacing.small, paddingHorizontal: 14, paddingVertical: 11, marginTop: 14, borderRadius: 8, backgroundColor: preview.canvas },
+  heroActionText: { color: preview.hero, fontSize: 14, fontWeight: '700' },
+  sectionHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, marginBottom: 9 },
+  sectionTitle: { color: preview.text, fontSize: 17, fontWeight: '800' },
   sectionLinkButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.small },
-  sectionLink: { color: colors.brand, fontSize: 13, fontWeight: '700' },
-  iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.brandSoft },
-  metricsRow: { flexDirection: 'row', gap: spacing.medium, marginBottom: spacing.xlarge },
-  metric: { flex: 1, minHeight: 108, justifyContent: 'center', padding: spacing.medium, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, ...CARD_SHADOW },
-  metricIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.small, backgroundColor: colors.successSoft },
-  metricValue: { color: colors.text, fontSize: 24, fontWeight: '800', marginTop: spacing.small },
-  metricLabel: { color: colors.muted, fontSize: 11, fontWeight: '700', marginTop: 2 },
-  errorBanner: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium, padding: spacing.medium, marginBottom: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: colors.dangerSoft, backgroundColor: colors.dangerSoft },
+  sectionLink: { color: preview.brand, fontSize: 12, fontWeight: '700' },
+  iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: preview.canvas },
+  metricsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginBottom: 4 },
+  metric: { width: '48.5%', minHeight: 86, padding: spacing.medium, borderRadius: preview.metricRadius, borderWidth: 1, borderColor: preview.border, backgroundColor: preview.surface },
+  metricIcon: { width: 20, height: 20, alignItems: 'flex-start', justifyContent: 'center' },
+  metricValue: { color: preview.text, fontSize: 23, lineHeight: 28, fontWeight: '800', marginTop: 4 },
+  metricLabel: { color: preview.muted, fontSize: 11, fontWeight: '600' },
+  errorBanner: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium, padding: spacing.medium, marginTop: spacing.medium, borderRadius: preview.cardRadius, borderWidth: 1, borderColor: colors.dangerSoft, backgroundColor: colors.dangerSoft },
   errorText: { flex: 1, color: colors.danger, fontSize: 13, lineHeight: 18 },
-  sessionPanel: { minHeight: 92, flexDirection: 'row', alignItems: 'center', gap: spacing.medium, padding: spacing.large, marginBottom: spacing.xlarge, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, ...CARD_SHADOW },
-  sessionDateBlock: { width: 48, height: 48, justifyContent: 'center', alignItems: 'center', borderRadius: radius.control, backgroundColor: colors.brandSoft },
+  sessionPanel: {...previewStyles.card, flexDirection: 'row', alignItems: 'center', gap: spacing.medium, marginBottom: 0},
+  sessionDateBlock: { width: 46, height: 46, justifyContent: 'center', alignItems: 'center', borderRadius: radius.pill, backgroundColor: preview.canvas },
   sessionInfo: { flex: 1 },
-  sessionService: { color: colors.text, fontSize: 15, fontWeight: '800' },
-  sessionStudent: { color: colors.textSecondary, fontSize: 13, marginTop: 3 },
-  sessionDate: { color: colors.muted, fontSize: 12, marginTop: 5 },
-  emptySession: { minHeight: 88, flexDirection: 'row', alignItems: 'center', gap: spacing.medium, padding: spacing.large, marginBottom: spacing.xlarge, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, ...CARD_SHADOW },
-  emptySessionIcon: { width: 48, height: 48, justifyContent: 'center', alignItems: 'center', borderRadius: radius.control, backgroundColor: colors.surfaceAlt },
+  sessionService: { color: preview.text, fontSize: 16, fontWeight: '800' },
+  sessionStudent: { color: preview.muted, fontSize: 13, lineHeight: 18 },
+  sessionDate: { color: preview.muted, fontSize: 13, lineHeight: 18 },
+  emptySession: {...previewStyles.card, flexDirection: 'row', alignItems: 'center', gap: spacing.medium, marginBottom: 0},
+  emptySessionIcon: { width: 46, height: 46, justifyContent: 'center', alignItems: 'center', borderRadius: radius.pill, backgroundColor: preview.canvas },
   emptySessionCopy: { flex: 1 },
-  emptySessionTitle: { color: colors.text, fontSize: 14, fontWeight: '800' },
-  emptySessionText: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 3 },
-  actionGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: spacing.medium },
-  actionTile: { width: '48.5%', minHeight: 148, padding: spacing.large, borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, ...CARD_SHADOW },
+  emptySessionTitle: { color: preview.text, fontSize: 16, fontWeight: '800' },
+  emptySessionText: { color: preview.muted, fontSize: 13, lineHeight: 18 },
+  actionGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  actionTile: { width: '48.5%', minHeight: 118, padding: 13, borderRadius: preview.tileRadius, borderWidth: 1, borderColor: preview.border, backgroundColor: preview.surface, position: 'relative' },
   actionTopRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
-  actionIcon: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center', borderRadius: radius.control, backgroundColor: colors.brandSoft },
-  actionBadge: { minWidth: 24, height: 24, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, borderRadius: radius.pill, backgroundColor: GOLD },
-  actionBadgeText: { color: colors.surface, fontSize: 11, fontWeight: '800' },
-  actionTitle: { color: colors.text, fontSize: 14, fontWeight: '800', marginTop: spacing.medium },
-  actionDescription: { color: colors.muted, fontSize: 12, lineHeight: 16, marginTop: spacing.xsmall, paddingRight: spacing.medium },
-  actionArrow: { position: 'absolute', right: spacing.medium, bottom: spacing.medium },
+  actionIcon: { width: 37, height: 37, justifyContent: 'center', alignItems: 'center', borderRadius: 8, backgroundColor: preview.canvas },
+  actionBadge: { position: 'absolute', top: 10, right: 10, minWidth: 21, height: 21, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5, borderRadius: 11, backgroundColor: preview.gold },
+  actionBadgeText: { color: preview.surface, fontSize: 10, fontWeight: '800' },
+  actionTitle: { color: preview.text, fontSize: 13, fontWeight: '800', marginTop: 10 },
+  actionDescription: { color: preview.muted, fontSize: 11, lineHeight: 15, marginTop: 3 },
 });
 

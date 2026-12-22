@@ -2,7 +2,7 @@ import React, {useContext} from 'react';
 import {View, TouchableOpacity, Text, StyleSheet} from 'react-native';
 import {useRoute} from '@react-navigation/native';
 import {AuthContext} from '../context/AuthContext';
-import {colors, radius, spacing} from '../theme';
+import {colors} from '../theme';
 
 const BottomNavigation = ({navigation}) => {
   const route = useRoute();
@@ -79,44 +79,34 @@ const BottomNavigation = ({navigation}) => {
 const styles = StyleSheet.create({
   bottomNav: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: spacing.small,
-    paddingVertical: spacing.small,
-    paddingHorizontal: spacing.medium,
+    justifyContent: 'space-around',
+    paddingTop: 10,
+    paddingHorizontal: 4,
+    paddingBottom: 16,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.borderSoft,
-    shadowColor: colors.shadow,
-    shadowOffset: {width: 0, height: -2},
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 8,
   },
   navItem: {
     flex: 1,
-    minHeight: 56,
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: spacing.small,
-    borderRadius: radius.surface,
   },
-  navItemActive: {
-    backgroundColor: colors.brandSoft,
-  },
+  navItemActive: {},
   navIcon: {
     fontSize: 20,
     lineHeight: 24,
     marginBottom: 2,
   },
   navText: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.muted,
-    fontWeight: '600',
+    fontSize: 11,
+    lineHeight: 15,
+    color: '#778899',
   },
   navTextActive: {
     color: colors.brand,
-    fontWeight: '700',
+    fontWeight: '800',
   },
 });
 
