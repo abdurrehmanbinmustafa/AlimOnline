@@ -231,5 +231,109 @@ describe('lesson detail helpers', () => {
   it('portion label for ruku 88', () => {
     expect(portionLabel(88)).toContain('Juz 6 ka Ruku 6');
     expect(portionLabel(88)).toContain('4:148–5:81');
+    // Exact ruku portion (Tanzil): Surah 5:12 se 5:19 tak, 8 ayahs.
+    expect(portionLabel(88)).toContain('Surah 5:12 se 5:19 tak');
+    expect(portionLabel(88)).toContain('kul 8 ayahs');
+  });
+});
+
+describe('exact ruku ayah ranges (Tanzil dataset)', () => {
+  const {
+    RUKU_STARTS, SURAH_AYAH_COUNTS, TOTAL_AYAHS,
+    rukuAyahRange, rukuRangeLabel, canRepeatRuku,
+  } = require('../src/utils/quranRuku');
+
+  it('has 556 ruku starts and 114 surah ayah counts totalling 6236', () => {
+    expect(RUKU_STARTS).toHaveLength(556);
+    expect(RUKU_STARTS[0]).toBe('1:1');
+    expect(RUKU_STARTS[555]).toBe('114:1');
+    expect(SURAH_AYAH_COUNTS).toHaveLength(114);
+    expect(TOTAL_AYAHS).toBe(6236);
+  });
+
+  it('per-juz ruku-start counts reproduce RUKU_PER_JUZ', () => {
+    // Juz ayah spans (standard): count starts inside each span.
+    const offsets = [];
+    let next = 0;
+    SURAH_AYAH_COUNTS.forEach((count) => { offsets.push(next); next += count; });
+    const globalOf = (ref) => {
+      const [surah, ayah] = ref.split(':').map(Number);
+      return offsets[surah - 1] + ayah;
+    };
+    const juzStarts = [
+      '1:1', '2:142', '2:253', '3:93', '4:24', '4:148', '5:82', '6:111',
+      '7:88', '8:41', '9:93', '11:6', '12:53', '15:1', '17:1', '18:75',
+      '21:1', '23:1', '25:21', '27:56', '29:46', '33:31', '36:28', '39:32',
+      '41:47', '46:1', '51:31', '58:1', '67:1', '78:1',
+    ].map(globalOf);
+    const starts = RUKU_STARTS.map(globalOf);
+    const counts = juzStarts.map((start, index) => {
+      const end = index < 29 ? juzStarts[index + 1] : TOTAL_AYAHS + 1;
+      return starts.filter((g) => g >= start && g < end).length;
+    });
+    expect(counts).toEqual([...RUKU_PER_JUZ]);
+  });
+
+  it('ranges are contiguous and cover all 6236 ayahs, no gap/overlap', () => {
+    const offsets = [];
+    let next = 0;
+    SURAH_AYAH_COUNTS.forEach((count) => { offsets.push(next); next += count; });
+    let expectedStart = 1;
+    let covered = 0;
+    for (let overall = 1; overall <= 556; overall += 1) {
+      const range = rukuAyahRange(overall);
+      const startGlobal = offsets[range.startSurah - 1] + range.startAyah;
+      const endGlobal = offsets[range.endSurah - 1] + range.endAyah;
+      expect(startGlobal).toBe(expectedStart);
+      expect(range.ayahCount).toBe(endGlobal - startGlobal + 1);
+      expect(range.ayahCount).toBeGreaterThan(0);
+      covered += range.ayahCount;
+      expectedStart = endGlobal + 1;
+    }
+    expect(covered).toBe(6236);
+    expect(expectedStart).toBe(6237);
+  });
+
+  it('spot checks: first, juz boundaries, ruku 88, last', () => {
+    expect(rukuRangeLabel(1)).toBe('Surah 1:1–1:7 · 7 ayahs');
+    expect(rukuRangeLabel(17)).toBe('Surah 2:130–2:141 · 12 ayahs');
+    expect(rukuRangeLabel(18)).toBe('Surah 2:142–2:147 · 6 ayahs');
+    // Juz 3 begins mid-ruku (2:253 inside ruku 34); ruku 35 starts 2:254.
+    expect(rukuRangeLabel(34)).toBe('Surah 2:249–2:253 · 5 ayahs');
+    expect(rukuRangeLabel(35)).toBe('Surah 2:254–2:257 · 4 ayahs');
+    // Juz 6 Ruku 6 = overall 88.
+    expect(rukuAyahRange(88)).toEqual({
+      overall: 88, startSurah: 5, startAyah: 12,
+      endSurah: 5, endAyah: 19, ayahCount: 8,
+    });
+    expect(rukuRangeLabel(518)).toBe('Surah 78:1–78:30 · 30 ayahs');
+    expect(rukuRangeLabel(556)).toBe('Surah 114:1–114:6 · 6 ayahs');
+    expect(rukuAyahRange(0)).toBeNull();
+    expect(rukuAyahRange(557)).toBeNull();
+    expect(rukuRangeLabel('x')).toBe('');
+  });
+
+  it('repeat eligibility: completed + current allowed, upcoming locked', () => {
+    expect(canRepeatRuku(87, 87)).toBe(true); // completed
+    expect(canRepeatRuku(88, 87)).toBe(true); // current
+    expect(canRepeatRuku(89, 87)).toBe(false); // upcoming
+    expect(canRepeatRuku(1, 0)).toBe(true); // first lesson
+    expect(canRepeatRuku(2, 0)).toBe(false);
+    expect(canRepeatRuku(556, 556)).toBe(true); // finished: revision ok
+    expect(canRepeatRuku(557, 556)).toBe(false);
+  });
+
+  it('normalizeRukuSummary carries permanent repeat counts', () => {
+    const summary = normalizeRukuSummary({
+      completedRukus: 87,
+      repeatCounts: { 88: 3, 40: 2, 999: 5, 41: 0, x: 1 },
+      totalRepeats: 99, // recomputed from the sanitized map
+    });
+    expect(summary.repeatCounts).toEqual({ 88: 3, 40: 2 });
+    expect(summary.totalRepeats).toBe(5);
+    // Older payload without repeatCounts still normalizes (backward compat).
+    const legacy = normalizeRukuSummary({ completedRukus: 87 });
+    expect(legacy.repeatCounts).toEqual({});
+    expect(legacy.totalRepeats).toBe(0);
   });
 });

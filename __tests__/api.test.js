@@ -122,6 +122,20 @@ describe('authApi.register', () => {
     );
   });
 
+  it('records a permanent ruku repeat', async () => {
+    await teachingApi.repeatRuku(12, 88);
+    const lastCall = global.fetch.mock.calls.at(-1);
+    expect(lastCall[0]).toContain(
+      '/api/teaching/quran-progress/customer/12/ruku/repeat',
+    );
+    expect(lastCall[1]).toEqual(
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ rukuNumber: 88 }),
+      }),
+    );
+  });
+
   it('loads an assigned Quran student profile for the Alim', async () => {
     await teachingApi.getStudentProfile(7, 12);
 

@@ -38,6 +38,16 @@ public static class QuranRuku
     public static bool IsValidRukuNumber(int overallRuku) =>
         overallRuku is >= 1 and <= TotalRukus;
 
+    /// <summary>
+    /// True when a ruku may be repeated (revised): it is already
+    /// completed, or it is the current lesson (completed + 1). An
+    /// upcoming ruku is locked and an invalid number never repeats.
+    /// Mirrors canRepeatRuku in the app's src/utils/quranRuku.js.
+    /// </summary>
+    public static bool CanRepeat(int completedRukus, int overallRuku) =>
+        IsValidRukuNumber(overallRuku)
+        && overallRuku <= Math.Clamp(completedRukus, 0, TotalRukus) + 1;
+
     /// <summary>True when <paramref name="juz"/> is a real juz (1..30).</summary>
     public static bool IsValidJuz(int juz) => juz is >= 1 and <= TotalJuz;
 

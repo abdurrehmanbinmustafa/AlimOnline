@@ -22,6 +22,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<AlimRating> AlimRatings => Set<AlimRating>();
     public DbSet<QuranReadingProgress> QuranReadingProgress => Set<QuranReadingProgress>();
     public DbSet<QuranRukuProgress> QuranRukuProgress => Set<QuranRukuProgress>();
+    public DbSet<QuranRukuRepeat> QuranRukuRepeats => Set<QuranRukuRepeat>();
     public DbSet<AppointmentTransfer> AppointmentTransfers => Set<AppointmentTransfer>();
 
     public void EnsureSupportedServices()
@@ -176,6 +177,36 @@ public class ApplicationDbContext : DbContext
                     CONSTRAINT CK_QuranRukuProgress_Dates
                         CHECK (StartDate IS NULL OR LastLessonDate IS NULL
                             OR LastLessonDate >= StartDate)
+                );
+            END");
+    }
+
+    public void EnsureQuranRukuRepeats()
+    {
+        // EnsureCreated never adds tables to an existing database, so
+        // the per-ruku repeat-count table is created idempotently here
+        // (same pattern as EnsureQuranRukuProgress): existing databases
+        // gain it on next startup, fresh ones get it from the model.
+        Database.ExecuteSqlRaw(@"
+            IF OBJECT_ID(N'dbo.QuranRukuRepeats', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.QuranRukuRepeats (
+                    Id int IDENTITY(1,1) NOT NULL
+                        CONSTRAINT PK_QuranRukuRepeats PRIMARY KEY,
+                    CustomerId int NOT NULL,
+                    RukuNumber int NOT NULL,
+                    RepeatCount int NOT NULL
+                        CONSTRAINT DF_QuranRukuRepeats_RepeatCount DEFAULT (0),
+                    UpdatedAt datetimeoffset NOT NULL,
+                    CONSTRAINT FK_QuranRukuRepeats_Customers
+                        FOREIGN KEY (CustomerId) REFERENCES dbo.Customers(CustomerId)
+                        ON DELETE CASCADE,
+                    CONSTRAINT UQ_QuranRukuRepeats_Customer_Ruku
+                        UNIQUE (CustomerId, RukuNumber),
+                    CONSTRAINT CK_QuranRukuRepeats_RukuNumber
+                        CHECK (RukuNumber BETWEEN 1 AND 556),
+                    CONSTRAINT CK_QuranRukuRepeats_RepeatCount
+                        CHECK (RepeatCount >= 1)
                 );
             END");
     }
@@ -372,6 +403,21 @@ public class ApplicationDbContext : DbContext
             entity.HasOne(progress => progress.Customer)
                 .WithMany()
                 .HasForeignKey(progress => progress.CustomerId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<QuranRukuRepeat>(entity =>
+        {
+            entity.ToTable("QuranRukuRepeats");
+            entity.HasKey(repeat => repeat.Id);
+            // One repeat-count row per (customer, ruku).
+            entity.HasIndex(repeat => new { repeat.CustomerId, repeat.RukuNumber })
+                .IsUnique();
+            entity.Property(repeat => repeat.RepeatCount)
+                .HasDefaultValue(0);
+            entity.HasOne(repeat => repeat.Customer)
+                .WithMany()
+                .HasForeignKey(repeat => repeat.CustomerId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

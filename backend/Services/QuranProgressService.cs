@@ -193,6 +193,61 @@ public sealed class QuranProgressService : IQuranProgressService
         return new QuranRukuCompleteResult(true, false, null, summary);
     }
 
+    public async Task<QuranRukuRepeatResult> RepeatRukuAsync(
+        int customerId,
+        int rukuNumber,
+        CancellationToken cancellationToken)
+    {
+        var customerExists = await _dbContext.Customers
+            .AnyAsync(customer => customer.CustomerId == customerId, cancellationToken);
+        if (!customerExists)
+        {
+            return new QuranRukuRepeatResult(false, null, null);
+        }
+
+        var completed = await _dbContext.QuranRukuProgress
+            .AsNoTracking()
+            .Where(item => item.CustomerId == customerId)
+            .Select(item => (int?)item.CompletedRukus)
+            .FirstOrDefaultAsync(cancellationToken) ?? 0;
+
+        // Completed or current lesson only; upcoming stays locked.
+        if (!QuranRuku.CanRepeat(completed, rukuNumber))
+        {
+            return new QuranRukuRepeatResult(true, completed + 1, null);
+        }
+
+        var repeat = await _dbContext.QuranRukuRepeats
+            .FirstOrDefaultAsync(
+                item => item.CustomerId == customerId
+                    && item.RukuNumber == rukuNumber,
+                cancellationToken);
+        if (repeat is null)
+        {
+            repeat = new QuranRukuRepeat
+            {
+                CustomerId = customerId,
+                RukuNumber = rukuNumber,
+            };
+            _dbContext.QuranRukuRepeats.Add(repeat);
+        }
+        repeat.RepeatCount += 1;
+        repeat.UpdatedAt = DateTimeOffset.UtcNow.ToOffset(PakistanOffset);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        var summary = await BuildRukuSummaryAsync(customerId, cancellationToken);
+        return new QuranRukuRepeatResult(
+            true,
+            null,
+            new QuranRukuRepeatResponse(
+                customerId,
+                rukuNumber,
+                repeat.RepeatCount,
+                summary.TotalRepeats,
+                summary.RepeatCounts,
+                summary));
+    }
+
     /// <summary>
     /// Loads the progress row and Quran Teaching attendance for a
     /// customer and computes the summary via
@@ -235,9 +290,19 @@ public sealed class QuranProgressService : IQuranProgressService
             .Select(lesson => DateOnly.FromDateTime(lesson.AppointmentDate))
             .ToList();
 
+        // Permanent per-ruku repeat counts ride along in the summary
+        // so the student app and the Alim both see them on load.
+        var repeatCounts = await _dbContext.QuranRukuRepeats
+            .AsNoTracking()
+            .Where(item => item.CustomerId == customerId)
+            .ToDictionaryAsync(
+                item => item.RukuNumber, item => item.RepeatCount,
+                cancellationToken);
+
         var today = DateOnly.FromDateTime(PakistanTime.Today);
         return QuranRukuSummaryCalculator.Compute(
-            customerId, progress, presentLessonDates, absentLessonDates, today);
+            customerId, progress, presentLessonDates, absentLessonDates,
+            today, repeatCounts);
     }
 
     private static QuranReadingProgressResponse ToResponse(

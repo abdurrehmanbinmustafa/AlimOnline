@@ -13,3 +13,23 @@ Content-Type: application/json
   "ayahNumber": 1,
   "totalAyahs": 7
 }
+
+### Ruku-wise summary (includes permanent repeatCounts + totalRepeats)
+GET {{baseUrl}}/api/teaching/quran-progress/customer/{{customerId}}/ruku-summary
+
+### Complete the next ruku in sequence
+POST {{baseUrl}}/api/teaching/quran-progress/customer/{{customerId}}/ruku/complete
+Content-Type: application/json
+
+{
+  "rukuNumber": 88
+}
+
+### Repeat (revise) a completed or current ruku — count is permanent
+### Upcoming ruku -> 409, invalid rukuNumber -> 400
+POST {{baseUrl}}/api/teaching/quran-progress/customer/{{customerId}}/ruku/repeat
+Content-Type: application/json
+
+{
+  "rukuNumber": 88
+}

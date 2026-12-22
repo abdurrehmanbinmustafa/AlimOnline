@@ -80,4 +80,33 @@ public sealed record QuranRukuSummaryResponse(
     int EstimatedStudyDaysRemaining,
     int EstimatedCalendarDaysRemaining,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    DateOnly? ExpectedCompletionDate);
+    DateOnly? ExpectedCompletionDate,
+    // Permanent per-ruku repeat counts, keyed by overall ruku number
+    // (serialized as { "88": 3 }); only rukus repeated at least once
+    // appear. Added after the original fields, so existing clients
+    // that ignore unknown fields keep working unchanged.
+    IReadOnlyDictionary<int, int> RepeatCounts,
+    int TotalRepeats);
+
+/// <summary>
+/// Body for repeating (revising) one ruku lesson. The ruku must be a
+/// completed ruku or the current lesson (completed + 1); an upcoming
+/// ruku is rejected with 409 and an invalid number with 400.
+/// </summary>
+public sealed record RepeatRukuRequest
+{
+    public int? RukuNumber { get; init; }
+}
+
+/// <summary>
+/// Result of recording one repeat: the ruku's updated count, the full
+/// repeat-count map and the refreshed summary (which carries the same
+/// map), so the client can update its state from this one response.
+/// </summary>
+public sealed record QuranRukuRepeatResponse(
+    int CustomerId,
+    int RukuNumber,
+    int RepeatCount,
+    int TotalRepeats,
+    IReadOnlyDictionary<int, int> RepeatCounts,
+    QuranRukuSummaryResponse Summary);

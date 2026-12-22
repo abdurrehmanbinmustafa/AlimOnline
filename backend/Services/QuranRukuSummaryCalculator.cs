@@ -42,7 +42,8 @@ public static class QuranRukuSummaryCalculator
         QuranRukuProgress? progress,
         IReadOnlyList<DateOnly> presentLessonDates,
         IReadOnlyList<DateOnly> absentLessonDates,
-        DateOnly today)
+        DateOnly today,
+        IReadOnlyDictionary<int, int>? repeatCounts = null)
     {
         var completed = Math.Clamp(
             progress?.CompletedRukus ?? 0, 0, QuranRuku.TotalRukus);
@@ -116,7 +117,9 @@ public static class QuranRukuSummaryCalculator
             Math.Round(rukusPerStudyDay, 4),
             estimatedStudyDaysRemaining,
             estimatedCalendarDaysRemaining,
-            expectedCompletionDate);
+            expectedCompletionDate,
+            repeatCounts ?? new Dictionary<int, int>(),
+            repeatCounts?.Values.Sum() ?? 0);
     }
 
     private static DateOnly? Earliest(DateOnly? first, DateOnly? second) =>

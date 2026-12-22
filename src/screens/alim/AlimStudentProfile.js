@@ -37,6 +37,7 @@ import {
   lessonLabel,
   nextRukuNumber,
   normalizeRukuSummary,
+  rukuRangeLabel,
 } from '../../utils/quranRuku';
 
 const formatDate = (value) => {
@@ -220,6 +221,17 @@ const AlimStudentProfile = ({ navigation, route }) => {
                   {rukuSummary.completedRukus} of {rukuSummary.totalRukus || TOTAL_RUKUS} rukus completed
                   {rukuSummary.isComplete ? '' : ` · overall ruku ${rukuSummary.currentRukuOverall} next`}
                   {` · ${rukuSummary.remainingRukus} remaining`}
+                </Text>
+                {!rukuSummary.isComplete ? (
+                  <Text style={styles.rukuOverallText}>
+                    Kitna parhna hai: {rukuRangeLabel(rukuSummary.currentRukuOverall)}
+                    {rukuSummary.repeatCounts?.[rukuSummary.currentRukuOverall]
+                      ? ` · Repeat kiya: ${rukuSummary.repeatCounts[rukuSummary.currentRukuOverall]} dafa`
+                      : ''}
+                  </Text>
+                ) : null}
+                <Text style={styles.rukuOverallText}>
+                  Total repeats (revision): {rukuSummary.totalRepeats || 0} dafa
                 </Text>
                 <View style={styles.rateLabelRow}>
                   <Text style={styles.detailCaption}>Quran progress</Text>

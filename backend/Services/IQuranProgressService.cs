@@ -46,6 +46,19 @@ public interface IQuranProgressService
         int customerId,
         int? rukuNumber,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Records one repeat (revision) of a ruku lesson and returns the
+    /// updated count with the refreshed summary. Only a completed ruku
+    /// or the current lesson may be repeated; an upcoming ruku is
+    /// reported back for a 409 and nothing changes. The caller must
+    /// already have passed <see cref="CheckRukuAccessAsync"/> and
+    /// validated that <paramref name="rukuNumber"/> is 1..556.
+    /// </summary>
+    Task<QuranRukuRepeatResult> RepeatRukuAsync(
+        int customerId,
+        int rukuNumber,
+        CancellationToken cancellationToken);
 }
 
 public sealed record QuranProgressUpdateResult(
@@ -73,3 +86,15 @@ public sealed record QuranRukuCompleteResult(
     bool AlreadyComplete,
     int? ExpectedRukuNumber,
     QuranRukuSummaryResponse? Summary);
+
+/// <summary>
+/// Outcome of repeating a ruku. Exactly one of these holds: customer
+/// missing (<see cref="CustomerExists"/> false), ruku still upcoming
+/// (<see cref="CurrentRukuNumber"/> set — the lesson to finish first),
+/// or success (<see cref="Repeat"/> set, already reflecting the new
+/// count).
+/// </summary>
+public sealed record QuranRukuRepeatResult(
+    bool CustomerExists,
+    int? CurrentRukuNumber,
+    QuranRukuRepeatResponse? Repeat);

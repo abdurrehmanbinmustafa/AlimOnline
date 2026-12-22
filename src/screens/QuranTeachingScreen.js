@@ -31,6 +31,8 @@ import {
   juzForRuku,
   lessonLabel,
   portionLabel,
+  JUZ_AYAH_RANGES,
+  rukuRangeLabel,
   rukuState as rukuLessonState,
   nextRukuNumber,
   normalizeRukuSummary,
@@ -245,7 +247,9 @@ const QuranTeachingScreen = ({ navigation }) => {
   const [selectedJuz, setSelectedJuz] = useState(null);
   const [selectedRuku, setSelectedRuku] = useState(null);
   const [repeatCounts, setRepeatCounts] = useState({});
+  const [repeatingRuku, setRepeatingRuku] = useState(false);
   const markingRef = useRef(false);
+  const repeatingRef = useRef(false);
 
   const customerId = user?.customerId || user?.userId;
   const tutorNames = useMemo(
@@ -312,7 +316,13 @@ const QuranTeachingScreen = ({ navigation }) => {
     try {
       setLoadingRuku(true);
       const summary = await teachingApi.getRukuSummary(customerId);
-      setRukuSummary(normalizeRukuSummary(summary));
+      const normalized = normalizeRukuSummary(summary);
+      setRukuSummary(normalized);
+      // Repeat counts are permanent on the backend; hydrate them so
+      // they survive app restarts.
+      if (normalized) {
+        setRepeatCounts(normalized.repeatCounts || {});
+      }
       setRukuError('');
     } catch (error) {
       setRukuError(error.message || 'Could not load your ruku progress.');
@@ -353,6 +363,7 @@ const QuranTeachingScreen = ({ navigation }) => {
       const normalized = normalizeRukuSummary(updated);
       if (normalized) {
         setRukuSummary(normalized);
+        setRepeatCounts(normalized.repeatCounts || {});
       } else {
         await loadRukuSummary();
       }
@@ -370,6 +381,46 @@ const QuranTeachingScreen = ({ navigation }) => {
     } finally {
       markingRef.current = false;
       setMarkingRuku(false);
+    }
+  };
+
+  const repeatRuku = async (overall) => {
+    // Double-submit guard: one tap = one recorded repeat.
+    if (repeatingRef.current) {
+      return;
+    }
+    if (!customerId) {
+      Alert.alert('Progress unavailable', 'Sign in to record a repeat.');
+      return;
+    }
+    try {
+      repeatingRef.current = true;
+      setRepeatingRuku(true);
+      const result = await teachingApi.repeatRuku(customerId, overall);
+      // Trust the backend count (permanent), not a local increment.
+      if (result?.repeatCounts) {
+        setRepeatCounts(result.repeatCounts);
+      } else if (Number.isInteger(result?.repeatCount)) {
+        setRepeatCounts((prev) => ({ ...prev, [overall]: result.repeatCount }));
+      }
+      const normalized = normalizeRukuSummary(result?.summary);
+      if (normalized) {
+        setRukuSummary(normalized);
+      }
+    } catch (error) {
+      // Count does not increase on error.
+      Alert.alert(
+        'Could not record repeat',
+        error.status === 409
+          ? 'Ye ruku abhi upcoming hai — pehle current ruku complete karein, phir repeat hoga.'
+          : error.message || 'Please try again.',
+      );
+      if (error.status === 409) {
+        loadRukuSummary();
+      }
+    } finally {
+      repeatingRef.current = false;
+      setRepeatingRuku(false);
     }
   };
 
@@ -419,6 +470,9 @@ const QuranTeachingScreen = ({ navigation }) => {
           <Text style={styles.juzTitle}>Juz {juz} · جز {juz}</Text>
           <Text style={styles.juzMeta}>
             {range.count} rukus — Ruku {range.startOverall}–{range.endOverall} of {TOTAL_RUKUS}
+          </Text>
+          <Text style={styles.juzMetaSmall}>
+            Hissa: Surah {JUZ_AYAH_RANGES[juz - 1]}
           </Text>
         </View>
         <Text
@@ -696,6 +750,7 @@ const QuranTeachingScreen = ({ navigation }) => {
                     Juz {loc.juz} — Ruku {loc.rukuInJuz} of {loc.rukusInJuz} · جز {loc.juz} · رکوع {loc.rukuInJuz}
                   </Text>
                   <Text style={styles.lessonPortionTitle}>Kitna parhna hai</Text>
+                  <Text style={styles.lessonRange}>{rukuRangeLabel(selectedRuku)}</Text>
                   <Text style={styles.lessonPortion}>{portionLabel(selectedRuku)}</Text>
                   {repeats > 0 ? (
                     <Text style={styles.repeatText}>Repeat kiya: {repeats} dafa</Text>
@@ -707,13 +762,17 @@ const QuranTeachingScreen = ({ navigation }) => {
                   ) : null}
                   <View style={styles.lessonButtons}>
                     <TouchableOpacity
-                      style={[styles.repeatButton, state === 'upcoming' && styles.disabledAction]}
-                      disabled={state === 'upcoming'}
+                      style={[styles.repeatButton,
+                        (state === 'upcoming' || repeatingRuku) && styles.disabledAction]}
+                      disabled={state === 'upcoming' || repeatingRuku}
                       accessibilityRole="button"
-                      onPress={() => setRepeatCounts((prev) => ({
-                        ...prev, [selectedRuku]: (prev[selectedRuku] || 0) + 1,
-                      }))}>
-                      <Text style={styles.repeatButtonText}>↻ Repeat</Text>
+                      accessibilityState={{ disabled: state === 'upcoming' || repeatingRuku, busy: repeatingRuku }}
+                      onPress={() => repeatRuku(selectedRuku)}>
+                      {repeatingRuku ? (
+                        <ActivityIndicator color={HERO} />
+                      ) : (
+                        <Text style={styles.repeatButtonText}>↻ Repeat</Text>
+                      )}
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.completedButton,
@@ -749,9 +808,15 @@ const QuranTeachingScreen = ({ navigation }) => {
                         style={styles.rukuRow}
                         accessibilityRole="button"
                         onPress={() => setSelectedRuku(overall)}>
-                        <Text style={styles.rukuRowText}>
-                          Ruku {loc.rukuInJuz} · رکوع {loc.rukuInJuz} (overall {overall})
-                        </Text>
+                        <View style={styles.rukuRowInfo}>
+                          <Text style={styles.rukuRowText}>
+                            Ruku {loc.rukuInJuz} · رکوع {loc.rukuInJuz} (overall {overall})
+                          </Text>
+                          <Text style={styles.rukuRowRange}>
+                            {rukuRangeLabel(overall)}
+                            {repeatCounts[overall] ? ` · Repeat kiya: ${repeatCounts[overall]} dafa` : ''}
+                          </Text>
+                        </View>
                         <Text style={styles.rukuRowState}>
                           {state === 'completed' ? 'Completed ✓' : state === 'current' ? 'Current' : 'Upcoming 🔒'}
                         </Text>
@@ -936,6 +1001,7 @@ const styles = StyleSheet.create({
   juzInfo: { flex: 1 },
   juzTitle: { color: HERO, fontSize: 18, lineHeight: 24, fontWeight: '800' },
   juzMeta: { color: colors.textSecondary, fontSize: 14.5, lineHeight: 20, fontWeight: '600', marginTop: 3 },
+  juzMetaSmall: { color: colors.muted, fontSize: 13, lineHeight: 18, fontWeight: '600', marginTop: 1 },
   juzBadge: {
     color: colors.textSecondary, fontSize: 13.5, fontWeight: '800',
     backgroundColor: colors.canvas, borderRadius: radius.pill,
@@ -1021,6 +1087,7 @@ const styles = StyleSheet.create({
   lessonTitle: { color: HERO, fontSize: 24, lineHeight: 32, fontWeight: '800', marginTop: 6 },
   lessonPortionTitle: { color: HERO, fontSize: 17, fontWeight: '800', marginTop: spacing.medium },
   lessonPortion: { color: colors.textSecondary, fontSize: 16, lineHeight: 24, fontWeight: '600', marginTop: 6 },
+  lessonRange: { color: HERO, fontSize: 26, lineHeight: 34, fontWeight: '800', marginTop: 4 },
   repeatText: { color: colors.brand, fontSize: 15, fontWeight: '800', marginTop: spacing.medium },
   lockedText: { color: colors.textSecondary, fontSize: 15, fontWeight: '700', marginTop: spacing.medium },
   lessonButtons: { flexDirection: 'row', gap: spacing.medium, marginTop: spacing.large },
@@ -1040,6 +1107,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     minHeight: 52, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: BORDER_SOFT,
   },
+  rukuRowInfo: { flex: 1 },
   rukuRowText: { color: HERO, fontSize: 16, fontWeight: '700' },
+  rukuRowRange: { color: colors.textSecondary, fontSize: 13.5, fontWeight: '600', marginTop: 2 },
   rukuRowState: { color: colors.textSecondary, fontSize: 14, fontWeight: '800' },
 });

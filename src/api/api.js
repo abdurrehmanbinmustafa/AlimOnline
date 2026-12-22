@@ -306,6 +306,16 @@ export const teachingApi = {
       'POST',
       rukuNumber === undefined || rukuNumber === null ? {} : { rukuNumber },
     ),
+  // Records one repeat (revision) of a completed/current ruku. The
+  // count is stored permanently on the backend (upcoming rukus get a
+  // 409); returns { rukuNumber, repeatCount, totalRepeats,
+  // repeatCounts, summary }.
+  repeatRuku: async (customerId, rukuNumber) =>
+    request(
+      `/api/teaching/quran-progress/customer/${customerId}/ruku/repeat`,
+      'POST',
+      { rukuNumber },
+    ),
 };
 
 export const availabilityApi = {
