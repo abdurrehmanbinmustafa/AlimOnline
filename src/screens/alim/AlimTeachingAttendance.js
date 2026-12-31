@@ -101,7 +101,7 @@ const AlimTeachingAttendance = ({ navigation }) => {
     try {
       savingRef.current = lesson.appointmentId;
       setSavingAppointmentId(lesson.appointmentId);
-      await appointmentsApi.markComplete(lesson.appointmentId);
+      await appointmentsApi.markComplete(lesson.appointmentId, user?.alimId || user?.userId);
       setLessons((current) => current.map((item) => (
         item.appointmentId === lesson.appointmentId ? { ...item, status: 'completed' } : item
       )));

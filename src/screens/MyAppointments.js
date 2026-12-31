@@ -130,7 +130,7 @@ const MyAppointments = ({ navigation }) => {
 
   const handleComplete = async (appointmentId) => {
     try {
-      await appointmentsApi.markComplete(appointmentId);
+      await appointmentsApi.markComplete(appointmentId, user?.userId);
       Alert.alert('Success', 'Appointment marked as completed');
       fetchAppointments(); // Refresh the list
     } catch (error) {

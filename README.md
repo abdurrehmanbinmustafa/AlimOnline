@@ -95,3 +95,22 @@ To learn more about React Native, take a look at the following resources:
 - [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
 - [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
 - [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+
+## Backend (common backend — AlimNext.Api)
+
+The app runs on the common backend in `backend/api/AlimNext.Api`
+(.NET 10, SQL Server, cookie-session auth). Full steps: `backend/RUN-GUIDE.md`.
+
+1. Run `database/sql-server-schema.sql` in SSMS (creates `AlimNextDb`);
+   on an existing database also run `database/upgrade-features.sql`.
+2. Set `ConnectionStrings:DefaultConnection` in
+   `backend/api/AlimNext.Api/appsettings.json` (or an uncommitted
+   `appsettings.Local.json` next to it), e.g.
+   `Server=localhost;Database=AlimNextDb;Trusted_Connection=True;TrustServerCertificate=True`
+3. `cd backend/api/AlimNext.Api && dotnet run` — API on http://localhost:5233
+4. The app already points at port 5233 (Android emulator: 10.0.2.2:5233).
+   On a physical phone, set the base URL to your PC's LAN IP, e.g.
+   `http://192.168.1.50:5233`, via `setApiBaseUrl` in `src/api/api.js`.
+
+Note: registration passwords must be at least 12 characters with
+uppercase, lowercase, a number and a symbol (backend rule).

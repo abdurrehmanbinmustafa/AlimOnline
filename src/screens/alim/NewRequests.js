@@ -181,7 +181,7 @@ const NewRequestsScreen = ({ navigation }) => {
     processingRef.current = requestId;
     setProcessingId(requestId);
     try {
-      await requestsApi.updateStatus(requestId, status);
+      await requestsApi.updateStatus(requestId, status, requests.find((r) => r.requestId === requestId) || { alimId: user?.alimId || user?.userId });
       // Remove locally right away; a refetch confirms the server state.
       setRequests((current) => current.filter((r) => r.requestId !== requestId));
       Alert.alert('Success', status === 'Accepted' ? 'Request accepted' : 'Request rejected');

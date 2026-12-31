@@ -1,348 +1,662 @@
 import { Platform } from 'react-native';
+import { TOTAL_RUKUS, juzForRuku, rukuAyahRange } from '../utils/quranRuku';
 
-const PORT = 9999;
-const DEFAULT_ANDROID_URLS = [
-  'http://10.0.2.2:9999',
-  'http://localhost:9999',
-];
-const DEFAULT_IOS_URLS = [
-  'http://localhost:9999',
-  'http://127.0.0.1:9999',
-];
+// AlimOnline common backend (AlimNext.Api, backend/api/AlimNext.Api).
+// Runs on http://localhost:5233 (dotnet run). Auth is a cookie session
+// (AlimNext.Session), so every request sends credentials: 'include'.
+// This file is the adapter: screens keep calling the same functions and
+// receiving the same shapes as before; translation to the new backend's
+// routes/DTOs happens here.
+const PORT = 5233;
+const DEFAULT_ANDROID_URLS = [`http://10.0.2.2:${PORT}`, `http://localhost:${PORT}`];
+const DEFAULT_IOS_URLS = [`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`];
 
 const runtimeBaseUrl = global?.__API_BASE_URL__ || '';
 let candidateUrls = runtimeBaseUrl
   ? [runtimeBaseUrl]
-  : (Platform.OS === 'android'
+  : Platform.OS === 'android'
     ? DEFAULT_ANDROID_URLS
     : Platform.OS === 'ios'
       ? DEFAULT_IOS_URLS
-      : [`http://localhost:${PORT}`]);
-
+      : [`http://localhost:${PORT}`];
 let BASE_URL = candidateUrls[0];
 
-// Allow overriding BASE_URL via runtime config or app settings
 export const setApiBaseUrl = (url) => {
   const normalized = String(url || '').replace(/\/+$/, '');
-  if (!normalized) {
-    return;
-  }
+  if (!normalized) return;
   BASE_URL = normalized;
-  // request() iterates the candidate list, so replacing BASE_URL alone
-  // was silently ignored; the override must replace the candidates too.
   candidateUrls = [normalized];
-  if (global) {
-    global.__API_BASE_URL__ = normalized;
-  }
+  if (global) global.__API_BASE_URL__ = normalized;
 };
-
 export const getApiBaseUrl = () => BASE_URL;
 
-const defaultHeaders = {
-  Accept: 'application/json',
-  'Content-Type': 'application/json',
-};
-
-// --- JWT session token -------------------------------------------------
-// Held in memory here; AuthContext persists it (AsyncStorage when the
-// native module is available) and restores it on app start.
+// Cookie session: no bearer token. Kept for AuthContext compatibility;
+// the value is only a local "session exists" marker.
 let authToken = null;
 let unauthorizedHandler = null;
-
-export const setAuthToken = (token) => {
-  authToken = token || null;
-};
-
+export const setAuthToken = (token) => { authToken = token || null; };
 export const getAuthToken = () => authToken;
-
-// AuthContext registers a logout callback so an expired/invalid token
-// (HTTP 401 from a protected endpoint) ends the session cleanly.
-export const setUnauthorizedHandler = (handler) => {
-  unauthorizedHandler = handler || null;
-};
+export const setUnauthorizedHandler = (handler) => { unauthorizedHandler = handler || null; };
 
 const isAuthEndpoint = (path) =>
   path.startsWith('/api/auth/login') || path.startsWith('/api/auth/register');
 
 async function request(path, method = 'GET', body, timeoutMs = 45000) {
   let lastError = null;
-
   for (const candidateUrl of candidateUrls) {
     BASE_URL = candidateUrl;
-
     try {
-      const url = `${BASE_URL}${path}`;
-
       const fetchOptions = {
         method,
-        headers: authToken
-          ? { ...defaultHeaders, Authorization: `Bearer ${authToken}` }
-          : defaultHeaders,
+        credentials: 'include',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: body !== undefined && body !== null ? JSON.stringify(body) : undefined,
       };
-
-
       let timeoutId;
       try {
         const timeoutPromise = new Promise((_, reject) => {
           timeoutId = setTimeout(() => {
-            console.error('❌ Request timeout after', timeoutMs / 1000, 'seconds');
-            const timeoutError = new Error(`Network timeout after ${timeoutMs / 1000}s - Backend at ${BASE_URL} is not responding. Please check:\n1. Backend is running\n2. Network connection\n3. Machine IP address`);
-            timeoutError.isTimeout = true;
-            reject(timeoutError);
+            const e = new Error(`Network timeout after ${timeoutMs / 1000}s - Backend at ${BASE_URL} is not responding. Please check:\n1. Backend is running (dotnet run in backend/api/AlimNext.Api)\n2. Network connection\n3. Machine IP address`);
+            e.isTimeout = true;
+            reject(e);
           }, timeoutMs);
         });
-
-        const fetchPromise = fetch(url, fetchOptions);
-        const response = await Promise.race([fetchPromise, timeoutPromise]);
-
+        const response = await Promise.race([fetch(`${BASE_URL}${path}`, fetchOptions), timeoutPromise]);
         const text = await response.text();
         let data = null;
-        try {
-          data = text ? JSON.parse(text) : null;
-        } catch (e) {
-          console.error('❌ Failed to parse response:', text);
-          data = null;
-        }
-
-
+        try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
         if (!response.ok) {
           if (response.status === 401 && !isAuthEndpoint(path)) {
-            // Token expired or invalid: drop it and let AuthContext log out.
             setAuthToken(null);
-            if (unauthorizedHandler) {
-              unauthorizedHandler();
-            }
+            if (unauthorizedHandler) unauthorizedHandler();
           }
-          // Backend errors are { message }; ASP.NET model-validation
-          // failures are problem-details { title, errors: {field: [..]} }.
-          const validationMsg = data?.errors
-            ? Object.values(data.errors).flat().find(Boolean)
-            : null;
-          const errorMsg = data?.message || data?.error || validationMsg
+          const validationMsg = data?.errors ? Object.values(data.errors).flat().find(Boolean) : null;
+          const errorMsg = data?.error || data?.message || validationMsg
             || `Request failed with status ${response.status}`;
-          console.error(`❌ API Error: ${errorMsg}`);
           const apiError = new Error(errorMsg);
           apiError.status = response.status;
           throw apiError;
         }
-
         return data;
       } finally {
-        if (timeoutId) {
-          clearTimeout(timeoutId);
-        }
+        if (timeoutId) clearTimeout(timeoutId);
       }
     } catch (error) {
-      if (error.status) {
-        throw error;
-      }
-      // A timeout is ambiguous: the server may already have processed a
-      // POST (create request/rating/...). Retrying it on the next
-      // candidate URL could duplicate it, so only idempotent methods
-      // fall through to the next candidate after a timeout.
-      if (error.isTimeout && method !== 'GET' && method !== 'PUT' && method !== 'DELETE') {
-        throw error;
-      }
-
+      if (error.status) throw error;
+      if (error.isTimeout && method !== 'GET' && method !== 'PUT' && method !== 'DELETE') throw error;
       lastError = error;
-      console.warn(`⚠️ Request failed on ${candidateUrl}, trying next backend URL if available.`, error.message);
     }
   }
-
-  console.error('❌ API Request Error:', {
-    path,
-    method,
-    attemptedUrls: candidateUrls,
-    errorMessage: lastError?.message,
-    errorStack: lastError?.stack,
-  });
   throw lastError || new Error('Unable to reach backend server');
+}
+
+const qs = (params) => {
+  const parts = Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`);
+  return parts.length ? `?${parts.join('&')}` : '';
+};
+const asArray = (data, key) => (Array.isArray(data) ? data : data?.[key] || []);
+
+// --- Service id translation -------------------------------------------
+// Old app used fixed ids (Nikah 4, Dua 5, Janaza 6, Quran Khawani 7,
+// Quran Teaching 1001). New backend seeds its own ids, so resolve by name.
+const OLD_SERVICE_NAME = {
+  4: 'Nikah', 5: 'Dua', 6: 'Janaza', 7: 'Quran Khawani',
+  1001: 'Quran Tutor', 1: 'Quranic Consultation', 2: 'Islamic Counseling', 3: 'Fiqh Teaching',
+};
+const NAME_TO_OLD_ID = {
+  nikah: 4, dua: 5, janaza: 6, janazah: 6, 'quran khawani': 7,
+  'quran tutor': 1001, 'quran teaching': 1001, aqiqa: 8,
+};
+let serviceCache = null;
+async function backendServices() {
+  if (!serviceCache) {
+    const data = await request('/api/services');
+    serviceCache = asArray(data, 'services');
+  }
+  return serviceCache;
+}
+async function toBackendServiceId(oldId) {
+  const name = OLD_SERVICE_NAME[Number(oldId)];
+  if (!name) return oldId;
+  const services = await backendServices();
+  const match = services.find((s) => String(s.name).toLowerCase() === name.toLowerCase());
+  return match ? match.id : oldId;
+}
+const toOldServiceId = (name) => NAME_TO_OLD_ID[String(name || '').trim().toLowerCase()] || null;
+
+// --- Normalizers (new DTO -> shape screens already use) ----------------
+const PRAYER_KEYS = { fajr: 'fajr', dhuhr: 'zuhr', zuhr: 'zuhr', asr: 'asr', maghrib: 'maghrib', isha: 'isha' };
+function normalizePrayerTimes(list) {
+  if (!Array.isArray(list)) return list || null;
+  const out = {};
+  list.forEach((p) => {
+    const key = PRAYER_KEYS[String(p.name || '').toLowerCase()];
+    if (key && p.time) out[key] = { start: String(p.time).slice(0, 5), end: p.endTime ? String(p.endTime).slice(0, 5) : null };
+  });
+  return out;
+}
+function normalizeUser(u) {
+  if (!u) return u;
+  return {
+    ...u,
+    userId: u.userId ?? u.id,
+    id: u.id ?? u.userId,
+    phoneNumber: u.phoneNumber ?? u.phone ?? null,
+    role: u.role ? u.role.charAt(0).toUpperCase() + u.role.slice(1).toLowerCase() : u.role,
+  };
+}
+function normalizeAlimCard(a) {
+  if (!a) return a;
+  return {
+    ...a,
+    alimId: a.id,
+    userId: a.id,
+    fullName: a.name || a.fullName,
+    name: a.name || a.fullName,
+    rating: a.rating ?? 0,
+    reviewCount: a.reviews ?? a.reviewCount ?? 0,
+    distanceKm: a.distanceKm ?? null,
+    serviceRadius: a.searchRadiusKm,
+    selectedServiceIds: (a.services || []).map(toOldServiceId).filter(Boolean),
+    prayerTimes: normalizePrayerTimes(a.prayerTimes),
+  };
+}
+function normalizeRequest(r) {
+  if (!r) return r;
+  const appt = r.appointment || null;
+  return {
+    ...r,
+    requestId: r.id,
+    requestedDate: r.requestDate,
+    requestedTime: r.requestTime,
+    serviceName: r.service?.name || r.serviceName,
+    service: r.service ? { ...r.service, serviceName: r.service.name } : r.service,
+    alimName: r.alim?.fullName || r.alimName,
+    customerName: r.customer?.fullName || r.customerName,
+    appointment: appt ? normalizeAppointment({ ...appt, serviceRequest: r }) : null,
+  };
+}
+function normalizeAppointment(a) {
+  if (!a) return a;
+  const sr = a.serviceRequest || {};
+  const scheduled = a.scheduledAt ? String(a.scheduledAt) : '';
+  return {
+    ...a,
+    appointmentId: a.id,
+    requestId: a.serviceRequestId ?? sr.id,
+    customerId: sr.customerId,
+    alimId: sr.alimId,
+    appointmentDate: scheduled.slice(0, 10) || sr.requestDate,
+    appointmentTime: scheduled.slice(11, 16) || sr.requestTime,
+    customerName: sr.customer?.fullName || a.customerName,
+    alimName: sr.alim?.fullName || a.alimName,
+    serviceName: sr.service?.name || a.serviceName,
+    service: sr.service ? { ...sr.service, serviceName: sr.service.name } : a.service,
+    status: a.status === 'scheduled' ? 'accepted' : a.status,
+  };
+}
+// Appointments in the new backend hang off service-requests; build the
+// appointment list screens expect from the requests list.
+async function appointmentsFromRequests(params) {
+  const data = await request(`/api/service-requests${qs(params)}`);
+  return asArray(data, 'requests')
+    .filter((r) => r.appointment)
+    .map((r) => normalizeAppointment({ ...r.appointment, serviceRequest: r }));
 }
 
 export const authApi = {
   login: async (email, password) => {
-    return request('/api/auth/login', 'POST', { email, password });
+    const user = normalizeUser(await request('/api/auth/login', 'POST', { email, password }));
+    return { token: 'cookie-session', userId: user.userId, user };
   },
-  register: async (registrationData) => {
-    return request('/api/auth/register', 'POST', registrationData);
-  },
+  register: async (data) => request('/api/auth/register', 'POST', {
+    ...data,
+    role: String(data.role || 'customer').toLowerCase(),
+  }),
+  logout: async () => request('/api/auth/logout', 'POST'),
+  getSession: async () => normalizeUser(await request('/api/auth/session')),
   getProfile: async (userId) => {
-    return request(`/api/auth/profile/${userId}`);
+    const user = normalizeUser(await request(`/api/users/${userId}`));
+    if (String(user.role).toLowerCase() !== 'alim') return user;
+    try {
+      const card = normalizeAlimCard(await request(`/api/alims/${userId}`));
+      return {
+        ...user,
+        alimId: userId,
+        qualification: card.qualification,
+        bio: card.bio,
+        area: card.area,
+        city: card.city || user.city,
+        latitude: card.latitude,
+        longitude: card.longitude,
+        serviceRadius: card.searchRadiusKm,
+        selectedServiceIds: card.selectedServiceIds,
+        services: card.services,
+        prayerTimes: card.prayerTimes,
+        rating: card.rating,
+        reviewCount: card.reviewCount,
+      };
+    } catch (e) {
+      return { ...user, alimId: userId };
+    }
   },
   updateProfile: async (userId, updateData) => {
-    return request(`/api/users/${userId}`, 'PUT', updateData);
+    await request(`/api/users/${userId}`, 'PUT', updateData);
+    return authApi.getProfile(userId);
   },
   updateAlimProfile: async (userId, updateData) => {
-    return request(`/api/users/${userId}/alim-profile`, 'PUT', updateData);
+    const d = updateData || {};
+    await request(`/api/users/${userId}`, 'PUT', {
+      fullName: d.fullName, email: d.email, phoneNumber: d.phoneNumber ?? d.phone,
+      city: d.city, fiqh: d.selectedFiqh ?? d.fiqh, age: d.age,
+    });
+    const pt = d.prayerTimes || {};
+    const prayer = (key) => pt[key]?.start || pt[key]?.from || null;
+    const prayerEnd = (key) => pt[key]?.end || pt[key]?.to || null;
+    const serviceNames = (d.selectedServiceIds || [])
+      .map((id) => OLD_SERVICE_NAME[Number(id)]).filter(Boolean);
+    await request(`/api/alims/${userId}`, 'PUT', {
+      userId,
+      bio: d.bio,
+      qualification: d.qualification,
+      experienceYears: d.experienceYears,
+      area: d.area ?? d.serviceArea,
+      city: d.city,
+      latitude: d.latitude,
+      longitude: d.longitude,
+      searchRadiusKm: d.serviceRadius ?? d.searchRadiusKm,
+      fiqh: d.selectedFiqh ?? d.fiqh,
+      services: serviceNames.length ? serviceNames : undefined,
+      fajrTime: prayer('fajr'), fajrEndTime: prayerEnd('fajr'),
+      dhuhrTime: prayer('zuhr'), dhuhrEndTime: prayerEnd('zuhr'),
+      asrTime: prayer('asr'), asrEndTime: prayerEnd('asr'),
+      maghribTime: prayer('maghrib'), maghribEndTime: prayerEnd('maghrib'),
+      ishaTime: prayer('isha'), ishaEndTime: prayerEnd('isha'),
+    });
+    return authApi.getProfile(userId);
   },
   updateLocation: async (userId, latitude, longitude) => {
-    return request(`/api/auth/update-location/${userId}`, 'POST', { latitude, longitude });
+    try {
+      return await request(`/api/alims/${userId}`, 'PUT', { userId, latitude, longitude });
+    } catch (e) {
+      return { success: false };
+    }
   },
 };
 
 export const requestsApi = {
   getRequestsForAlim: async (alimId) => {
-    return request(`/api/requests/alim/${alimId}`);
+    const [data, quran] = await Promise.all([
+      request(`/api/service-requests${qs({ alimId })}`),
+      request(`/api/quran/requests${qs({ teacherId: alimId })}`).catch(() => []),
+    ]);
+    const service = asArray(data, 'requests').map(normalizeRequest);
+    const enrollments = asArray(quran, 'requests').map((r) => ({
+      id: r.enrollmentId, requestId: r.enrollmentId, isQuranEnrollment: true,
+      customerId: r.studentId, alimId, status: 'pending',
+      serviceName: 'Quran Teaching', customerName: r.studentName,
+      customer: { fullName: r.studentName, email: r.email, phone: r.phone, fiqh: r.fiqh },
+      notes: r.notes, requestedDate: r.requestedAt ? String(r.requestedAt).slice(0, 10) : null,
+      requestedTime: r.scheduleTime ? String(r.scheduleTime).slice(0, 5) : null,
+    }));
+    return [...enrollments, ...service];
   },
   getRequestsForCustomer: async (customerId) => {
-    return request(`/api/requests/customer/${customerId}`);
+    const data = await request(`/api/service-requests${qs({ customerId })}`);
+    return asArray(data, 'requests').map(normalizeRequest);
   },
-  createRequest: async (requestData) => {
-    return request('/api/requests', 'POST', requestData);
+  createRequest: async (data) => {
+    if (Number(data.serviceId) === 1001) {
+      // Quran Teaching -> enrollment request on the new backend.
+      const days = (data.preferredDays || []).map((d) => (
+        typeof d === 'number' ? d : ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+          .indexOf(String(d).toLowerCase())
+      )).filter((d) => d >= 0 && d <= 6);
+      return request('/api/quran/enrollments', 'POST', {
+        studentId: data.customerId,
+        teacherId: data.alimId,
+        studentAge: data.studentAge,
+        scheduleDays: days.length ? days : undefined,
+        scheduleTime: data.requestedTime || data.requestTime,
+        notes: data.notes,
+        guardianPhone: data.studentPhone,
+        location: data.searchArea || data.location,
+      });
+    }
+    return request('/api/service-requests', 'POST', {
+      customerId: data.customerId,
+      alimId: data.alimId,
+      serviceId: await toBackendServiceId(data.serviceId),
+      fiqh: data.fiqh,
+      locationAddress: data.locationAddress || data.location,
+      latitude: data.latitude,
+      longitude: data.longitude,
+      requestDate: data.requestedDate || data.requestDate,
+      requestTime: data.requestedTime || data.requestTime,
+      notes: data.notes,
+    });
   },
-  updateStatus: async (id, status) => {
-    return request(`/api/requests/${id}/status`, 'PUT', { status });
+  // status: accepted -> accept endpoint (creates appointment);
+  // rejected/cancelled/completed -> status patch. Quran enrollment
+  // requests are answered through the quran requests endpoint; the
+  // caller passes the request object when it has one.
+  updateStatus: async (id, status, requestObj) => {
+    const s = String(status).toLowerCase();
+    if (requestObj?.isQuranEnrollment) {
+      return request(`/api/quran/requests/${id}${qs({ teacherId: requestObj.alimId })}`, 'PATCH',
+        { status: s === 'accepted' ? 'accepted' : 'rejected' });
+    }
+    if (s === 'accepted') {
+      return request(`/api/service-requests/${id}/accept`, 'POST', { alimId: requestObj?.alimId });
+    }
+    return request(`/api/service-requests/${id}/status`, 'PATCH', { status: s });
   },
 };
 
 export const appointmentsApi = {
-  getAppointmentsForAlim: async (alimId) => {
-    return request(`/api/appointments/alim/${alimId}`);
-  },
-  getAppointmentsForCustomer: async (customerId) => {
-    return request(`/api/appointments/customer/${customerId}`);
-  },
-  getCustomerHistory: async (customerId) => {
-    return request(`/api/appointments/history/customer/${customerId}`);
-  },
-  getAlimHistory: async (alimId) => {
-    return request(`/api/appointments/history/alim/${alimId}`);
-  },
-  // options: { fiqh, serviceId, day, time } - optional server-side
-  // filters (fiqh match, offered service, availability day/time slot).
+  getAppointmentsForAlim: async (alimId) => appointmentsFromRequests({ alimId }),
+  getAppointmentsForCustomer: async (customerId) => appointmentsFromRequests({ customerId }),
+  getCustomerHistory: async (customerId) => appointmentsFromRequests({ customerId }),
+  getAlimHistory: async (alimId) => appointmentsFromRequests({ alimId }),
   getNearbyAlims: async (customerLatitude, customerLongitude, radiusKm = 50, customerId, outOfRangeOnly = false, options = {}) => {
-    const params = [
-      `customerLatitude=${encodeURIComponent(customerLatitude)}`,
-      `customerLongitude=${encodeURIComponent(customerLongitude)}`,
-      `radiusKm=${encodeURIComponent(radiusKm)}`,
-    ];
-    if (customerId) params.push(`customerId=${encodeURIComponent(customerId)}`);
-    if (outOfRangeOnly) params.push('outOfRangeOnly=true');
-    if (options.fiqh) params.push(`fiqh=${encodeURIComponent(options.fiqh)}`);
-    if (options.serviceId) params.push(`serviceId=${encodeURIComponent(options.serviceId)}`);
-    if (options.day) params.push(`day=${encodeURIComponent(options.day)}`);
-    if (options.time) params.push(`time=${encodeURIComponent(options.time)}`);
-    return request(`/api/appointments/nearby?${params.join('&')}`);
+    const params = {
+      latitude: customerLatitude,
+      longitude: customerLongitude,
+      customerId,
+      fiqh: options.fiqh,
+      requestDate: options.date,
+      requestTime: options.time,
+      includeOutOfRange: outOfRangeOnly ? true : undefined,
+      outOfRange: outOfRangeOnly ? true : undefined,
+    };
+    if (options.serviceId) params.serviceId = await toBackendServiceId(options.serviceId);
+    const data = await request(`/api/alims${qs(params)}`);
+    let alims = asArray(data, 'alims').map(normalizeAlimCard);
+    if (!outOfRangeOnly && radiusKm && Number(radiusKm) < 1000) {
+      alims = alims.filter((a) => a.distanceKm === null || a.distanceKm <= Number(radiusKm));
+    }
+    return alims;
   },
-  createAppointment: async (appointmentData) => {
-    return request('/api/appointments', 'POST', appointmentData);
+  createAppointment: async (data) => request('/api/appointments', 'POST', data),
+  markComplete: async (id, userId) => request(`/api/appointments/${id}/status`, 'PATCH',
+    { userId: userId || 0, status: 'completed' }),
+  updateStatus: async (id, status, userId) => request(`/api/appointments/${id}/status`, 'PATCH',
+    { userId: userId || 0, status: String(status).toLowerCase() }),
+  cancelAppointment: async (id, userId, reason) => request(`/api/appointments/${id}/status`, 'PATCH', {
+    userId: userId || 0, status: 'cancelled',
+    cancellationReason: reason || 'Cancelled from the AlimOnline app.',
+  }),
+  // Transfer = delegation on the new backend: substitute approves,
+  // then customer approves, then the Alim changes.
+  getTransferCandidates: async (appointmentId, alimId) => {
+    const data = await request(`/api/delegations/service-candidates${qs({ appointmentId, alimId })}`);
+    return asArray(data, 'candidates').map((c) => ({
+      ...normalizeAlimCard(c),
+      fullName: c.fullName || c.name,
+      alimId: c.id ?? c.alimId,
+    }));
   },
-  markComplete: async (id) => {
-    return request(`/api/appointments/${id}/complete`, 'PUT');
-  },
-  // Same-fiqh Aalims an accepted appointment can be shuffled to
-  // (service + availability + namaz + conflict + radius checked).
-  getTransferCandidates: async (id) => {
-    return request(`/api/appointments/${id}/transfer-candidates`);
-  },
-  transferAppointment: async (id, toAlimId, reason) => {
-    return request(`/api/appointments/${id}/transfer`, 'POST', {
-      toAlimId,
-      ...(reason ? { reason } : {}),
-    });
-  },
-  updateStatus: async (id, status) => {
-    return request(`/api/appointments/${id}/status`, 'PUT', { status });
-  },
-  cancelAppointment: async (id) => {
-    return request(`/api/appointments/${id}/status`, 'PUT', { status: 'cancelled' });
-  },
+  transferAppointment: async (appointmentId, toAlimId, reason, fromAlimId) =>
+    request(`/api/delegations/service${qs({ appointmentId, alimId: fromAlimId })}`, 'POST', {
+      substituteAlimId: toAlimId,
+      reason: reason || 'Transferred from the AlimOnline app.',
+    }),
 };
 
 export const favoritesApi = {
   getForCustomer: async (customerId) => {
-    return request(`/api/favorites/customer/${customerId}`);
+    const data = await request(`/api/favorites${qs({ customerId })}`);
+    return asArray(data, 'favorites').map((f) => ({
+      ...f, fullName: f.name || f.fullName, name: f.name || f.fullName,
+    }));
   },
-  add: async (customerId, alimId) => {
-    return request(`/api/favorites/customer/${customerId}/alim/${alimId}`, 'PUT');
-  },
-  remove: async (customerId, alimId) => {
-    return request(`/api/favorites/customer/${customerId}/alim/${alimId}`, 'DELETE');
-  },
+  add: async (customerId, alimId) => request(`/api/favorites/${alimId}`, 'POST', { customerId }),
+  remove: async (customerId, alimId) => request(`/api/favorites/${alimId}${qs({ customerId })}`, 'DELETE'),
 };
 
 export const ratingsApi = {
-  create: async (ratingData) => {
-    return request('/api/ratings', 'POST', ratingData);
-  },
-  createAlimFeedback: async (feedbackData) => {
-    return request('/api/ratings/alim', 'POST', feedbackData);
-  },
+  create: async (data) => request('/api/reviews', 'POST', {
+    reviewerId: data.customerId ?? data.reviewerId,
+    revieweeId: data.alimId ?? data.revieweeId,
+    appointmentId: data.appointmentId,
+    rating: data.rating,
+    comment: data.comment ?? data.reviewText,
+  }),
+  createAlimFeedback: async (data) => request('/api/reviews', 'POST', {
+    reviewerId: data.alimId ?? data.reviewerId,
+    revieweeId: data.customerId ?? data.revieweeId,
+    appointmentId: data.appointmentId,
+    rating: data.rating,
+    comment: data.comment ?? data.reviewText,
+  }),
 };
 
 export const servicesApi = {
-  getAll: async () => request('/api/services'),
+  getAll: async () => {
+    const services = await backendServices();
+    return services.map((s) => ({ ...s, serviceName: s.name, id: toOldServiceId(s.name) ?? s.id, backendId: s.id }));
+  },
 };
 
+// --- Quran teaching ----------------------------------------------------
+// New backend tracks ayah-level progress per enrollment and lesson
+// sessions (Complete/Repeat per scheduled class). The ruku summary the
+// screens use is derived here from completed ayahs + lesson sessions.
+async function quranEnrollmentFor(studentId) {
+  const data = await request(`/api/quran/enrollments${qs({ studentId })}`).catch(() => []);
+  const list = asArray(data, 'enrollments');
+  return list.find((e) => String(e.status).toLowerCase() === 'accepted') || list[0] || null;
+}
+function summaryFromSessions(sessions, attendance) {
+  const completed = new Set();
+  const repeatCounts = {};
+  let totalRepeats = 0;
+  (sessions || []).forEach((s) => {
+    let range = null;
+    for (let overall = 1; overall <= TOTAL_RUKUS; overall += 1) {
+      const r = rukuAyahRange(overall);
+      if (r && r.startSurah === s.surahNumber && r.startAyah === s.startAyah) { range = r; break; }
+    }
+    if (!range) return;
+    if (String(s.status).toLowerCase() === 'completed') completed.add(range.overall);
+    else { repeatCounts[range.overall] = (repeatCounts[range.overall] || 0) + 1; totalRepeats += 1; }
+  });
+  const completedRukus = completed.size;
+  const current = Math.min(completedRukus + 1, TOTAL_RUKUS);
+  const juz = juzForRuku ? juzForRuku(current) : null;
+  const present = (attendance || []).filter((a) => String(a.status).toLowerCase() === 'present').length;
+  const absent = (attendance || []).filter((a) => String(a.status).toLowerCase() === 'absent').length;
+  return {
+    completedRukus,
+    totalRukus: TOTAL_RUKUS,
+    remainingRukus: TOTAL_RUKUS - completedRukus,
+    currentRukuOverall: current,
+    currentJuz: juz?.juz ?? null,
+    currentRukuInJuz: juz?.rukuInJuz ?? null,
+    isComplete: completedRukus >= TOTAL_RUKUS,
+    percentComplete: Math.round((completedRukus / TOTAL_RUKUS) * 1000) / 10,
+    repeatCounts,
+    totalRepeats,
+    totalStudyDays: present + absent,
+    absentDays: absent,
+    presentLessons: present,
+    estimatedStudyDaysRemaining: null,
+    startDate: null,
+    lastLessonDate: sessions?.[0]?.lessonDate || null,
+    expectedCompletionDate: null,
+  };
+}
+async function rukuSummary(studentId, teacherId) {
+  const enrollment = teacherId ? null : await quranEnrollmentFor(studentId);
+  const tid = teacherId || enrollment?.teacherId;
+  const [sessions, attendance] = await Promise.all([
+    request(`/api/quran/lesson-sessions${qs({ studentId, teacherId: tid })}`).catch(() => []),
+    request(`/api/quran/attendance${qs({ studentId, teacherId: tid })}`).catch(() => []),
+  ]);
+  return { ...summaryFromSessions(asArray(sessions, 'sessions'), asArray(attendance, 'attendance')), teacherId: tid, enrollmentId: enrollment?.id };
+}
+
 export const teachingApi = {
-  getAttendanceForCustomer: async (customerId) => request(`/api/teaching/attendance/customer/${customerId}`),
-  getAttendanceForAlim: async (alimId) => request(`/api/teaching/attendance/alim/${alimId}`),
-  getStudentProfile: async (alimId, customerId) =>
-    request(`/api/teaching/attendance/alim/${alimId}/student/${customerId}`),
-  updateAttendance: async (appointmentId, alimId, status) => request(
-    `/api/teaching/attendance/appointment/${appointmentId}`,
-    'PUT',
-    { alimId, status }
-  ),
-  getQuranProgress: async (customerId) =>
-    request(`/api/teaching/quran-progress/customer/${customerId}`),
-  markQuranAyahRead: async (customerId, surahNumber, progress) =>
-    request(
-      `/api/teaching/quran-progress/customer/${customerId}/surah/${surahNumber}`,
-      'PUT',
-      progress,
-    ),
-  // Ruku-wise progress summary (556 rukus across 30 juz). The
-  // current* fields point at the NEXT lesson to teach.
-  getRukuSummary: async (customerId) =>
-    request(`/api/teaching/quran-progress/customer/${customerId}/ruku-summary`),
-  // Marks the next ruku complete, in sequence. rukuNumber is optional;
-  // when sent it must be the next ruku or the backend replies 409.
-  // Returns the updated ruku summary.
-  markRukuComplete: async (customerId, rukuNumber) =>
-    request(
-      `/api/teaching/quran-progress/customer/${customerId}/ruku/complete`,
-      'POST',
-      rukuNumber === undefined || rukuNumber === null ? {} : { rukuNumber },
-    ),
-  // Records one repeat (revision) of a completed/current ruku. The
-  // count is stored permanently on the backend (upcoming rukus get a
-  // 409); returns { rukuNumber, repeatCount, totalRepeats,
-  // repeatCounts, summary }.
-  repeatRuku: async (customerId, rukuNumber) =>
-    request(
-      `/api/teaching/quran-progress/customer/${customerId}/ruku/repeat`,
-      'POST',
-      { rukuNumber },
-    ),
+  getTeachers: async (params = {}) => {
+    const data = await request(`/api/quran/teachers${qs(params)}`);
+    return asArray(data, 'teachers').map((t) => ({
+      ...t, alimId: t.id, name: t.fullName, qualification: t.education,
+    }));
+  },
+  getAttendanceForCustomer: async (customerId) => {
+    const enrollment = await quranEnrollmentFor(customerId);
+    if (!enrollment) return [];
+    const data = await request(`/api/quran/attendance${qs({ studentId: customerId, teacherId: enrollment.teacherId })}`).catch(() => []);
+    return asArray(data, 'attendance').map((a) => ({
+      ...a,
+      attendanceStatus: a.status,
+      alimName: enrollment.teacherName,
+      date: a.attendanceDate,
+    }));
+  },
+  getAttendanceForAlim: async (teacherId) => {
+    const students = asArray(await request(`/api/quran/students${qs({ teacherId })}`).catch(() => []), 'students');
+    return students.map((s) => ({
+      appointmentId: s.enrollmentId,
+      enrollmentId: s.enrollmentId,
+      customerId: s.studentId,
+      customerName: s.studentName,
+      scheduleDays: s.scheduleDays,
+      attendanceStatus: null,
+    }));
+  },
+  getStudentProfile: async (teacherId, studentId) => {
+    const [summary, attendance] = await Promise.all([
+      rukuSummary(studentId, teacherId),
+      request(`/api/quran/attendance${qs({ studentId, teacherId })}`).catch(() => []),
+    ]);
+    return { studentId, teacherId, rukuSummary: summary, attendance: asArray(attendance, 'attendance') };
+  },
+  updateAttendance: async (enrollmentId, teacherId, status, studentId) =>
+    request(`/api/quran/attendance${qs({ teacherId })}`, 'POST', {
+      studentId, enrollmentId, status,
+      attendanceDate: new Date().toISOString().slice(0, 10),
+    }),
+  getQuranProgress: async (customerId) => rukuSummary(customerId),
+  markQuranAyahRead: async () => { throw new Error('Use ruku lesson marking on the new backend.'); },
+  getRukuSummary: async (customerId, teacherId) => rukuSummary(customerId, teacherId),
+  // Lesson marking on the new backend is teacher-submitted for the
+  // scheduled class window (ayah-progress POST). Screens call this with
+  // the student id; teacher id is resolved from the enrollment.
+  markRukuComplete: async (studentId, rukuNumber, teacherId) => {
+    const summary = await rukuSummary(studentId, teacherId);
+    const overall = rukuNumber || summary.currentRukuOverall;
+    const range = rukuAyahRange(overall);
+    if (!range) throw new Error('Ruku not found.');
+    await request(`/api/quran/ayah-progress${qs({ teacherId: summary.teacherId })}`, 'POST', {
+      studentId, enrollmentId: summary.enrollmentId,
+      surahNumber: range.startSurah, startAyah: range.startAyah, endAyah: range.endSurah === range.startSurah ? range.endAyah : range.startAyah,
+      progressType: 'Ruku', status: 'Complete',
+      lessonDate: new Date().toISOString().slice(0, 10),
+    });
+    return rukuSummary(studentId, teacherId);
+  },
+  repeatRuku: async (studentId, rukuNumber, teacherId) => {
+    const summary = await rukuSummary(studentId, teacherId);
+    const range = rukuAyahRange(rukuNumber);
+    if (!range) throw new Error('Ruku not found.');
+    await request(`/api/quran/ayah-progress${qs({ teacherId: summary.teacherId })}`, 'POST', {
+      studentId, enrollmentId: summary.enrollmentId,
+      surahNumber: range.startSurah, startAyah: range.startAyah, endAyah: range.endSurah === range.startSurah ? range.endAyah : range.startAyah,
+      progressType: 'Ruku', status: 'Repeat',
+      lessonDate: new Date().toISOString().slice(0, 10),
+    });
+    const updated = await rukuSummary(studentId, teacherId);
+    return {
+      rukuNumber,
+      repeatCount: updated.repeatCounts[rukuNumber] || 0,
+      totalRepeats: updated.totalRepeats,
+      repeatCounts: updated.repeatCounts,
+      summary: updated,
+    };
+  },
+};
+
+const weekdayOf = (slot) => {
+  const raw = slot.dayOfWeek ?? slot.weekday ?? slot.day;
+  if (typeof raw === 'number') return raw;
+  return ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+    .indexOf(String(raw || '').toLowerCase());
 };
 
 export const availabilityApi = {
   getAvailabilityForAlim: async (alimId) => {
-    return request(`/api/availability/alim/${alimId}`);
+    const data = await request(`/api/alim-availability${qs({ alimId })}`);
+    return asArray(data, 'slots').map((s) => ({
+      ...s,
+      availabilityId: s.id,
+      alimId: s.alimUserId,
+      dayOfWeek: s.weekday,
+      startTime: s.startTime ? String(s.startTime).slice(0, 5) : null,
+      endTime: s.endTime ? String(s.endTime).slice(0, 5) : null,
+    }));
   },
-  // The Alim's profile-selected namaz times:
-  // { alimId, prayerTimes: { fajr: {start, end}|null, zuhr, asr, maghrib, isha } }
   getPrayerTimes: async (alimId) => {
-    return request(`/api/availability/alim/${alimId}/prayer-times`);
+    const card = await request(`/api/alims/${alimId}`);
+    return { alimId, prayerTimes: normalizePrayerTimes(card?.prayerTimes) };
   },
-  // Replaces all five namaz ranges (null clears a prayer) so a namaz
-  // selection in the profile is marked unavailable in Availability
-  // immediately, without waiting for a full profile save. Returns
-  // { alimId, prayerTimes }.
   updatePrayerTimes: async (alimId, prayerTimes) => {
-    return request(`/api/availability/alim/${alimId}/prayer-times`, 'PUT', {
-      prayerTimes,
+    const pt = prayerTimes || {};
+    const start = (k) => pt[k]?.start || pt[k]?.from || null;
+    const end = (k) => pt[k]?.end || pt[k]?.to || null;
+    await request(`/api/alims/${alimId}`, 'PUT', {
+      userId: alimId,
+      fajrTime: start('fajr'), fajrEndTime: end('fajr'),
+      dhuhrTime: start('zuhr'), dhuhrEndTime: end('zuhr'),
+      asrTime: start('asr'), asrEndTime: end('asr'),
+      maghribTime: start('maghrib'), maghribEndTime: end('maghrib'),
+      ishaTime: start('isha'), ishaEndTime: end('isha'),
     });
+    return { alimId, prayerTimes };
   },
-  saveAvailability: async (availabilityData) => {
-    return request('/api/availability', 'POST', availabilityData);
+  // New backend saves one recurring slot per POST and has no bulk
+  // replace; delete existing recurring slots first, then add the grid.
+  saveAvailability: async (data) => {
+    const alimId = data.alimId;
+    const existing = await availabilityApi.getAvailabilityForAlim(alimId).catch(() => []);
+    for (const slot of existing.filter((s) => s.isRecurring)) {
+      await request(`/api/alim-availability/${slot.id}${qs({ alimId })}`, 'DELETE').catch(() => null);
+    }
+    const results = [];
+    for (const slot of data.availability || []) {
+      results.push(await request('/api/alim-availability', 'POST', {
+        alimId,
+        alimUserId: alimId,
+        weekday: weekdayOf(slot),
+        dayOfWeek: weekdayOf(slot),
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        isRecurring: true,
+      }));
+    }
+    return results;
   },
-  updateAvailability: async (id, availabilityData) => {
-    return request(`/api/availability/${id}`, 'PUT', availabilityData);
-  },
-  deleteAvailability: async (id) => {
-    return request(`/api/availability/${id}`, 'DELETE');
-  },
+  updateAvailability: async (id, data) => request('/api/alim-availability', 'POST', { ...data, isRecurring: true }),
+  deleteAvailability: async (id, alimId) => request(`/api/alim-availability/${id}${qs({ alimId })}`, 'DELETE'),
+};
+
+// New-backend features with no old screen yet, exposed for use.
+export const notificationsApi = {
+  getForUser: async (userId) => asArray(await request(`/api/notifications${qs({ userId })}`), 'notifications'),
+};
+export const delegationsApi = {
+  incoming: async (alimId) => asArray(await request(`/api/delegations/incoming${qs({ alimId })}`), 'delegations'),
+  outgoing: async (alimId) => asArray(await request(`/api/delegations/outgoing${qs({ alimId })}`), 'delegations'),
+  forCustomer: async (customerId) => asArray(await request(`/api/delegations/customer${qs({ customerId })}`), 'delegations'),
+  substituteDecision: async (id, alimId, decision) =>
+    request(`/api/delegations/${id}/substitute${qs({ alimId })}`, 'PATCH', { decision }),
+  customerDecision: async (id, customerId, decision) =>
+    request(`/api/delegations/${id}/customer${qs({ customerId })}`, 'PATCH', { decision }),
+};
+export const reschedulesApi = {
+  getForUser: async (userId) => asArray(await request(`/api/appointment-reschedules${qs({ userId })}`), 'reschedules'),
+  create: async (data) => request('/api/appointment-reschedules', 'POST', data),
+  decide: async (id, data) => request(`/api/appointment-reschedules/${id}`, 'PATCH', data),
 };

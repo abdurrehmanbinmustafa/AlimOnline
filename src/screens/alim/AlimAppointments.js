@@ -137,7 +137,7 @@ const AlimAppointmentsScreen = ({ navigation }) => {
             completingRef.current = appointmentId;
             setCompletingId(appointmentId);
             try {
-              await appointmentsApi.markComplete(appointmentId);
+              await appointmentsApi.markComplete(appointmentId, user?.alimId || user?.userId);
               setAppointments((current) =>
                 sortAppointments(
                   current.map((item) =>
@@ -168,8 +168,8 @@ const AlimAppointmentsScreen = ({ navigation }) => {
     setCandidatesError('');
     setCandidatesLoading(true);
     try {
-      const data = await appointmentsApi.getTransferCandidates(appointment.appointmentId);
-      setCandidates(sortTransferCandidates(data?.candidates || []));
+      const data = await appointmentsApi.getTransferCandidates(appointment.appointmentId, user?.alimId || user?.userId);
+      setCandidates(sortTransferCandidates(data?.candidates || data || []));
     } catch (error) {
       setCandidatesError(error.message || 'Could not load Aalims for transfer.');
     } finally {
@@ -204,6 +204,8 @@ const AlimAppointmentsScreen = ({ navigation }) => {
               await appointmentsApi.transferAppointment(
                 appointment.appointmentId,
                 candidate.alimId,
+                undefined,
+                user?.alimId || user?.userId,
               );
               // It is the other Alim's appointment now: drop it here.
               setAppointments((current) =>

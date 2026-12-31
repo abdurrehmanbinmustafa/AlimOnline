@@ -83,7 +83,7 @@ const RequestsScreen = ({ navigation }) => {
 
   const handleStatusUpdate = async (requestId, status) => {
     try {
-      await requestsApi.updateStatus(requestId, status);
+      await requestsApi.updateStatus(requestId, status, { alimId: user?.alimId || user?.userId });
       Alert.alert('Success', `Request ${status.toLowerCase()}`);
       fetchRequests(); // Refresh the list
     } catch (error) {

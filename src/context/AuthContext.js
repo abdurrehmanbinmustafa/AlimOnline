@@ -148,6 +148,8 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
+    // Cookie session on the common backend: tell the server too.
+    authApi.logout().catch(() => {});
     clearSession();
   };
 
