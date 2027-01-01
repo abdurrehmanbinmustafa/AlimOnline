@@ -39,14 +39,14 @@ describe('custom course text box (maslan Qaida)', () => {
 
   test('tutor search: checkboxes ke neeche Custom text box + validation + payload', () => {
     const screen = read('src/screens/QuranTutorSearchScreen.js');
-    expect(screen).toContain('Custom / Other (apni cheez likhein)');
+    expect(screen).toContain('Custom / Other (write your own)');
     expect(screen).toContain('accessibilityLabel="Custom course"');
-    expect(screen).toContain('Maslan Qaida, Duas, Namaz');
+    expect(screen).toContain('For example Qaida, Duas, Namaz');
     expect(screen).toContain('hasCourseSelection(courseTypes, customCourse)');
     expect(screen).toContain('customCourse: normalizeCustomCourse(customCourse)');
     // Text box checkboxes ke baad aata hai.
     expect(screen.indexOf('COURSE_TYPES.map'))
-      .toBeLessThan(screen.indexOf('Custom / Other (apni cheez likhein)'));
+      .toBeLessThan(screen.indexOf('Custom / Other (write your own)'));
   });
 
   test('api adapter: payload aur har jagah normalization', () => {

@@ -444,6 +444,7 @@ public class AlimNextDbContext(DbContextOptions<AlimNextDbContext> options) : Db
             entity.Property(x => x.EndAyah).HasColumnName("end_ayah");
             entity.Property(x => x.ProgressType).HasColumnName("progress_type").HasMaxLength(20);
             entity.Property(x => x.Status).HasColumnName("status").HasMaxLength(20);
+            entity.Property(x => x.LessonNote).HasColumnName("lesson_note").HasMaxLength(500);
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
             entity.HasIndex(x => new { x.EnrollmentId, x.LessonDate }); // multiple ruku marks per day allowed
             entity.HasOne<QuranEnrollment>().WithMany().HasForeignKey(x => x.EnrollmentId).OnDelete(DeleteBehavior.Cascade);

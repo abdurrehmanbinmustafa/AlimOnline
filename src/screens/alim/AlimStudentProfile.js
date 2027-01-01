@@ -30,6 +30,7 @@ import {
 } from '../../utils/quranRuku';
 import RukuArabicText from '../../components/RukuArabicText';
 import CourseTypeBadges from '../../components/CourseTypeBadges';
+import LessonNoteInput from '../../components/LessonNoteInput';
 
 const formatDate = (value) => {
   const date = new Date(value);
@@ -61,6 +62,10 @@ const AlimStudentProfile = ({ navigation, route }) => {
   const markingRef = useRef(false);
   const [savingAttendance, setSavingAttendance] = useState(false);
   const [todayAttendance, setTodayAttendance] = useState('');
+  const [lessonNote, setLessonNote] = useState('');
+  const [editingNoteId, setEditingNoteId] = useState(null);
+  const [editingNoteText, setEditingNoteText] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
 
   const loadProfile = useCallback(async () => {
     const alimId = user?.alimId || user?.userId;
@@ -137,15 +142,14 @@ const AlimStudentProfile = ({ navigation, route }) => {
       setMarkingRuku(true);
       const updated = await teachingApi.markRukuComplete(
         customerId, rukuNumber, user?.alimId || user?.userId,
-        enrollmentId || profile?.enrollmentId,
+        enrollmentId || profile?.enrollmentId, lessonNote,
       );
+      setLessonNote('');
       setProfile((current) => ({
         ...(current || {}),
         rukuSummary: normalizeRukuSummary(updated) || current?.rukuSummary,
       }));
-      if (!normalizeRukuSummary(updated)) {
-        loadProfile();
-      }
+      loadProfile();
       setLastMarkedLabel(`✓ Ruku ${rukuNumber} complete · ${lessonLabel(rukuNumber)}`);
     } catch (requestError) {
       Alert.alert(
@@ -156,6 +160,23 @@ const AlimStudentProfile = ({ navigation, route }) => {
     } finally {
       markingRef.current = false;
       setMarkingRuku(false);
+    }
+  };
+
+  const saveLessonNote = async (lesson) => {
+    if (!lesson?.id || savingNote) return;
+    try {
+      setSavingNote(true);
+      await teachingApi.updateLessonNote(
+        lesson.id, user?.alimId || user?.userId, editingNoteText,
+      );
+      setEditingNoteId(null);
+      setEditingNoteText('');
+      loadProfile();
+    } catch (requestError) {
+      Alert.alert('Could not save lesson description', requestError.message || 'Try again.');
+    } finally {
+      setSavingNote(false);
     }
   };
 
@@ -258,17 +279,17 @@ const AlimStudentProfile = ({ navigation, route }) => {
                 </Text>
                 {!rukuSummary.isComplete ? (
                   <Text style={styles.rukuOverallText}>
-                    Kitna parhna hai: {rukuRangeLabel(rukuSummary.currentRukuOverall)}
+                    Lesson portion: {rukuRangeLabel(rukuSummary.currentRukuOverall)}
                     {rukuSummary.repeatCounts?.[rukuSummary.currentRukuOverall]
-                      ? ` · Repeat kiya: ${rukuSummary.repeatCounts[rukuSummary.currentRukuOverall]} dafa`
+                      ? ` · Repeated ${rukuSummary.repeatCounts[rukuSummary.currentRukuOverall]} ${rukuSummary.repeatCounts[rukuSummary.currentRukuOverall] === 1 ? 'time' : 'times'}`
                       : ''}
                   </Text>
                 ) : null}
                 <Text style={styles.rukuOverallText}>
-                  Total repeats (revision): {rukuSummary.totalRepeats || 0} dafa
+                  Total repeats (revision): {rukuSummary.totalRepeats || 0}
                 </Text>
                 {!rukuSummary.isComplete ? (
-                  <RukuArabicText overall={rukuSummary.currentRukuOverall} title="CURRENT RUKU KI ARABIC" />
+                  <RukuArabicText overall={rukuSummary.currentRukuOverall} title="ARABIC OF THE CURRENT RUKU" />
                 ) : null}
                 <View style={styles.rateLabelRow}>
                   <Text style={styles.detailCaption}>Quran progress</Text>
@@ -290,11 +311,11 @@ const AlimStudentProfile = ({ navigation, route }) => {
                 <View style={styles.statsGrid}>
                   <View style={styles.statTile}>
                     <Text style={styles.statValue}>{rukuSummary.totalStudyDays}</Text>
-                    <Text style={styles.statLabel}>Days studied (din padha)</Text>
+                    <Text style={styles.statLabel}>Days studied</Text>
                   </View>
                   <View style={[styles.statTile, styles.absentTile]}>
                     <Text style={[styles.statValue, styles.absentStat]}>{rukuSummary.absentDays}</Text>
-                    <Text style={[styles.statLabel, styles.absentStat]}>Holidays / absent days (chhuttiyan)</Text>
+                    <Text style={[styles.statLabel, styles.absentStat]}>Holidays / absent days</Text>
                   </View>
                   <View style={styles.statTile}>
                     <Text style={styles.statValue}>{rukuSummary.presentLessons}</Text>
@@ -328,6 +349,9 @@ const AlimStudentProfile = ({ navigation, route }) => {
                 ) : null}
                 {lastMarkedLabel ? (
                   <Text style={styles.markedFeedback}>{lastMarkedLabel}</Text>
+                ) : null}
+                {!rukuSummary.isComplete ? (
+                  <LessonNoteInput value={lessonNote} onChangeText={setLessonNote} />
                 ) : null}
                 {!rukuSummary.isComplete ? (
                   <TouchableOpacity
@@ -368,13 +392,40 @@ const AlimStudentProfile = ({ navigation, route }) => {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Recent lessons</Text>
             {recentLessons.length > 0 ? recentLessons.map((lesson, index) => (
-              <View key={String(lesson.appointmentId ?? lesson.id ?? `lesson-${lesson.appointmentDate || lesson.date || index}-${index}`)} style={styles.lessonRow}>
+              <View key={String(lesson.id ?? lesson.appointmentId ?? `lesson-${lesson.appointmentDate || lesson.date || index}-${index}`)} style={styles.lessonRow}>
                 <View style={styles.lessonCopy}>
-                  <Text style={styles.detailValue}>{formatDate(lesson.appointmentDate)}</Text>
+                  <Text style={styles.detailValue}>{formatDate(lesson.lessonDate || lesson.date || lesson.appointmentDate)}</Text>
                   <Text style={styles.detailCaption}>
-                    {formatTime(lesson.appointmentTime)}
+                    {lesson.surahNumber ? `Surah ${lesson.surahNumber} · Ayah ${lesson.startAyah}–${lesson.endAyah}` : formatTime(lesson.appointmentTime)}
                     {lesson.attendanceStatus ? ` · ${lesson.attendanceStatus}` : ''}
                   </Text>
+                  {lesson.lessonNote ? (
+                    <Text style={styles.lessonNote}>{lesson.lessonNote}</Text>
+                  ) : null}
+                  {editingNoteId === lesson.id ? (
+                    <>
+                      <LessonNoteInput value={editingNoteText} onChangeText={setEditingNoteText} />
+                      <TouchableOpacity
+                        style={styles.noteActionButton}
+                        disabled={savingNote}
+                        accessibilityRole="button"
+                        onPress={() => saveLessonNote(lesson)}>
+                        <Text style={styles.noteActionText}>{savingNote ? 'Saving...' : 'Save description'}</Text>
+                      </TouchableOpacity>
+                    </>
+                  ) : lesson.id ? (
+                    <TouchableOpacity
+                      style={styles.noteActionButton}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setEditingNoteId(lesson.id);
+                        setEditingNoteText(lesson.lessonNote || '');
+                      }}>
+                      <Text style={styles.noteActionText}>
+                        {lesson.lessonNote ? 'Edit description' : 'Add description'}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
                 <View style={styles.lessonStatusBadge}><Text style={styles.lessonStatus}>{lesson.status || 'Scheduled'}</Text></View>
               </View>
@@ -454,6 +505,9 @@ const styles = StyleSheet.create({
   emptyText: { color: preview.muted, fontSize: 13, lineHeight: 18 },
   lessonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.medium, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: preview.divider },
   lessonCopy: { flex: 1 },
+  lessonNote: { color: preview.text, fontSize: 14, lineHeight: 20, marginTop: 4 },
+  noteActionButton: { alignSelf: 'flex-start', marginTop: 8, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: colors.brand },
+  noteActionText: { color: colors.brand, fontSize: 12, fontWeight: '800' },
   lessonStatusBadge: {...previewStyles.badge},
   lessonStatus: {...previewStyles.badgeText, textTransform: 'capitalize'},
   messageContainer: {...previewStyles.card, alignItems: 'center', justifyContent: 'center', marginHorizontal: preview.screenPaddingHorizontal},

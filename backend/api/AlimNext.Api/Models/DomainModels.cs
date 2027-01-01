@@ -445,6 +445,8 @@ public class QuranLessonSession
     public short EndAyah { get; set; }
     public string ProgressType { get; set; } = "Ayat";
     public string Status { get; set; } = "In Progress";
+    // Per-lesson description: what was taught (Dua, Qirat, extra...).
+    public string? LessonNote { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 

@@ -175,7 +175,7 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
 
   const findTeachers = async () => {
     if (!selectedChild) {
-      Alert.alert('Add a child first', 'Pehle bacha add karein, phir us ke liye teacher select karein.', [
+      Alert.alert('Add a child first', 'Please add a child first, then select a teacher for them.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Add child', onPress: () => navigation.navigate('QuranChildren') },
       ]);
@@ -194,7 +194,7 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
       return;
     }
     if (!hasCourseSelection(courseTypes, customCourse)) {
-      Alert.alert('Select course type', 'Qirat, Memorization (Hifz) ya Recitation mein se kam az kam ek select karein, ya Custom mein apni cheez likhein (maslan Qaida) — jo bache ko parhana hai.');
+      Alert.alert('Select course type', 'Please select at least one of Qirat, Memorization (Hifz) or Recitation, or write a custom course (for example Qaida) — whatever the child should be taught.');
       return;
     }
     if (!selectedDays.length) {
@@ -264,7 +264,7 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
 
   const sendRequest = async (alim) => {
     if (!hasCourseSelection(courseTypes, customCourse)) {
-      Alert.alert('Select course type', 'Qirat, Memorization (Hifz) ya Recitation mein se kam az kam ek select karein, ya Custom mein apni cheez likhein (maslan Qaida) — jo bache ko parhana hai.');
+      Alert.alert('Select course type', 'Please select at least one of Qirat, Memorization (Hifz) or Recitation, or write a custom course (for example Qaida) — whatever the child should be taught.');
       return;
     }
     const customerId = Number(user?.customerId || user?.userId);
@@ -297,7 +297,7 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
         searchArea,
         notes: notes.trim(),
       });
-      Alert.alert('Request sent', `${selectedChild.name} ki Quran class request ${alim.fullName || 'the teacher'} ko bhej di gayi hai.`, [
+      Alert.alert('Request sent', `The Quran class request for ${selectedChild.name} has been sent to ${alim.fullName || 'the teacher'}.`, [
         { text: 'View history', onPress: () => navigation.navigate('MyAppointments') },
       ]);
     } catch (error) {
@@ -416,17 +416,17 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
               </TouchableOpacity>
             );
           })}
-          <Text style={[styles.fieldLabel, styles.spacedLabel]}>Custom / Other (apni cheez likhein)</Text>
+          <Text style={[styles.fieldLabel, styles.spacedLabel]}>Custom / Other (write your own)</Text>
           <TextInput
             accessibilityLabel="Custom course"
             style={styles.input}
             value={customCourse}
             onChangeText={(value) => setCustomCourse(value.slice(0, CUSTOM_COURSE_MAX_LENGTH))}
-            placeholder="Maslan Qaida, Duas, Namaz…" placeholderTextColor={colors.muted}
+            placeholder="For example Qaida, Duas, Namaz…" placeholderTextColor={colors.muted}
             maxLength={CUSTOM_COURSE_MAX_LENGTH}
           />
           {!hasCourseSelection(courseTypes, customCourse) ? (
-            <Text style={styles.courseRequired}>Kam az kam ek select karein — Qirat, Memorization (Hifz), Recitation, ya Custom mein likhein.</Text>
+            <Text style={styles.courseRequired}>Please select at least one — Qirat, Memorization (Hifz), Recitation, or write a custom course.</Text>
           ) : null}
           <View style={styles.inputRow}>
             <View style={styles.ageField}>
@@ -636,7 +636,7 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
                   && <Text style={styles.pickerCheck}>✓</Text>}
               </TouchableOpacity>
             )) : (
-              <Text style={styles.sectionHint}>Abhi koi bacha add nahi hai.</Text>
+              <Text style={styles.sectionHint}>No child added yet.</Text>
             )}
             <TouchableOpacity
               style={styles.pickerOption}

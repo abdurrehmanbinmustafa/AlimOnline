@@ -16,7 +16,7 @@ const toArabicDigits = (value) =>
  * Jo Ruku current/selected hai, usi ki Arabic yahan dikhti hai;
  * ruku badalte hi Arabic bhi badal jati hai.
  */
-const RukuArabicText = ({overall, title = 'Is ruku ki Arabic'}) => {
+const RukuArabicText = ({overall, title = 'Arabic of this Ruku'}) => {
   const ayahs = useMemo(() => rukuAyahs(overall), [overall]);
   if (!ayahs.length) return null;
   return (

@@ -168,7 +168,7 @@ const SignupScreen = ({navigation}) => {
             <Text style={styles.sectionTitle}>Gender</Text>
             <Text style={styles.fiqhSubtitle}>
               {selectedRole === 'Alim'
-                ? 'Female Alim profile Aalima ke naam se show hogi'
+                ? 'A female Alim profile will be shown as Aalima'
                 : 'Select Male or Female'}
             </Text>
             <View style={styles.roleContainer}>

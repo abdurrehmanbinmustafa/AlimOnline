@@ -2,6 +2,7 @@ import { NativeModules, Platform } from 'react-native';
 import { TOTAL_RUKUS, juzForRuku, rukuAyahRange } from '../utils/quranRuku';
 import { alimTitle, normalizeGender } from '../utils/gender';
 import { normalizeCourseTypes, normalizeCustomCourse } from '../utils/courseTypes';
+import { normalizeLessonNote } from '../utils/lessonNote';
 
 // AlimOnline common backend (AlimNext.Api, backend/api/AlimNext.Api).
 // Runs on port 5233. Auth is a cookie session
@@ -549,8 +550,15 @@ async function rukuSummary(studentId, teacherId, enrollmentId, childId) {
     request(`/api/quran/lesson-sessions${qs({ studentId, teacherId: tid, enrollmentId: eid })}`).catch(() => []),
     request(`/api/quran/attendance${qs({ studentId, teacherId: tid, enrollmentId: eid })}`).catch(() => []),
   ]);
+  const sessionRows = asArray(sessions, 'sessions');
   return {
-    ...summaryFromSessions(asArray(sessions, 'sessions'), asArray(attendance, 'attendance')),
+    ...summaryFromSessions(sessionRows, asArray(attendance, 'attendance')),
+    recentLessons: sessionRows.slice(0, 20).map((s, i) => ({
+      ...s,
+      id: s.id ?? `session-${eid}-${s.lessonDate || s.date || i}-${s.surahNumber ?? ''}-${s.startAyah ?? ''}`,
+      date: s.lessonDate || s.date,
+      lessonNote: normalizeLessonNote(s.lessonNote),
+    })),
     teacherId: tid, enrollmentId: eid,
     childId: enrollment?.childId ?? childId ?? null,
     studentName: enrollment?.studentName, studentAge: enrollment?.studentAge,
@@ -575,6 +583,7 @@ const normalizeChildEnrollment = (e) => (e ? {
   })),
   recentSessions: (e.recentSessions || []).map((s, i) => ({
     ...s,
+    lessonNote: normalizeLessonNote(s.lessonNote),
     id: s.id ?? `session-${e.enrollmentId ?? e.id}-${s.date || s.lessonDate || i}-${s.surahNumber ?? ''}-${s.startAyah ?? ''}`,
   })),
 } : e);
@@ -691,7 +700,7 @@ export const teachingApi = {
       courseTypes: summary.courseTypes || [],
       customCourse: summary.customCourse || '',
       rukuSummary: summary, attendance: attendanceRows,
-      recentLessons: attendanceRows,
+      recentLessons: summary.recentLessons?.length ? summary.recentLessons : attendanceRows,
     };
   },
   updateAttendance: async (enrollmentId, teacherId, status, studentId) =>
@@ -705,7 +714,7 @@ export const teachingApi = {
   // Lesson marking is teacher-submitted anytime (ayah-progress POST,
   // no scheduled-class window guard). Screens call this with
   // the student id; teacher id is resolved from the enrollment.
-  markRukuComplete: async (studentId, rukuNumber, teacherId, enrollmentId) => {
+  markRukuComplete: async (studentId, rukuNumber, teacherId, enrollmentId, lessonNote) => {
     const summary = await rukuSummary(studentId, teacherId, enrollmentId);
     const overall = rukuNumber || summary.currentRukuOverall;
     const range = rukuAyahRange(overall);
@@ -714,11 +723,12 @@ export const teachingApi = {
       studentId, enrollmentId: summary.enrollmentId,
       surahNumber: range.startSurah, startAyah: range.startAyah, endSurahNumber: range.endSurah, endAyah: range.endAyah,
       progressType: 'Ruku', status: 'Complete',
+      lessonNote: normalizeLessonNote(lessonNote) || undefined,
       lessonDate: new Date().toISOString().slice(0, 10),
     });
     return rukuSummary(studentId, teacherId, summary.enrollmentId);
   },
-  repeatRuku: async (studentId, rukuNumber, teacherId, enrollmentId) => {
+  repeatRuku: async (studentId, rukuNumber, teacherId, enrollmentId, lessonNote) => {
     const summary = await rukuSummary(studentId, teacherId, enrollmentId);
     const range = rukuAyahRange(rukuNumber);
     if (!range) throw new Error('Ruku not found.');
@@ -726,6 +736,7 @@ export const teachingApi = {
       studentId, enrollmentId: summary.enrollmentId,
       surahNumber: range.startSurah, startAyah: range.startAyah, endSurahNumber: range.endSurah, endAyah: range.endAyah,
       progressType: 'Ruku', status: 'Repeat',
+      lessonNote: normalizeLessonNote(lessonNote) || undefined,
       lessonDate: new Date().toISOString().slice(0, 10),
     });
     const updated = await rukuSummary(studentId, teacherId, summary.enrollmentId);
@@ -737,6 +748,11 @@ export const teachingApi = {
       summary: updated,
     };
   },
+  // Add or edit the description note on an already-marked lesson.
+  updateLessonNote: async (sessionId, teacherId, lessonNote) =>
+    request(`/api/quran/lesson-sessions/${sessionId}/note${qs({ teacherId })}`, 'PUT', {
+      lessonNote: normalizeLessonNote(lessonNote),
+    }),
 };
 
 const weekdayOf = (slot) => {

@@ -45,6 +45,21 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         return (cleaned, null);
     }
 
+    // Per-lesson description note: what was taught in this lesson
+    // (Dua, Qirat, extra...). Trim, strip control characters except
+    // line breaks, max 500; empty becomes null.
+    private static (string? Note, string? Error) NormalizeLessonNote(string? requested)
+    {
+        if (string.IsNullOrWhiteSpace(requested)) return (null, null);
+        var cleaned = new string(requested
+            .Where(c => !char.IsControl(c) || c == '\n')
+            .ToArray()).Trim();
+        if (cleaned.Length == 0) return (null, null);
+        if (cleaned.Length > 500)
+            return (null, "Lesson description must be 500 characters or fewer.");
+        return (cleaned, null);
+    }
+
     private static List<string> CourseTypeList(string? csv) =>
         string.IsNullOrWhiteSpace(csv)
             ? []
@@ -345,7 +360,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         var sessions = await db.QuranLessonSessions.AsNoTracking()
             .Where(x => ids.Contains(x.EnrollmentId))
             .OrderByDescending(x => x.LessonDate).ThenByDescending(x => x.CreatedAt)
-            .Select(x => new { x.EnrollmentId, lessonDate = x.LessonDate, x.SurahNumber, x.StartAyah, x.EndAyah, x.Status })
+            .Select(x => new { x.Id, x.EnrollmentId, lessonDate = x.LessonDate, x.SurahNumber, x.StartAyah, x.EndAyah, x.Status, x.LessonNote })
             .ToListAsync();
         return enrollments.Select(e =>
         {
@@ -360,7 +375,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
                 ownAttendance.Count(a => a.Status == "Absent"),
                 ownSessions.Count(s => s.Status == "Completed"),
                 ownAttendance.Select(a => new { date = a.attendanceDate.ToString("yyyy-MM-dd"), a.Status, a.Notes }).ToList<object>(),
-                ownSessions.Take(20).Select(s => new { date = s.lessonDate.ToString("yyyy-MM-dd"), s.SurahNumber, s.StartAyah, s.EndAyah, s.Status }).ToList<object>());
+                ownSessions.Take(20).Select(s => new { id = s.Id, date = s.lessonDate.ToString("yyyy-MM-dd"), s.SurahNumber, s.StartAyah, s.EndAyah, s.Status, s.LessonNote }).ToList<object>());
         }).ToList();
     }
 
@@ -511,10 +526,27 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
                 x.EndAyah,
                 x.ProgressType,
                 x.Status,
+                x.LessonNote,
                 x.CreatedAt
             })
             .ToListAsync();
         return Ok(sessions);
+    }
+
+    // Teacher adds or edits the description note on a marked lesson.
+    [HttpPut("lesson-sessions/{id:int}/note")]
+    public async Task<IActionResult> UpdateLessonNote(int id, QuranLessonNoteRequest request, [FromQuery] int teacherId)
+    {
+        if (!await IsTeacher(teacherId)) return StatusCode(403, new { error = "Only Quran teachers can update lesson descriptions." });
+        var (lessonNote, lessonNoteError) = NormalizeLessonNote(request.LessonNote);
+        if (lessonNoteError is not null) return BadRequest(new { error = lessonNoteError });
+        var session = await db.QuranLessonSessions
+            .FirstOrDefaultAsync(x => x.Id == id
+                && db.QuranEnrollments.Any(e => e.Id == x.EnrollmentId && e.TeacherId == teacherId));
+        if (session is null) return NotFound(new { error = "Lesson not found." });
+        session.LessonNote = lessonNote;
+        await db.SaveChangesAsync();
+        return Ok(new { id = session.Id, lessonNote = session.LessonNote });
     }
 
     // Ruku progress ko enrollment ke saath save karta hai.
@@ -537,6 +569,8 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
             : null;
         if (status is null)
             return BadRequest(new { error = "Choose Repeat or Complete for the lesson mark." });
+        var (lessonNote, lessonNoteError) = NormalizeLessonNote(request.LessonNote);
+        if (lessonNoteError is not null) return BadRequest(new { error = lessonNoteError });
         // Validate against the canonical ruku structure embedded in
         // QuranRukuData, NOT the optional verified-dataset tables
         // (quran_surahs/quran_rukus are created empty until an import
@@ -579,7 +613,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         var sessionEndAyah = ruku.Value.EndSurah == ruku.Value.StartSurah
             ? ruku.Value.EndAyah
             : QuranRukuData.AyahCount(ruku.Value.StartSurah);
-        db.QuranLessonSessions.Add(new QuranLessonSession { EnrollmentId = enrollment.Id, LessonDate = lessonDate, SurahNumber = request.SurahNumber, StartAyah = request.StartAyah, EndAyah = (short)sessionEndAyah, ProgressType = progressType, Status = status, CreatedAt = DateTime.UtcNow });
+        db.QuranLessonSessions.Add(new QuranLessonSession { EnrollmentId = enrollment.Id, LessonDate = lessonDate, SurahNumber = request.SurahNumber, StartAyah = request.StartAyah, EndAyah = (short)sessionEndAyah, ProgressType = progressType, Status = status, LessonNote = lessonNote, CreatedAt = DateTime.UtcNow });
         var attendance = await db.QuranAttendance.FirstOrDefaultAsync(x => x.EnrollmentId == enrollment.Id && x.AttendanceDate == lessonDate);
         if (attendance is null)
             db.QuranAttendance.Add(new QuranAttendance { EnrollmentId = enrollment.Id, StudentId = enrollment.StudentId, TeacherId = enrollment.TeacherId, AttendanceDate = lessonDate, Status = "Present", Notes = "Automatically marked Present after lesson submission.", CreatedAt = DateTime.UtcNow });
@@ -602,7 +636,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
             // session + attendance so Mark Ruku simply works. There is
             // no sequence guard: any ruku may be marked in any order.
             db.ChangeTracker.Clear();
-            db.QuranLessonSessions.Add(new QuranLessonSession { EnrollmentId = enrollment.Id, LessonDate = lessonDate, SurahNumber = request.SurahNumber, StartAyah = request.StartAyah, EndAyah = (short)sessionEndAyah, ProgressType = progressType, Status = status, CreatedAt = DateTime.UtcNow });
+            db.QuranLessonSessions.Add(new QuranLessonSession { EnrollmentId = enrollment.Id, LessonDate = lessonDate, SurahNumber = request.SurahNumber, StartAyah = request.StartAyah, EndAyah = (short)sessionEndAyah, ProgressType = progressType, Status = status, LessonNote = lessonNote, CreatedAt = DateTime.UtcNow });
             var existingAttendance = await db.QuranAttendance.FirstOrDefaultAsync(x => x.EnrollmentId == enrollment.Id && x.AttendanceDate == lessonDate);
             if (existingAttendance is null)
                 db.QuranAttendance.Add(new QuranAttendance { EnrollmentId = enrollment.Id, StudentId = enrollment.StudentId, TeacherId = enrollment.TeacherId, AttendanceDate = lessonDate, Status = "Present", Notes = "Automatically marked Present after lesson submission.", CreatedAt = DateTime.UtcNow });
@@ -617,7 +651,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
                 return Conflict(new { error = "This lesson mark could not be saved. Please try again." });
             }
         }
-        return Ok(new { status = lessonMark, progressStatus = status, progressType, surahNumber = request.SurahNumber, startAyah = request.StartAyah, endAyah = request.EndAyah });
+        return Ok(new { status = lessonMark, progressStatus = status, progressType, surahNumber = request.SurahNumber, startAyah = request.StartAyah, endAyah = request.EndAyah, lessonNote });
     }
 
     private static DateTime PakistanNow()

@@ -94,7 +94,7 @@ const QuranChildProfileScreen = ({ navigation, route }) => {
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>No Quran teacher yet</Text>
               <Text style={styles.hint}>
-                {child.name} ke liye teacher select karein, phir attendance aur ruku progress yahan nazar aayegi.
+                Select a teacher for {child.name}; attendance and ruku progress will then appear here.
               </Text>
               <TouchableOpacity
                 style={styles.primaryButton}
@@ -151,19 +151,24 @@ const QuranChildProfileScreen = ({ navigation, route }) => {
                     </View>
                   </View>
                 ))
-                : <Text style={styles.hint}>Attendance abhi mark nahi hui.</Text>}
+                : <Text style={styles.hint}>Attendance has not been marked yet.</Text>}
 
               <Text style={styles.subTitle}>Recent ruku lessons</Text>
               {(enrollment.recentSessions || []).length
                 ? enrollment.recentSessions.map((item, index) => (
                   <View key={String(item.id ?? `${item.date}-${item.status || ''}-${index}`)} style={styles.historyRow}>
-                    <Text style={styles.historyDate}>
-                      {formatDate(item.date)} · Surah {item.surahNumber} · Ayah {item.startAyah}–{item.endAyah}
-                    </Text>
+                    <View style={styles.historyCopy}>
+                      <Text style={styles.historyDate}>
+                        {formatDate(item.date)} · Surah {item.surahNumber} · Ayah {item.startAyah}–{item.endAyah}
+                      </Text>
+                      {item.lessonNote ? (
+                        <Text style={styles.lessonNote}>{item.lessonNote}</Text>
+                      ) : null}
+                    </View>
                     <Text style={styles.sessionStatus}>{item.status}</Text>
                   </View>
                 ))
-                : <Text style={styles.hint}>Ruku lesson abhi mark nahi hua.</Text>}
+                : <Text style={styles.hint}>No ruku lesson has been marked yet.</Text>}
             </View>
           ))}
           <TouchableOpacity
@@ -242,6 +247,8 @@ const styles = StyleSheet.create({
     paddingVertical: 9, borderTopWidth: 1, borderTopColor: BORDER_SOFT, gap: 10,
   },
   historyDate: { color: colors.textSecondary, fontSize: 13, flex: 1 },
+  historyCopy: { flex: 1 },
+  lessonNote: { color: colors.text, fontSize: 14, lineHeight: 20, marginTop: 3 },
   attendanceBadge: { borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
   presentBadge: { backgroundColor: colors.successSoft },
   absentBadge: { backgroundColor: colors.dangerSoft },

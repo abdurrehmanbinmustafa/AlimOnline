@@ -400,6 +400,7 @@ static async Task EnsureCoreServicesAsync(WebApplication app)
                 end_ayah SMALLINT NOT NULL,
                 progress_type NVARCHAR(20) NOT NULL,
                 status NVARCHAR(20) NOT NULL,
+                lesson_note NVARCHAR(500) NULL,
                 created_at DATETIME2 NOT NULL CONSTRAINT DF_quran_lesson_sessions_created_at DEFAULT (SYSUTCDATETIME()),
                 CONSTRAINT FK_quran_lesson_sessions_enrollment FOREIGN KEY (enrollment_id) REFERENCES dbo.quran_enrollments(id) ON DELETE CASCADE
             );
@@ -487,6 +488,8 @@ static async Task EnsureCoreServicesAsync(WebApplication app)
             ALTER TABLE dbo.quran_enrollments ADD course_types NVARCHAR(100) NULL;
         IF COL_LENGTH('dbo.quran_enrollments', 'custom_course') IS NULL
             ALTER TABLE dbo.quran_enrollments ADD custom_course NVARCHAR(100) NULL;
+        IF COL_LENGTH('dbo.quran_lesson_sessions', 'lesson_note') IS NULL
+            ALTER TABLE dbo.quran_lesson_sessions ADD lesson_note NVARCHAR(500) NULL;
         """);
     await db.Database.ExecuteSqlRawAsync("""
         IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_quran_enrollments_child' AND parent_object_id = OBJECT_ID('dbo.quran_enrollments'))

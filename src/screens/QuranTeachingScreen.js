@@ -41,6 +41,7 @@ import {
 } from '../utils/quranRuku';
 import RukuArabicText from '../components/RukuArabicText';
 import CourseTypeBadges from '../components/CourseTypeBadges';
+import LessonNoteInput from '../components/LessonNoteInput';
 
 const HERO = colors.hero || '#0B4D33';
 const GOLD = colors.gold || '#C9A227';
@@ -159,7 +160,7 @@ const RukuProgressCard = ({
       </Text>
 
       {!summary.isComplete ? (
-        <RukuArabicText overall={summary.currentRukuOverall} title="CURRENT RUKU KI ARABIC" />
+        <RukuArabicText overall={summary.currentRukuOverall} title="ARABIC OF THE CURRENT RUKU" />
       ) : null}
 
       <View style={styles.rateLabelRow}>
@@ -192,8 +193,8 @@ const RukuProgressCard = ({
       ) : null}
 
       <View style={styles.statsGrid}>
-        <StatTile value={formatNumber(summary.totalStudyDays)} label="Days studied (din padha)" tone="present" />
-        <StatTile value={formatNumber(summary.absentDays)} label="Holidays / absent days (chhuttiyan)" tone="absent" />
+        <StatTile value={formatNumber(summary.totalStudyDays)} label="Days studied" tone="present" />
+        <StatTile value={formatNumber(summary.absentDays)} label="Holidays / absent days" tone="absent" />
         <StatTile value={formatNumber(summary.presentLessons)} label="Present lessons" />
         <StatTile value={formatNumber(summary.absentLessons)} label="Absent lessons" />
         <StatTile value={formatNumber(summary.remainingRukus)} label="Rukus remaining" />
@@ -260,6 +261,7 @@ const QuranTeachingScreen = ({ navigation }) => {
   const [selectedRuku, setSelectedRuku] = useState(null);
   const [repeatCounts, setRepeatCounts] = useState({});
   const [repeatingRuku, setRepeatingRuku] = useState(false);
+  const [lessonNote, setLessonNote] = useState('');
   const markingRef = useRef(false);
   const repeatingRef = useRef(false);
 
@@ -394,8 +396,9 @@ const QuranTeachingScreen = ({ navigation }) => {
       markingRef.current = true;
       setMarkingRuku(true);
       const updated = await teachingApi.markRukuComplete(
-        customerId, rukuNumber, null, selectedEnrollmentId,
+        customerId, rukuNumber, null, selectedEnrollmentId, lessonNote,
       );
+      setLessonNote('');
       const normalized = normalizeRukuSummary(updated);
       if (normalized) {
         setRukuSummary(normalized);
@@ -430,8 +433,9 @@ const QuranTeachingScreen = ({ navigation }) => {
       repeatingRef.current = true;
       setRepeatingRuku(true);
       const result = await teachingApi.repeatRuku(
-        customerId, overall, null, selectedEnrollmentId,
+        customerId, overall, null, selectedEnrollmentId, lessonNote,
       );
+      setLessonNote('');
       // Trust the backend count (permanent), not a local increment.
       if (result?.repeatCounts) {
         setRepeatCounts(result.repeatCounts);
@@ -648,6 +652,23 @@ const QuranTeachingScreen = ({ navigation }) => {
                 <Text style={styles.bookButtonText}>Find a Quran teacher</Text>
                 <Text style={styles.bookButtonArrow}>›</Text>
               </TouchableOpacity>
+              {(rukuSummary?.recentLessons || []).length ? (
+                <View style={styles.dashboardCard}>
+                  <Text style={styles.cardTitle}>Recent lessons</Text>
+                  {rukuSummary.recentLessons.slice(0, 5).map((lesson, index) => (
+                    <View key={String(lesson.id ?? `recent-${lesson.date || index}-${index}`)} style={styles.recentLessonRow}>
+                      <Text style={styles.recentLessonMeta}>
+                        {lesson.date ? new Date(`${String(lesson.date).slice(0, 10)}T12:00:00`).toLocaleDateString() : ''}
+                        {lesson.surahNumber ? ` · Surah ${lesson.surahNumber} · Ayah ${lesson.startAyah}–${lesson.endAyah}` : ''}
+                        {lesson.status ? ` · ${lesson.status}` : ''}
+                      </Text>
+                      {lesson.lessonNote ? (
+                        <Text style={styles.recentLessonNote}>{lesson.lessonNote}</Text>
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
               <View style={styles.recentHeader}>
                 <Text style={styles.cardTitle}>Juz progress</Text>
                 <Text style={styles.juzHeaderMeta}>30 juz · {TOTAL_RUKUS} rukus</Text>
@@ -798,7 +819,7 @@ const QuranTeachingScreen = ({ navigation }) => {
               </TouchableOpacity>
             )) : (
               <Text style={styles.emptyText}>
-                Abhi koi bacha add nahi hai. Pehle bacha add karein.
+                No child added yet. Please add a child first.
               </Text>
             )}
             <TouchableOpacity
@@ -876,15 +897,16 @@ const QuranTeachingScreen = ({ navigation }) => {
                   <Text style={styles.lessonTitle}>
                     Juz {loc.juz} — Ruku {loc.rukuInJuz} of {loc.rukusInJuz} · جز {loc.juz} · رکوع {loc.rukuInJuz}
                   </Text>
-                  <Text style={styles.lessonPortionTitle}>Kitna parhna hai</Text>
+                  <Text style={styles.lessonPortionTitle}>Lesson portion</Text>
                   <Text style={styles.lessonRange}>{rukuRangeLabel(selectedRuku)}</Text>
                   <Text style={styles.lessonPortion}>{portionLabel(selectedRuku)}</Text>
                   <ScrollView style={styles.arabicScroll} nestedScrollEnabled>
-                    <RukuArabicText overall={selectedRuku} title="IS RUKU KI ARABIC" />
+                    <RukuArabicText overall={selectedRuku} title="ARABIC OF THIS RUKU" />
                   </ScrollView>
                   {repeats > 0 ? (
-                    <Text style={styles.repeatText}>Repeat kiya: {repeats} dafa</Text>
+                    <Text style={styles.repeatText}>Repeated {repeats} {repeats === 1 ? 'time' : 'times'}</Text>
                   ) : null}
+                  <LessonNoteInput value={lessonNote} onChangeText={setLessonNote} />
                   <View style={styles.lessonButtons}>
                     <TouchableOpacity
                       style={[styles.repeatButton,
@@ -923,7 +945,7 @@ const QuranTeachingScreen = ({ navigation }) => {
               <>
                 <Text style={styles.lessonTitle}>Juz {selectedJuz} · جز {selectedJuz}</Text>
                 <Text style={styles.lessonPortion}>
-                  Ruku par tap karein — lesson khul jayega, kitna parhna hai likha hoga.
+                  Tap a ruku to open the lesson and see the portion to read.
                 </Text>
                 <FlatList
                   data={Array.from(
@@ -946,7 +968,7 @@ const QuranTeachingScreen = ({ navigation }) => {
                           </Text>
                           <Text style={styles.rukuRowRange}>
                             {rukuRangeLabel(overall)}
-                            {repeatCounts[overall] ? ` · Repeat kiya: ${repeatCounts[overall]} dafa` : ''}
+                            {repeatCounts[overall] ? ` · Repeated ${repeatCounts[overall]} ${repeatCounts[overall] === 1 ? 'time' : 'times'}` : ''}
                           </Text>
                         </View>
                         <Text style={styles.rukuRowState}>
@@ -1259,4 +1281,7 @@ const styles = StyleSheet.create({
   rukuRowText: { color: HERO, fontSize: 16, fontWeight: '700' },
   rukuRowRange: { color: colors.textSecondary, fontSize: 13.5, fontWeight: '600', marginTop: 2 },
   rukuRowState: { color: colors.textSecondary, fontSize: 14, fontWeight: '800' },
+  recentLessonRow: { paddingVertical: 8, borderTopWidth: 1, borderTopColor: BORDER_SOFT },
+  recentLessonMeta: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  recentLessonNote: { color: colors.text, fontSize: 14, lineHeight: 20, marginTop: 3 },
 });

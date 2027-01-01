@@ -281,6 +281,8 @@ IF COL_LENGTH('dbo.quran_enrollments', 'course_types') IS NULL
 GO
 IF COL_LENGTH('dbo.quran_enrollments', 'custom_course') IS NULL
     ALTER TABLE dbo.quran_enrollments ADD custom_course NVARCHAR(100) NULL;
+IF COL_LENGTH('dbo.quran_lesson_sessions', 'lesson_note') IS NULL
+    ALTER TABLE dbo.quran_lesson_sessions ADD lesson_note NVARCHAR(500) NULL;
 GO
 IF COL_LENGTH('dbo.quran_enrollments', 'student_age') IS NULL
     ALTER TABLE dbo.quran_enrollments ADD student_age INT NULL;
@@ -448,6 +450,7 @@ BEGIN
         end_ayah SMALLINT NOT NULL,
         progress_type NVARCHAR(20) NOT NULL,
         status NVARCHAR(20) NOT NULL,
+        lesson_note NVARCHAR(500) NULL,
         created_at DATETIME2 NOT NULL CONSTRAINT DF_quran_lesson_sessions_created_at DEFAULT (SYSUTCDATETIME()),
         CONSTRAINT PK_quran_lesson_sessions PRIMARY KEY (id),
         CONSTRAINT FK_quran_lesson_sessions_enrollment FOREIGN KEY (enrollment_id) REFERENCES dbo.quran_enrollments(id) ON DELETE CASCADE

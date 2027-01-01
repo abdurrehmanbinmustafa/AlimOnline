@@ -229,11 +229,11 @@ describe('lesson detail helpers', () => {
     expect(rukuState(89, 87)).toBe('upcoming');
   });
   it('portion label for ruku 88', () => {
-    expect(portionLabel(88)).toContain('Juz 6 ka Ruku 6');
+    expect(portionLabel(88)).toContain('Ruku 6 of Juz 6');
     expect(portionLabel(88)).toContain('4:148–5:81');
     // Exact ruku portion (Tanzil): Surah 5:12 se 5:19 tak, 8 ayahs.
-    expect(portionLabel(88)).toContain('Surah 5:12 se 5:19 tak');
-    expect(portionLabel(88)).toContain('kul 8 ayahs');
+    expect(portionLabel(88)).toContain('Surah 5:12 to 5:19');
+    expect(portionLabel(88)).toContain('8 ayahs in total');
   });
 });
 

@@ -22,6 +22,7 @@ import {
   lessonLabel,
   normalizeRukuSummary,
 } from '../../utils/quranRuku';
+import LessonNoteInput from '../../components/LessonNoteInput';
 
 const formatDate = (value) => {
   const date = new Date(`${String(value || '').slice(0, 10)}T12:00:00`);
@@ -42,6 +43,7 @@ const AlimTeachingAttendance = ({ navigation }) => {
   const [markingRukuId, setMarkingRukuId] = useState(null);
   // appointmentId -> feedback line, once that lesson's ruku is marked.
   const [rukuFeedback, setRukuFeedback] = useState({});
+  const [lessonNotes, setLessonNotes] = useState({});
   const savingRef = useRef(null);
   const markingRukuRef = useRef(null);
 
@@ -106,7 +108,9 @@ const AlimTeachingAttendance = ({ navigation }) => {
       setMarkingRukuId(lesson.appointmentId);
       const updated = await teachingApi.markRukuComplete(
         lesson.customerId, null, user?.alimId || user?.userId, lesson.enrollmentId,
+        lessonNotes[lesson.appointmentId] || '',
       );
+      setLessonNotes((current) => ({ ...current, [lesson.appointmentId]: '' }));
       const summary = normalizeRukuSummary(updated);
       const feedback = summary
         ? summary.isComplete
@@ -212,6 +216,12 @@ const AlimTeachingAttendance = ({ navigation }) => {
             <Text style={[styles.actionText, styles.absentText, attendance === 'absent' && styles.selectedActionText]}>{saving ? 'Saving...' : 'Absent'}</Text>
           </TouchableOpacity>
         </View>
+        <LessonNoteInput
+          value={lessonNotes[item.appointmentId] || ''}
+          onChangeText={(text) => setLessonNotes((current) => ({
+            ...current, [item.appointmentId]: text,
+          }))}
+        />
         <TouchableOpacity
           style={[styles.rukuButton, markingRuku && styles.buttonDisabled]}
           onPress={() => markRukuComplete(item)}
@@ -241,8 +251,8 @@ const AlimTeachingAttendance = ({ navigation }) => {
           <Text style={styles.title}>Teaching Attendance</Text>
         </View>
         <Text style={styles.subtitle}>
-          Har bache ki Present/Absent aur ruku yahin se mark karein.
-          Parent profile kholne se us ke saare bache nazar aayenge.
+          Mark each child's attendance and ruku lesson here.
+          Open a parent profile to see all of their children.
         </Text>
       </View>
       {loading && lessons.length === 0 ? (

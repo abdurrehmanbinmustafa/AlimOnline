@@ -16,6 +16,7 @@ import { AuthContext } from '../../context/AuthContext';
 import { childrenApi, teachingApi } from '../../api/api';
 import { ChildCard } from '../../components/QuranChildCard';
 import CourseTypeBadges from '../../components/CourseTypeBadges';
+import LessonNoteInput from '../../components/LessonNoteInput';
 import { colors, radius, spacing } from '../../theme';
 import { preview } from './alimPreviewStyles';
 
@@ -35,6 +36,7 @@ const AlimParentProfile = ({ navigation, route }) => {
   const [savingId, setSavingId] = useState(null);
   const [markingId, setMarkingId] = useState(null);
   const [feedback, setFeedback] = useState({});
+  const [lessonNotes, setLessonNotes] = useState({});
   const busyRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -90,7 +92,9 @@ const AlimParentProfile = ({ navigation, route }) => {
       setMarkingId(enrollment.enrollmentId);
       const updated = await teachingApi.markRukuComplete(
         parentId, null, alimId, enrollment.enrollmentId,
+        lessonNotes[enrollment.enrollmentId] || '',
       );
+      setLessonNotes((current) => ({ ...current, [enrollment.enrollmentId]: '' }));
       setFeedback((current) => ({
         ...current,
         [enrollment.enrollmentId]:
@@ -117,7 +121,7 @@ const AlimParentProfile = ({ navigation, route }) => {
           </TouchableOpacity>
           <Text style={styles.title}>Parent Profile</Text>
         </View>
-        <Text style={styles.subtitle}>Quran children · attendance aur ruku per child</Text>
+        <Text style={styles.subtitle}>Quran children · attendance and ruku per child</Text>
       </View>
 
       {loading ? (
@@ -142,7 +146,7 @@ const AlimParentProfile = ({ navigation, route }) => {
           </View>
 
           {!children.length ? (
-            <Text style={styles.emptyText}>Is parent ne abhi koi bacha add nahi kiya.</Text>
+            <Text style={styles.emptyText}>This parent has not added any child yet.</Text>
           ) : children.map((child, index) => (
             <ChildCard key={String(child.id ?? child.childId ?? `child-${child.name || index}-${index}`)} child={child}>
               {(child.enrollments || []).length ? child.enrollments.map((enrollment, enrollmentIndex) => {
@@ -186,6 +190,12 @@ const AlimParentProfile = ({ navigation, route }) => {
                             </Text>
                           </TouchableOpacity>
                         </View>
+                        <LessonNoteInput
+                          value={lessonNotes[enrollment.enrollmentId] || ''}
+                          onChangeText={(text) => setLessonNotes((current) => ({
+                            ...current, [enrollment.enrollmentId]: text,
+                          }))}
+                        />
                         <TouchableOpacity
                           style={[styles.rukuButton, marking && styles.disabled]}
                           onPress={() => markRuku(child, enrollment)}
@@ -198,6 +208,11 @@ const AlimParentProfile = ({ navigation, route }) => {
                         {feedback[enrollment.enrollmentId] ? (
                           <Text style={styles.feedback}>{feedback[enrollment.enrollmentId]}</Text>
                         ) : null}
+                        {(enrollment.recentSessions || []).filter((s) => s.lessonNote).slice(0, 3).map((session, sessionIndex) => (
+                          <Text key={String(session.id ?? `note-${session.date || sessionIndex}-${sessionIndex}`)} style={styles.enrollmentMeta}>
+                            {session.date} · Surah {session.surahNumber} · Ayah {session.startAyah}–{session.endAyah}: {session.lessonNote}
+                          </Text>
+                        ))}
                         <TouchableOpacity
                           style={styles.profileButton}
                           accessibilityRole="button"
@@ -213,14 +228,14 @@ const AlimParentProfile = ({ navigation, route }) => {
                       </>
                     ) : (
                       <Text style={styles.enrollmentMeta}>
-                        Request accept karne ke baad attendance/ruku mark hoga.
+                        Attendance and ruku can be marked after the request is accepted.
                       </Text>
                     )}
                   </View>
                 );
               }) : (
                 <Text style={styles.enrollmentMeta}>
-                  Ye bacha aap ke paas enrolled nahi hai.
+                  This child is not enrolled with you.
                 </Text>
               )}
             </ChildCard>

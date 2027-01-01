@@ -279,7 +279,7 @@ const ProfileScreen = ({ navigation }) => {
               ))}
             </View>
             {!selectedGender && (
-              <Text style={styles.fieldValue}>Edit karke gender select karein</Text>
+              <Text style={styles.fieldValue}>Tap Edit to select your gender</Text>
             )}
           </View>
 

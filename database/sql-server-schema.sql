@@ -677,6 +677,8 @@ IF COL_LENGTH('dbo.quran_enrollments', 'course_types') IS NULL
 GO
 IF COL_LENGTH('dbo.quran_enrollments', 'custom_course') IS NULL
     ALTER TABLE dbo.quran_enrollments ADD custom_course NVARCHAR(100) NULL;
+IF COL_LENGTH('dbo.quran_lesson_sessions', 'lesson_note') IS NULL
+    ALTER TABLE dbo.quran_lesson_sessions ADD lesson_note NVARCHAR(500) NULL;
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_quran_enrollments_child' AND parent_object_id = OBJECT_ID('dbo.quran_enrollments'))
     ALTER TABLE dbo.quran_enrollments ADD CONSTRAINT FK_quran_enrollments_child

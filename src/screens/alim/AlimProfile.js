@@ -496,7 +496,7 @@ const ProfileScreen = ({ navigation }) => {
       return;
     }
     if (!genderOptions.includes(profile.gender)) {
-      Alert.alert('Gender required', 'Select Male or Female. Female profile Aalima ke naam se show hogi.');
+      Alert.alert('Gender required', 'Select Male or Female. A female profile will be shown as Aalima.');
       return;
     }
     if (!profile.city.trim()) {
@@ -733,7 +733,7 @@ const ProfileScreen = ({ navigation }) => {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Gender</Text>
             <Text style={styles.sectionNote}>
-              Female select karne par aapki profile Aalima ke naam se show hogi, taake bachche ke liye female teacher dhoondne wale parents aapko paa sakein.
+              If you select Female, your profile will be shown as Aalima, so parents looking for a female teacher for their child can find you.
             </Text>
             <View style={styles.optionsGrid}>
               {genderOptions.map(option => (

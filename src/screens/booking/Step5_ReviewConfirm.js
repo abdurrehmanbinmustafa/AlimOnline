@@ -211,7 +211,7 @@ const Step5_ReviewConfirm = ({ navigation, route }) => {
           {/* INFO BOX */}
           <View style={styles.infoBox}>
             <Text style={styles.infoText}>
-              📍 Confirm karne par request isi selected Alim ko bheji jayegi.
+              📍 On confirmation, the request will be sent to this selected Alim.
               Alim accept kare to booking confirm ho jayegi.
             </Text>
           </View>

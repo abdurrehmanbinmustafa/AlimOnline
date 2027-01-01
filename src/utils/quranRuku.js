@@ -231,6 +231,14 @@ export const normalizeRukuSummary = (raw) => {
     expectedCompletionDate: raw.expectedCompletionDate ?? null,
     repeatCounts,
     totalRepeats: Object.values(repeatCounts).reduce((sum, count) => sum + count, 0),
+    recentLessons: Array.isArray(raw.recentLessons)
+      ? raw.recentLessons.map((lesson, index) => ({
+        ...lesson,
+        id: lesson.id ?? `lesson-${lesson.lessonDate || lesson.date || index}-${index}`,
+        date: lesson.lessonDate || lesson.date,
+        lessonNote: String(lesson.lessonNote || '').trim().slice(0, 500),
+      }))
+      : [],
   };
 };
 
@@ -525,19 +533,17 @@ export const rukuState = (overall, completedInfo) => {
 };
 
 /**
- * Kitna parhna hai — exact portion text for a ruku lesson detail:
- * the ruku's own Surah:Ayah start–end (Tanzil, see RUKU_STARTS),
+ * Lesson portion — exact portion text for a ruku lesson detail:
+ * the ruku's own Surah:Ayah start-end (Tanzil, see RUKU_STARTS),
  * with the juz span kept as context.
- * e.g. "Is lesson mein Juz 6 ka Ruku 6 parhna hai (overall Ruku 88
- * of 556). Parhna hai: Surah 5:12 se 5:19 tak — kul 8 ayahs. ..."
  */
 export const portionLabel = (overall) => {
   const loc = juzForRuku(overall);
   const range = rukuAyahRange(overall);
   if (!loc || !range) return '';
-  return `Is lesson mein Juz ${loc.juz} ka Ruku ${loc.rukuInJuz} parhna hai `
+  return `This lesson covers Ruku ${loc.rukuInJuz} of Juz ${loc.juz} `
     + `(overall Ruku ${loc.overall} of ${TOTAL_RUKUS}). `
-    + `Parhna hai: Surah ${range.startSurah}:${range.startAyah} se `
-    + `${range.endSurah}:${range.endAyah} tak — kul ${range.ayahCount} ayahs. `
-    + `Juz ${loc.juz} ka hissa: Surah ${JUZ_AYAH_RANGES[loc.juz - 1]}, kul ${loc.rukusInJuz} ruku.`;
+    + `Portion: Surah ${range.startSurah}:${range.startAyah} to `
+    + `${range.endSurah}:${range.endAyah} — ${range.ayahCount} ayahs in total. `
+    + `Juz ${loc.juz} spans Surah ${JUZ_AYAH_RANGES[loc.juz - 1]} with ${loc.rukusInJuz} rukus.`;
 };

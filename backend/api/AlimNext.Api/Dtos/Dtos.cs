@@ -444,6 +444,13 @@ public class QuranAyahProgressRequest
     public string ProgressType { get; set; } = "Ayat";
     public string Status { get; set; } = "In Progress";
     public string? LessonDate { get; set; }
+    // Optional per-lesson description (what was taught today).
+    public string? LessonNote { get; set; }
+}
+
+public class QuranLessonNoteRequest
+{
+    public string? LessonNote { get; set; }
 }
 
 public class QuranAttendanceRequest

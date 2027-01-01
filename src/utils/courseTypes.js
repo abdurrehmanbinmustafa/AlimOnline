@@ -6,19 +6,19 @@ export const COURSE_TYPES = [
     id: 'Qirat',
     label: 'Qirat',
     urdu: 'قرات',
-    hint: 'Tajweed ke saath sahi parhna',
+    hint: 'Correct reading with Tajweed',
   },
   {
     id: 'Memorization',
     label: 'Memorization (Hifz)',
     urdu: 'حفظ',
-    hint: 'Quran Pak yaad karwana',
+    hint: 'Memorizing the Holy Quran',
   },
   {
     id: 'Recitation',
     label: 'Recitation',
     urdu: 'تلاوت',
-    hint: 'Rozana tilawat / nazra parhna',
+    hint: 'Daily recitation / reading',
   },
 ];
 
@@ -63,15 +63,15 @@ export const courseTypeLabel = (id) =>
 export const courseTypesLabel = (value) =>
   normalizeCourseTypes(value).map(courseTypeLabel).join(' · ');
 
-// Custom / Other: parent apni marzi ki cheez type kar sakta hai,
-// maslan Qaida, Duas, Namaz. Trim karke, max 100 characters.
+// Custom / Other: the parent can type anything else,
+// for example Qaida, Duas, Namaz. Trimmed, max 100 characters.
 export const CUSTOM_COURSE_MAX_LENGTH = 100;
 
 export const normalizeCustomCourse = (value) =>
   String(value || '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim()
     .slice(0, CUSTOM_COURSE_MAX_LENGTH);
 
-// Kam az kam ek selection: checkbox ho YA custom text likha ho.
+// At least one selection: a checkbox OR custom text.
 export const hasCourseSelection = (courseTypes, customCourse) =>
   normalizeCourseTypes(courseTypes).length > 0
   || normalizeCustomCourse(customCourse).length > 0;
