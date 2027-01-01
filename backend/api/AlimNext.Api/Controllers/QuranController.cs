@@ -555,7 +555,26 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         catch (DbUpdateException)
         {
             await transaction.RollbackAsync();
-            return Conflict(new { error = "This lesson mark could not be saved. Please try again." });
+            // Ayah-level rows are detail; the lesson session is the mark
+            // itself. If ayah progress cannot save (e.g. a legacy FK to
+            // the empty quran_ayahs dataset table), still record the
+            // session + attendance so Mark Ruku simply works. There is
+            // no sequence guard: any ruku may be marked in any order.
+            db.ChangeTracker.Clear();
+            db.QuranLessonSessions.Add(new QuranLessonSession { EnrollmentId = enrollment.Id, LessonDate = lessonDate, SurahNumber = request.SurahNumber, StartAyah = request.StartAyah, EndAyah = (short)sessionEndAyah, ProgressType = progressType, Status = status, CreatedAt = DateTime.UtcNow });
+            var existingAttendance = await db.QuranAttendance.FirstOrDefaultAsync(x => x.EnrollmentId == enrollment.Id && x.AttendanceDate == lessonDate);
+            if (existingAttendance is null)
+                db.QuranAttendance.Add(new QuranAttendance { EnrollmentId = enrollment.Id, StudentId = enrollment.StudentId, TeacherId = enrollment.TeacherId, AttendanceDate = lessonDate, Status = "Present", Notes = "Automatically marked Present after lesson submission.", CreatedAt = DateTime.UtcNow });
+            else
+            {
+                existingAttendance.Status = "Present";
+                existingAttendance.Notes = "Automatically marked Present after lesson submission.";
+            }
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateException)
+            {
+                return Conflict(new { error = "This lesson mark could not be saved. Please try again." });
+            }
         }
         return Ok(new { status = lessonMark, progressStatus = status, progressType, surahNumber = request.SurahNumber, startAyah = request.StartAyah, endAyah = request.EndAyah });
     }

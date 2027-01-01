@@ -486,12 +486,19 @@ function summaryFromSessions(sessions, attendance) {
     else { repeatCounts[range.overall] = (repeatCounts[range.overall] || 0) + 1; totalRepeats += 1; }
   });
   const completedRukus = completed.size;
-  const current = Math.min(completedRukus + 1, TOTAL_RUKUS);
+  // Current = first ruku not yet completed, so marking rukus out of
+  // order (or re-marking one) still advances correctly instead of
+  // assuming completions are exactly 1..N.
+  let current = TOTAL_RUKUS;
+  for (let overall = 1; overall <= TOTAL_RUKUS; overall += 1) {
+    if (!completed.has(overall)) { current = overall; break; }
+  }
   const juz = juzForRuku ? juzForRuku(current) : null;
   const present = (attendance || []).filter((a) => String(a.status).toLowerCase() === 'present').length;
   const absent = (attendance || []).filter((a) => String(a.status).toLowerCase() === 'absent').length;
   return {
     completedRukus,
+    completedRukuNumbers: [...completed].sort((a, b) => a - b),
     totalRukus: TOTAL_RUKUS,
     remainingRukus: TOTAL_RUKUS - completedRukus,
     currentRukuOverall: current,

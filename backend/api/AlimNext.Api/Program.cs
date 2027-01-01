@@ -410,6 +410,17 @@ static async Task EnsureCoreServicesAsync(WebApplication app)
             ALTER TABLE dbo.quran_lesson_sessions DROP CONSTRAINT UX_quran_lesson_sessions_enrollment_date;
         IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_quran_lesson_sessions_enrollment_date' AND object_id = OBJECT_ID('dbo.quran_lesson_sessions') AND is_unique_constraint = 0)
             DROP INDEX UX_quran_lesson_sessions_enrollment_date ON dbo.quran_lesson_sessions;
+        -- Mark Ruku: quran_ayah_progress must not FK to the optional
+        -- verified-dataset table quran_ayahs (created empty until an
+        -- import runs). That FK made every ayah-progress insert fail,
+        -- surfacing as a 409 the app mislabeled "out of sequence".
+        DECLARE @fkName SYSNAME;
+        SELECT TOP 1 @fkName = fk.name
+        FROM sys.foreign_keys fk
+        WHERE fk.parent_object_id = OBJECT_ID('dbo.quran_ayah_progress')
+          AND fk.referenced_object_id = OBJECT_ID('dbo.quran_ayahs');
+        IF @fkName IS NOT NULL
+            EXEC('ALTER TABLE dbo.quran_ayah_progress DROP CONSTRAINT ' + QUOTENAME(@fkName));
         """);
     await db.Database.ExecuteSqlRawAsync("""
         IF OBJECT_ID(N'dbo.quran_schedule_change_requests', N'U') IS NULL

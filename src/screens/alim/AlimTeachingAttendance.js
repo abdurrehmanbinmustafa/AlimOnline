@@ -96,8 +96,8 @@ const AlimTeachingAttendance = ({ navigation }) => {
   };
 
   // Mark the student's next ruku complete from a completed + present
-  // lesson. Sequential on the backend (409 if out of sequence); the
-  // ref guard plus per-lesson feedback stop double-taps double-counting.
+  // lesson. Any ruku may be marked in any order; the ref guard plus
+  // per-lesson feedback stop double-taps double-counting.
   const markRukuComplete = async (lesson) => {
     if (!lesson.customerId || !lesson.appointmentId) return;
     if (markingRukuRef.current) return;
@@ -120,9 +120,7 @@ const AlimTeachingAttendance = ({ navigation }) => {
     } catch (error) {
       Alert.alert(
         'Could not mark ruku complete',
-        error.status === 409
-          ? 'This ruku is out of sequence. Refresh and mark the current ruku from the student profile.'
-          : error.message || 'Try again.',
+        error.message || 'Try again.',
       );
     } finally {
       markingRukuRef.current = null;

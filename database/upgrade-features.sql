@@ -346,7 +346,6 @@ BEGIN
         updated_at DATETIME2 NOT NULL CONSTRAINT DF_quran_ayah_progress_updated_at DEFAULT (SYSUTCDATETIME()),
         CONSTRAINT PK_quran_ayah_progress PRIMARY KEY (enrollment_id, surah_number, ayah_number),
         CONSTRAINT FK_quran_ayah_progress_enrollment FOREIGN KEY (enrollment_id) REFERENCES dbo.quran_enrollments(id) ON DELETE CASCADE,
-        CONSTRAINT FK_quran_ayah_progress_ayah FOREIGN KEY (surah_number, ayah_number) REFERENCES dbo.quran_ayahs(surah_number, ayah_number),
         CONSTRAINT CK_quran_ayah_progress_status CHECK (status IN ('Completed', 'In Progress'))
     );
     CREATE INDEX IX_quran_ayah_progress_surah ON dbo.quran_ayah_progress(enrollment_id, surah_number, status);

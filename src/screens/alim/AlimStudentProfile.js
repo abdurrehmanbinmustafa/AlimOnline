@@ -148,13 +148,9 @@ const AlimStudentProfile = ({ navigation, route }) => {
     } catch (requestError) {
       Alert.alert(
         'Could not mark ruku complete',
-        requestError.status === 409
-          ? 'This ruku is out of sequence. The profile has been refreshed — please mark the current ruku.'
-          : requestError.message || 'Please try again.',
+        requestError.message || 'Please try again.',
       );
-      if (requestError.status === 409) {
-        loadProfile();
-      }
+      loadProfile();
     } finally {
       markingRef.current = false;
       setMarkingRuku(false);

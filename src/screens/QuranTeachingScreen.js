@@ -368,7 +368,7 @@ const QuranTeachingScreen = ({ navigation }) => {
     }, [refreshAll]),
   );
 
-  const markRukuComplete = async () => {
+  const markRukuComplete = async (specificRuku) => {
     // Double-submit guard: one tap = one ruku, even on a slow network.
     if (markingRef.current) {
       return;
@@ -377,7 +377,7 @@ const QuranTeachingScreen = ({ navigation }) => {
       Alert.alert('Progress unavailable', 'Your ruku progress has not loaded yet.');
       return;
     }
-    const rukuNumber = nextRukuNumber(rukuSummary);
+    const rukuNumber = specificRuku || nextRukuNumber(rukuSummary);
     if (rukuNumber === null) {
       Alert.alert('Quran completed', 'All 556 rukus are already completed.');
       return;
@@ -396,16 +396,13 @@ const QuranTeachingScreen = ({ navigation }) => {
         await loadRukuSummary();
       }
       setLastMarkedLabel(`✓ Ruku ${rukuNumber} complete · ${lessonLabel(rukuNumber)}`);
+      return normalized;
     } catch (error) {
       Alert.alert(
         'Could not mark ruku complete',
-        error.status === 409
-          ? 'This ruku is out of sequence. Your progress has been refreshed — please mark the current ruku.'
-          : error.message || 'Please try again.',
+        error.message || 'Please try again.',
       );
-      if (error.status === 409) {
-        loadRukuSummary();
-      }
+      loadRukuSummary();
     } finally {
       markingRef.current = false;
       setMarkingRuku(false);
@@ -441,13 +438,9 @@ const QuranTeachingScreen = ({ navigation }) => {
       // Count does not increase on error.
       Alert.alert(
         'Could not record repeat',
-        error.status === 409
-          ? 'Ye ruku abhi upcoming hai — pehle current ruku complete karein, phir repeat hoga.'
-          : error.message || 'Please try again.',
+        error.message || 'Please try again.',
       );
-      if (error.status === 409) {
-        loadRukuSummary();
-      }
+      loadRukuSummary();
     } finally {
       repeatingRef.current = false;
       setRepeatingRuku(false);
@@ -864,13 +857,12 @@ const QuranTeachingScreen = ({ navigation }) => {
             <View style={styles.sheetHandle} />
             {selectedRuku !== null ? (() => {
               const loc = juzForRuku(selectedRuku);
-              const completed = rukuSummary?.completedRukus || 0;
-              const state = rukuLessonState(selectedRuku, completed);
+              const state = rukuLessonState(selectedRuku, rukuSummary);
               const repeats = repeatCounts[selectedRuku] || 0;
               return (
                 <>
                   <Text style={styles.lessonEyebrow}>
-                    {state === 'completed' ? 'COMPLETED LESSON' : state === 'current' ? 'CURRENT LESSON' : 'UPCOMING LESSON 🔒'}
+                    {state === 'completed' ? 'COMPLETED LESSON' : state === 'current' ? 'CURRENT LESSON' : 'UPCOMING LESSON'}
                   </Text>
                   <Text style={styles.lessonTitle}>
                     Juz {loc.juz} — Ruku {loc.rukuInJuz} of {loc.rukusInJuz} · جز {loc.juz} · رکوع {loc.rukuInJuz}
@@ -881,18 +873,13 @@ const QuranTeachingScreen = ({ navigation }) => {
                   {repeats > 0 ? (
                     <Text style={styles.repeatText}>Repeat kiya: {repeats} dafa</Text>
                   ) : null}
-                  {state === 'upcoming' ? (
-                    <Text style={styles.lockedText}>
-                      Pehle current ruku complete karein, phir ye lesson khule ga.
-                    </Text>
-                  ) : null}
                   <View style={styles.lessonButtons}>
                     <TouchableOpacity
                       style={[styles.repeatButton,
-                        (state === 'upcoming' || repeatingRuku) && styles.disabledAction]}
-                      disabled={state === 'upcoming' || repeatingRuku}
+                        repeatingRuku && styles.disabledAction]}
+                      disabled={repeatingRuku}
                       accessibilityRole="button"
-                      accessibilityState={{ disabled: state === 'upcoming' || repeatingRuku, busy: repeatingRuku }}
+                      accessibilityState={{ disabled: repeatingRuku, busy: repeatingRuku }}
                       onPress={() => repeatRuku(selectedRuku)}>
                       {repeatingRuku ? (
                         <ActivityIndicator color={HERO} />
@@ -902,10 +889,17 @@ const QuranTeachingScreen = ({ navigation }) => {
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.completedButton,
-                        (state !== 'current' || markingRuku) && styles.disabledAction]}
-                      disabled={state !== 'current' || markingRuku}
+                        markingRuku && styles.disabledAction]}
+                      disabled={markingRuku}
                       accessibilityRole="button"
-                      onPress={async () => { await markRukuComplete(); setSelectedRuku(null); }}>
+                      onPress={async () => {
+                        // Complete this ruku, then move to the next
+                        // (first not-yet-completed) ruku automatically.
+                        const updated = await markRukuComplete(selectedRuku);
+                        if (updated?.isComplete) setSelectedRuku(null);
+                        else if (updated?.currentRukuOverall) setSelectedRuku(updated.currentRukuOverall);
+                        else setSelectedRuku(Math.min(selectedRuku + 1, 556));
+                      }}>
                       <Text style={styles.completedButtonText}>
                         {state === 'completed' ? 'Completed ✓' : '✓ Completed'}
                       </Text>
@@ -928,7 +922,7 @@ const QuranTeachingScreen = ({ navigation }) => {
                   style={styles.rukuList}
                   renderItem={({ item: overall }) => {
                     const loc = juzForRuku(overall);
-                    const state = rukuLessonState(overall, rukuSummary?.completedRukus || 0);
+                    const state = rukuLessonState(overall, rukuSummary);
                     return (
                       <TouchableOpacity
                         style={styles.rukuRow}
@@ -944,7 +938,7 @@ const QuranTeachingScreen = ({ navigation }) => {
                           </Text>
                         </View>
                         <Text style={styles.rukuRowState}>
-                          {state === 'completed' ? 'Completed ✓' : state === 'current' ? 'Current' : 'Upcoming 🔒'}
+                          {state === 'completed' ? 'Completed ✓' : state === 'current' ? 'Current' : 'Upcoming'}
                         </Text>
                       </TouchableOpacity>
                     );

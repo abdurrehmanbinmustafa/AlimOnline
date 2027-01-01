@@ -316,9 +316,9 @@ describe('exact ruku ayah ranges (Tanzil dataset)', () => {
   it('repeat eligibility: completed + current allowed, upcoming locked', () => {
     expect(canRepeatRuku(87, 87)).toBe(true); // completed
     expect(canRepeatRuku(88, 87)).toBe(true); // current
-    expect(canRepeatRuku(89, 87)).toBe(false); // upcoming
+    expect(canRepeatRuku(89, 87)).toBe(true); // any ruku, no sequence lock
     expect(canRepeatRuku(1, 0)).toBe(true); // first lesson
-    expect(canRepeatRuku(2, 0)).toBe(false);
+    expect(canRepeatRuku(2, 0)).toBe(true);
     expect(canRepeatRuku(556, 556)).toBe(true); // finished: revision ok
     expect(canRepeatRuku(557, 556)).toBe(false);
   });

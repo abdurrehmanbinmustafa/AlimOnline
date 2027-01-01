@@ -160,8 +160,21 @@ export const normalizeRukuSummary = (raw) => {
     0,
     Math.min(totalRukus, Number(raw.completedRukus) || 0),
   );
+  const completedRukuNumbers = Array.isArray(raw.completedRukuNumbers)
+    ? [...new Set(raw.completedRukuNumbers.map(toInteger)
+      .filter((n) => n !== null && n >= 1 && n <= TOTAL_RUKUS))].sort((a, b) => a - b)
+    : [];
   const isComplete = Boolean(raw.isComplete) || completedRukus >= totalRukus;
-  const nextOverall = isComplete ? null : completedRukus + 1;
+  // Next step after Complete = first ruku not yet completed, so
+  // out-of-order marks advance to the right ruku, not count+1.
+  let nextOverall = isComplete ? null : completedRukus + 1;
+  if (!isComplete && completedRukuNumbers.length) {
+    const done = new Set(completedRukuNumbers);
+    nextOverall = null;
+    for (let n = 1; n <= TOTAL_RUKUS; n += 1) {
+      if (!done.has(n)) { nextOverall = n; break; }
+    }
+  }
   const located = juzForRuku(raw.currentRukuOverall) && !isComplete
     ? juzForRuku(raw.currentRukuOverall)
     : juzForRuku(nextOverall);
@@ -192,6 +205,7 @@ export const normalizeRukuSummary = (raw) => {
     customerId: raw.customerId ?? null,
     totalRukus,
     completedRukus,
+    completedRukuNumbers,
     remainingRukus: numberOrNull(raw.remainingRukus) ?? totalRukus - completedRukus,
     percentComplete: numberOrNull(raw.percentComplete)
       ?? percentComplete(completedRukus, totalRukus),
@@ -466,13 +480,13 @@ export const rukuRangeLabel = (overall) => {
 };
 
 /**
- * Repeat is allowed for a completed ruku (revision) or the current
- * lesson, never for an upcoming (locked) ruku. Mirrors the backend
- * rule in QuranRuku.CanRepeat.
+ * Repeat marks that same ruku again (stay on it, count goes up);
+ * Complete marks it done and moves to the next ruku. Neither is
+ * sequence-locked: any valid ruku can be repeated/completed.
  */
-export const canRepeatRuku = (overall, completedRukus) => {
-  const state = rukuState(overall, completedRukus);
-  return state === 'completed' || state === 'current';
+export const canRepeatRuku = (overall) => {
+  const ruku = toInteger(overall);
+  return ruku !== null && ruku >= 1 && ruku <= TOTAL_RUKUS;
 };
 
 /** Surah:ayah span of each juz (standard Madina mushaf division). */
@@ -485,11 +499,27 @@ export const JUZ_AYAH_RANGES = Object.freeze([
   '46:1–51:30', '51:31–57:29', '58:1–66:12', '67:1–77:50', '78:1–114:6',
 ]);
 
-/** 'completed' | 'current' | 'upcoming' for one overall ruku number. */
-export const rukuState = (overall, completedRukus) => {
+/** 'completed' | 'current' | 'upcoming' for one overall ruku number.
+ * Accepts a completed count, an array/Set of completed ruku numbers,
+ * or a summary object. Label only — upcoming rukus are not locked. */
+export const rukuState = (overall, completedInfo) => {
   const ruku = toInteger(overall);
   if (ruku === null || ruku < 1 || ruku > TOTAL_RUKUS) return 'upcoming';
-  const completed = Math.max(0, Math.min(TOTAL_RUKUS, Number(completedRukus) || 0));
+  const numbers = Array.isArray(completedInfo) || completedInfo instanceof Set
+    ? [...completedInfo]
+    : Array.isArray(completedInfo?.completedRukuNumbers)
+      ? completedInfo.completedRukuNumbers
+      : null;
+  if (numbers) {
+    const done = new Set(numbers.map(Number));
+    if (done.has(ruku)) return 'completed';
+    for (let n = 1; n <= TOTAL_RUKUS; n += 1) {
+      if (!done.has(n)) return ruku === n ? 'current' : 'upcoming';
+    }
+    return 'completed';
+  }
+  const completed = Math.max(0, Math.min(TOTAL_RUKUS,
+    Number(completedInfo?.completedRukus ?? completedInfo) || 0));
   if (ruku <= completed) return 'completed';
   return ruku === completed + 1 ? 'current' : 'upcoming';
 };
