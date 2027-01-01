@@ -26,6 +26,7 @@ public class AlimNextDbContext(DbContextOptions<AlimNextDbContext> options) : Db
     public DbSet<ServiceDelegation> ServiceDelegations => Set<ServiceDelegation>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<FavoriteAlim> FavoriteAlims => Set<FavoriteAlim>();
+    public DbSet<QuranChild> QuranChildren => Set<QuranChild>();
     public DbSet<QuranEnrollment> QuranEnrollments => Set<QuranEnrollment>();
     public DbSet<QuranClassDelegation> QuranClassDelegations => Set<QuranClassDelegation>();
     public DbSet<QuranEnrollmentScheduleDay> QuranEnrollmentScheduleDays => Set<QuranEnrollmentScheduleDay>();
@@ -287,16 +288,32 @@ public class AlimNextDbContext(DbContextOptions<AlimNextDbContext> options) : Db
             entity.HasOne(x => x.Alim).WithMany().HasForeignKey(x => x.AlimId).OnDelete(DeleteBehavior.NoAction);
         });
 
+        modelBuilder.Entity<QuranChild>(entity =>
+        {
+            entity.ToTable("quran_children", "dbo");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ParentId).HasColumnName("parent_id");
+            entity.Property(x => x.Name).HasColumnName("name").HasMaxLength(200);
+            entity.Property(x => x.Age).HasColumnName("age");
+            entity.Property(x => x.Gender).HasColumnName("gender").HasMaxLength(20);
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.HasOne(x => x.Parent).WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasIndex(x => x.ParentId).HasDatabaseName("IX_quran_children_parent_id");
+        });
+
         modelBuilder.Entity<QuranEnrollment>(entity =>
         {
             entity.ToTable("quran_enrollments", "dbo");
             entity.HasKey(x => x.Id);
             entity.Property(x => x.StudentId).HasColumnName("student_id");
+            entity.Property(x => x.ChildId).HasColumnName("child_id");
             entity.Property(x => x.TeacherId).HasColumnName("teacher_id");
             entity.Property(x => x.IsActive).HasColumnName("is_active");
             entity.Property(x => x.Status).HasColumnName("status").HasMaxLength(20);
             entity.Property(x => x.StudentAge).HasColumnName("student_age");
             entity.Property(x => x.StudentName).HasColumnName("student_name").HasMaxLength(200);
+            entity.Property(x => x.StudentGender).HasColumnName("student_gender").HasMaxLength(20);
             entity.Property(x => x.Location).HasColumnName("location").HasMaxLength(255);
             entity.Property(x => x.Latitude).HasColumnName("latitude").HasPrecision(10, 7);
             entity.Property(x => x.Longitude).HasColumnName("longitude").HasPrecision(10, 7);
@@ -311,7 +328,15 @@ public class AlimNextDbContext(DbContextOptions<AlimNextDbContext> options) : Db
             entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
             entity.HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.NoAction);
             entity.HasOne(x => x.Teacher).WithMany().HasForeignKey(x => x.TeacherId).OnDelete(DeleteBehavior.NoAction);
-            entity.HasIndex(x => new { x.StudentId, x.TeacherId }).IsUnique();
+            entity.HasOne(x => x.Child).WithMany().HasForeignKey(x => x.ChildId).OnDelete(DeleteBehavior.NoAction);
+            // Ek parent ke kai bache ek hi teacher ke paas ho sakte hain:
+            // uniqueness ab per child hai, sirf parent+teacher par nahi.
+            entity.HasIndex(x => new { x.StudentId, x.TeacherId, x.ChildId }).IsUnique()
+                .HasDatabaseName("UX_quran_enrollments_student_teacher_child")
+                .HasFilter("[child_id] IS NOT NULL");
+            entity.HasIndex(x => new { x.StudentId, x.TeacherId }).IsUnique()
+                .HasDatabaseName("UX_quran_enrollments_student_teacher_nochild")
+                .HasFilter("[child_id] IS NULL");
         });
 
         modelBuilder.Entity<QuranEnrollmentScheduleDay>(entity =>

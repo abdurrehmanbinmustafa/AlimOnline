@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { AuthContext } from '../../context/AuthContext';
-import { appointmentsApi, teachingApi } from '../../api/api';
+import { teachingApi } from '../../api/api';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import {
   lessonLabel,
@@ -75,11 +75,13 @@ const AlimTeachingAttendance = ({ navigation }) => {
   const markAttendance = async (lesson, status) => {
     const alimId = user?.alimId || user?.userId;
     if (!alimId || !lesson.appointmentId || savingRef.current) return;
-    if (String(lesson.status || '').toLowerCase() !== 'completed') return;
     try {
       savingRef.current = lesson.appointmentId;
       setSavingAppointmentId(lesson.appointmentId);
-      await teachingApi.updateAttendance(lesson.appointmentId, alimId, status);
+      await teachingApi.updateAttendance(
+        lesson.appointmentId, alimId,
+        status === 'present' ? 'Present' : 'Absent', lesson.customerId,
+      );
       setLessons((current) => current.map((item) => (
         item.appointmentId === lesson.appointmentId
           ? { ...item, attendanceStatus: status }
@@ -93,38 +95,18 @@ const AlimTeachingAttendance = ({ navigation }) => {
     }
   };
 
-  const completeLesson = async (lesson) => {
-    if (!lesson.appointmentId || savingRef.current) return;
-    // Only scheduled/accepted lessons can be completed; cancelled or
-    // rejected ones must not be flipped to completed from here.
-    if (!['scheduled', 'accepted'].includes(String(lesson.status || '').toLowerCase())) return;
-    try {
-      savingRef.current = lesson.appointmentId;
-      setSavingAppointmentId(lesson.appointmentId);
-      await appointmentsApi.markComplete(lesson.appointmentId, user?.alimId || user?.userId);
-      setLessons((current) => current.map((item) => (
-        item.appointmentId === lesson.appointmentId ? { ...item, status: 'completed' } : item
-      )));
-    } catch (error) {
-      Alert.alert('Could not complete lesson', error.message || 'Try again.');
-    } finally {
-      savingRef.current = null;
-      setSavingAppointmentId(null);
-    }
-  };
-
   // Mark the student's next ruku complete from a completed + present
   // lesson. Sequential on the backend (409 if out of sequence); the
   // ref guard plus per-lesson feedback stop double-taps double-counting.
   const markRukuComplete = async (lesson) => {
     if (!lesson.customerId || !lesson.appointmentId) return;
-    if (markingRukuRef.current || rukuFeedback[lesson.appointmentId]) return;
-    if (String(lesson.status || '').toLowerCase() !== 'completed') return;
-    if (String(lesson.attendanceStatus || '').toLowerCase() !== 'present') return;
+    if (markingRukuRef.current) return;
     try {
       markingRukuRef.current = lesson.appointmentId;
       setMarkingRukuId(lesson.appointmentId);
-      const updated = await teachingApi.markRukuComplete(lesson.customerId);
+      const updated = await teachingApi.markRukuComplete(
+        lesson.customerId, null, user?.alimId || user?.userId, lesson.enrollmentId,
+      );
       const summary = normalizeRukuSummary(updated);
       const feedback = summary
         ? summary.isComplete
@@ -149,14 +131,13 @@ const AlimTeachingAttendance = ({ navigation }) => {
   };
 
   const renderLesson = ({ item }) => {
-    const status = String(item.status || '').toLowerCase();
-    const completed = status === 'completed';
-    const canComplete = ['scheduled', 'accepted'].includes(status);
     const attendance = String(item.attendanceStatus || '').toLowerCase();
     const saving = savingAppointmentId === item.appointmentId;
     const markingRuku = markingRukuId === item.appointmentId;
     const rukuDone = rukuFeedback[item.appointmentId];
-    const canMarkRuku = completed && attendance === 'present' && Boolean(item.customerId);
+    const schedule = (item.scheduleDays || [])
+      .map((d) => `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.dayOfWeek] || ''}${d.scheduleTime ? ` ${String(d.scheduleTime).slice(0, 5)}` : ''}`)
+      .join(', ');
 
     return (
       <View style={styles.lessonRow}>
@@ -169,13 +150,13 @@ const AlimTeachingAttendance = ({ navigation }) => {
           <View style={styles.lessonInfo}>
             <Text style={styles.studentName}>{item.studentName || 'Student'}</Text>
             <Text style={styles.lessonSummary}>
-              Quran Teaching · {item.status || 'Scheduled'}
-              {item.attendanceStatus
-                ? ` · Attendance: ${item.attendanceStatus}`
-                : ''}
+              {item.studentAge ? `${item.studentAge} years` : ''}
+              {item.studentGender ? ` · ${item.studentGender}` : ''}
+              {item.parentName ? ` · Parent: ${item.parentName}` : ''}
             </Text>
             <Text style={styles.lessonDate}>
-              {formatDate(item.appointmentDate)} · {formatTime(item.appointmentTime)}
+              Quran Teaching{schedule ? ` · ${schedule}` : ''}
+              {item.attendanceStatus ? ` · Today: ${item.attendanceStatus}` : ''}
             </Text>
           </View>
           <View style={styles.statusBadge}>
@@ -184,7 +165,7 @@ const AlimTeachingAttendance = ({ navigation }) => {
                 ? 'Present'
                 : attendance === 'absent'
                   ? 'Absent'
-                  : item.status || 'Scheduled'}
+                  : 'Not marked'}
             </Text>
           </View>
         </View>
@@ -192,70 +173,61 @@ const AlimTeachingAttendance = ({ navigation }) => {
           style={[styles.profileButton, !item.customerId && styles.buttonDisabled]}
           disabled={!item.customerId}
           accessibilityRole="button"
+          onPress={() => navigation.navigate('AlimParentProfile', {
+            parentId: item.parentId || item.customerId,
+            parentName: item.parentName,
+          })}
+        >
+          <Text style={styles.profileButtonText}>
+            Open parent profile{item.parentName ? ` · ${item.parentName}` : ''} (all children)
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.profileButton, !item.customerId && styles.buttonDisabled]}
+          disabled={!item.customerId}
+          accessibilityRole="button"
           onPress={() => navigation.navigate('AlimStudentProfile', {
             customerId: item.customerId,
+            parentId: item.parentId || item.customerId,
+            enrollmentId: item.enrollmentId,
+            childId: item.childId,
             studentName: item.studentName,
           })}
         >
-          <Text style={styles.profileButtonText}>View student profile</Text>
+          <Text style={styles.profileButtonText}>View {item.studentName || 'student'} progress</Text>
         </TouchableOpacity>
-        {completed ? (
-          <View style={styles.actions}>
-            <TouchableOpacity
-              style={[styles.actionButton, styles.presentButton, attendance === 'present' && styles.selectedButton]}
-              onPress={() => markAttendance(item, 'present')}
-              disabled={saving}
-            >
-              <Text style={[styles.actionText, attendance === 'present' && styles.selectedActionText]}>{saving ? 'Saving...' : 'Present'}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.actionButton, styles.absentButton, attendance === 'absent' && styles.selectedAbsentButton]}
-              onPress={() => markAttendance(item, 'absent')}
-              disabled={saving}
-            >
-              <Text style={[styles.actionText, styles.absentText, attendance === 'absent' && styles.selectedActionText]}>{saving ? 'Saving...' : 'Absent'}</Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
-        {canMarkRuku ? (
-          <>
-            <TouchableOpacity
-              style={[styles.rukuButton, (markingRuku || rukuDone) && styles.buttonDisabled]}
-              onPress={() => markRukuComplete(item)}
-              disabled={markingRuku || Boolean(rukuDone)}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: markingRuku || Boolean(rukuDone), busy: markingRuku }}
-            >
-              {markingRuku ? (
-                <ActivityIndicator color={colors.surface} />
-              ) : (
-                <Text style={styles.rukuButtonText}>
-                  {rukuDone ? 'Ruku marked complete ✓' : 'Mark ruku complete'}
-                </Text>
-              )}
-            </TouchableOpacity>
-            {rukuDone ? <Text style={styles.rukuFeedback}>{rukuDone}</Text> : null}
-          </>
-        ) : completed && attendance !== 'present' ? (
-          <Text style={styles.rukuHint}>
-            Mark the student Present to complete this lesson's ruku.
-          </Text>
-        ) : null}
-        {completed ? null : canComplete ? (
-          <>
-            <Text style={styles.rukuHint}>
-              Lesson complete + student Present ho to yahan "Mark ruku
-              complete" aayega.
-            </Text>
-            <TouchableOpacity
-            style={styles.completeButton}
-            onPress={() => completeLesson(item)}
+        <View style={styles.actions}>
+          <TouchableOpacity
+            style={[styles.actionButton, styles.presentButton, attendance === 'present' && styles.selectedButton]}
+            onPress={() => markAttendance(item, 'present')}
             disabled={saving}
+            accessibilityRole="button"
           >
-              <Text style={styles.completeButtonText}>{saving ? 'Saving...' : 'Mark lesson complete'}</Text>
-            </TouchableOpacity>
-          </>
-        ) : null}
+            <Text style={[styles.actionText, attendance === 'present' && styles.selectedActionText]}>{saving ? 'Saving...' : 'Present'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.actionButton, styles.absentButton, attendance === 'absent' && styles.selectedAbsentButton]}
+            onPress={() => markAttendance(item, 'absent')}
+            disabled={saving}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.actionText, styles.absentText, attendance === 'absent' && styles.selectedActionText]}>{saving ? 'Saving...' : 'Absent'}</Text>
+          </TouchableOpacity>
+        </View>
+        <TouchableOpacity
+          style={[styles.rukuButton, markingRuku && styles.buttonDisabled]}
+          onPress={() => markRukuComplete(item)}
+          disabled={markingRuku}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: markingRuku, busy: markingRuku }}
+        >
+          {markingRuku ? (
+            <ActivityIndicator color={colors.surface} />
+          ) : (
+            <Text style={styles.rukuButtonText}>Mark ruku complete · {item.studentName || 'Student'}</Text>
+          )}
+        </TouchableOpacity>
+        {rukuDone ? <Text style={styles.rukuFeedback}>{rukuDone}</Text> : null}
       </View>
     );
   };
@@ -271,8 +243,8 @@ const AlimTeachingAttendance = ({ navigation }) => {
           <Text style={styles.title}>Teaching Attendance</Text>
         </View>
         <Text style={styles.subtitle}>
-          Mark attendance for completed Quran lessons, then mark the ruku
-          complete
+          Har bache ki Present/Absent aur ruku yahin se mark karein.
+          Parent profile kholne se us ke saare bache nazar aayenge.
         </Text>
       </View>
       {loading && lessons.length === 0 ? (

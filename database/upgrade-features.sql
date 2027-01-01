@@ -485,3 +485,60 @@ IF COL_LENGTH('dbo.users', 'reminder_24_hours_before') IS NULL
     ALTER TABLE dbo.users ADD reminder_24_hours_before BIT NOT NULL CONSTRAINT DF_users_reminder_24h DEFAULT (1);
 IF COL_LENGTH('dbo.users', 'reminder_1_hour_before') IS NULL
     ALTER TABLE dbo.users ADD reminder_1_hour_before BIT NOT NULL CONSTRAINT DF_users_reminder_1h DEFAULT (1);
+
+-- Multi-child Quran tutoring: ek parent ke kai bache (naam/umar/gender),
+-- enrollment per child, ek hi teacher ke paas kai bache ho sakte hain.
+IF OBJECT_ID(N'dbo.quran_children', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.quran_children
+    (
+        id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_quran_children PRIMARY KEY,
+        parent_id INT NOT NULL,
+        name NVARCHAR(200) NOT NULL,
+        age INT NOT NULL,
+        gender NVARCHAR(20) NOT NULL,
+        created_at DATETIME2 NOT NULL CONSTRAINT DF_quran_children_created_at DEFAULT (SYSUTCDATETIME()),
+        updated_at DATETIME2 NULL,
+        CONSTRAINT FK_quran_children_parent FOREIGN KEY (parent_id) REFERENCES dbo.users(id)
+    );
+    CREATE INDEX IX_quran_children_parent_id ON dbo.quran_children(parent_id);
+END;
+GO
+IF COL_LENGTH('dbo.quran_enrollments', 'child_id') IS NULL
+    ALTER TABLE dbo.quran_enrollments ADD child_id INT NULL;
+GO
+IF COL_LENGTH('dbo.quran_enrollments', 'student_gender') IS NULL
+    ALTER TABLE dbo.quran_enrollments ADD student_gender NVARCHAR(20) NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_quran_enrollments_child' AND parent_object_id = OBJECT_ID('dbo.quran_enrollments'))
+    ALTER TABLE dbo.quran_enrollments ADD CONSTRAINT FK_quran_enrollments_child
+        FOREIGN KEY (child_id) REFERENCES dbo.quran_children(id);
+GO
+IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UX_quran_enrollments_student_teacher' AND parent_object_id = OBJECT_ID('dbo.quran_enrollments'))
+    ALTER TABLE dbo.quran_enrollments DROP CONSTRAINT UX_quran_enrollments_student_teacher;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_quran_enrollments_student_teacher_child' AND object_id = OBJECT_ID('dbo.quran_enrollments'))
+    CREATE UNIQUE INDEX UX_quran_enrollments_student_teacher_child
+        ON dbo.quran_enrollments(student_id, teacher_id, child_id) WHERE child_id IS NOT NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_quran_enrollments_student_teacher_nochild' AND object_id = OBJECT_ID('dbo.quran_enrollments'))
+    CREATE UNIQUE INDEX UX_quran_enrollments_student_teacher_nochild
+        ON dbo.quran_enrollments(student_id, teacher_id) WHERE child_id IS NULL;
+GO
+INSERT INTO dbo.quran_children (parent_id, name, age, gender, created_at)
+SELECT DISTINCT e.student_id, LTRIM(RTRIM(e.student_name)),
+       CASE WHEN e.student_age BETWEEN 3 AND 100 THEN e.student_age ELSE 7 END,
+       CASE WHEN e.student_gender IN (N'Boy', N'Girl') THEN e.student_gender ELSE N'Boy' END,
+       SYSUTCDATETIME()
+FROM dbo.quran_enrollments e
+WHERE e.child_id IS NULL
+  AND e.student_name IS NOT NULL AND LTRIM(RTRIM(e.student_name)) <> N''
+  AND NOT EXISTS (SELECT 1 FROM dbo.quran_children c
+                  WHERE c.parent_id = e.student_id AND c.name = LTRIM(RTRIM(e.student_name)));
+GO
+UPDATE e SET e.child_id = c.id, e.student_gender = COALESCE(e.student_gender, c.gender)
+FROM dbo.quran_enrollments e
+JOIN dbo.quran_children c
+  ON c.parent_id = e.student_id AND c.name = LTRIM(RTRIM(e.student_name))
+WHERE e.child_id IS NULL AND e.student_name IS NOT NULL;
+GO

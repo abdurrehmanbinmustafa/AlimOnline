@@ -19,7 +19,7 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { AuthContext } from '../context/AuthContext';
-import { teachingApi } from '../api/api';
+import { childrenApi, teachingApi } from '../api/api';
 import { colors, radius, spacing } from '../theme';
 import {
   RUKU_PER_JUZ,
@@ -244,6 +244,11 @@ const QuranTeachingScreen = ({ navigation }) => {
   const [lastMarkedLabel, setLastMarkedLabel] = useState('');
   const [selectedTutor, setSelectedTutor] = useState('');
   const [showTutorPicker, setShowTutorPicker] = useState(false);
+  // Parent ke bache + dropdown selection: jo bacha select ho, usi ki
+  // profile (attendance/ruku) is screen par khulti hai.
+  const [children, setChildren] = useState([]);
+  const [selectedChildId, setSelectedChildId] = useState(null);
+  const [showChildPicker, setShowChildPicker] = useState(false);
   const [selectedJuz, setSelectedJuz] = useState(null);
   const [selectedRuku, setSelectedRuku] = useState(null);
   const [repeatCounts, setRepeatCounts] = useState({});
@@ -252,6 +257,12 @@ const QuranTeachingScreen = ({ navigation }) => {
   const repeatingRef = useRef(false);
 
   const customerId = user?.customerId || user?.userId;
+  const selectedChild = children.find(
+    (child) => Number(child.id) === Number(selectedChildId),
+  ) || children[0] || null;
+  const selectedEnrollmentId = selectedChild?.enrollments?.find(
+    (e) => String(e.status).toLowerCase() === 'accepted',
+  )?.enrollmentId || selectedChild?.enrollments?.[0]?.enrollmentId || null;
   const tutorNames = useMemo(
     () => [...new Set(attendance.map((item) => item.alimName).filter(Boolean))],
     [attendance],
@@ -295,7 +306,9 @@ const QuranTeachingScreen = ({ navigation }) => {
     }
     try {
       setLoadingAttendance(true);
-      const records = await teachingApi.getAttendanceForCustomer(customerId);
+      const records = await teachingApi.getAttendanceForCustomer(
+        customerId, selectedEnrollmentId, selectedChild?.id,
+      );
       setAttendance(records || []);
     } catch (error) {
       Alert.alert(
@@ -305,7 +318,7 @@ const QuranTeachingScreen = ({ navigation }) => {
     } finally {
       setLoadingAttendance(false);
     }
-  }, [customerId]);
+  }, [customerId, selectedEnrollmentId, selectedChild?.id]);
 
   const loadRukuSummary = useCallback(async () => {
     if (!customerId) {
@@ -315,7 +328,9 @@ const QuranTeachingScreen = ({ navigation }) => {
     }
     try {
       setLoadingRuku(true);
-      const summary = await teachingApi.getRukuSummary(customerId);
+      const summary = await teachingApi.getRukuSummary(
+        customerId, null, selectedEnrollmentId, selectedChild?.id,
+      );
       const normalized = normalizeRukuSummary(summary);
       setRukuSummary(normalized);
       // Repeat counts are permanent on the backend; hydrate them so
@@ -329,11 +344,22 @@ const QuranTeachingScreen = ({ navigation }) => {
     } finally {
       setLoadingRuku(false);
     }
+  }, [customerId, selectedEnrollmentId, selectedChild?.id]);
+
+  const loadChildren = useCallback(async () => {
+    if (!customerId) return;
+    try {
+      const list = await childrenApi.getChildren(customerId);
+      setChildren(Array.isArray(list) ? list : []);
+    } catch (error) {
+      setChildren([]);
+    }
   }, [customerId]);
 
   const refreshAll = useCallback(async () => {
+    await loadChildren();
     await Promise.all([loadRukuSummary(), loadAttendance()]);
-  }, [loadAttendance, loadRukuSummary]);
+  }, [loadChildren, loadAttendance, loadRukuSummary]);
 
   useFocusEffect(
     useCallback(() => {
@@ -359,7 +385,9 @@ const QuranTeachingScreen = ({ navigation }) => {
     try {
       markingRef.current = true;
       setMarkingRuku(true);
-      const updated = await teachingApi.markRukuComplete(customerId, rukuNumber);
+      const updated = await teachingApi.markRukuComplete(
+        customerId, rukuNumber, null, selectedEnrollmentId,
+      );
       const normalized = normalizeRukuSummary(updated);
       if (normalized) {
         setRukuSummary(normalized);
@@ -396,7 +424,9 @@ const QuranTeachingScreen = ({ navigation }) => {
     try {
       repeatingRef.current = true;
       setRepeatingRuku(true);
-      const result = await teachingApi.repeatRuku(customerId, overall);
+      const result = await teachingApi.repeatRuku(
+        customerId, overall, null, selectedEnrollmentId,
+      );
       // Trust the backend count (permanent), not a local increment.
       if (result?.repeatCounts) {
         setRepeatCounts(result.repeatCounts);
@@ -425,8 +455,47 @@ const QuranTeachingScreen = ({ navigation }) => {
   };
 
   const startBooking = () => {
-    navigation.navigate('QuranTutorSearch');
+    navigation.navigate('QuranTutorSearch', { child: selectedChild || undefined });
   };
+
+  // Child dropdown: parent jo bacha select kare, usi ki profile khule.
+  const childDropdown = (
+    <View style={styles.dashboardCard}>
+      <Text style={styles.progressEyebrowDark}>SELECT CHILD</Text>
+      <TouchableOpacity
+        style={styles.childDropdown}
+        accessibilityRole="button"
+        accessibilityLabel="Select child"
+        onPress={() => setShowChildPicker(true)}>
+        <Text style={styles.childDropdownText}>
+          {selectedChild
+            ? `${selectedChild.name} · ${selectedChild.age} years · ${selectedChild.gender}`
+            : 'Add your child first'}
+        </Text>
+        <Text style={styles.childDropdownArrow}>⌄</Text>
+      </TouchableOpacity>
+      <View style={styles.childActions}>
+        {selectedChild ? (
+          <TouchableOpacity
+            style={styles.childActionButton}
+            accessibilityRole="button"
+            onPress={() => navigation.navigate('QuranChildProfile', {
+              childId: selectedChild.id, child: selectedChild,
+            })}>
+            <Text style={styles.childActionText}>Open {selectedChild.name} profile</Text>
+          </TouchableOpacity>
+        ) : null}
+        <TouchableOpacity
+          style={styles.childActionButton}
+          accessibilityRole="button"
+          onPress={() => navigation.navigate('QuranChildren')}>
+          <Text style={styles.childActionText}>
+            {children.length ? 'My children / Add child' : '+ Add child'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
 
   const rukuCard = (
     <RukuProgressCard
@@ -571,6 +640,7 @@ const QuranTeachingScreen = ({ navigation }) => {
           refreshing={loadingRuku || loadingAttendance}
           ListHeaderComponent={(
             <>
+              {childDropdown}
               {rukuCard}
               <TouchableOpacity style={styles.bookButton} onPress={startBooking}>
                 <Text style={styles.bookButtonText}>Find a Quran teacher</Text>
@@ -615,6 +685,7 @@ const QuranTeachingScreen = ({ navigation }) => {
                 </TouchableOpacity>
               </View>
 
+              {childDropdown}
               {rukuCard}
 
               <TouchableOpacity style={styles.bookButton} onPress={startBooking}>
@@ -690,6 +761,61 @@ const QuranTeachingScreen = ({ navigation }) => {
           )}
         />
       )}
+
+      <Modal
+        visible={showChildPicker}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowChildPicker(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.pickerModal}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.cardTitle}>Select child</Text>
+            {children.length ? children.map((child) => (
+              <TouchableOpacity
+                key={child.id}
+                style={[
+                  styles.pickerOption,
+                  Number(child.id) === Number(selectedChild?.id)
+                    && styles.pickerOptionSelected,
+                ]}
+                accessibilityRole="button"
+                onPress={() => {
+                  setSelectedChildId(child.id);
+                  setShowChildPicker(false);
+                  // Select karte hi us bache ki profile khul jati hai.
+                  navigation.navigate('QuranChildProfile', {
+                    childId: child.id, child,
+                  });
+                }}>
+                <Text style={styles.pickerOptionText}>
+                  {child.name} · {child.age} years · {child.gender}
+                </Text>
+                {Number(child.id) === Number(selectedChild?.id)
+                  && <Text style={styles.pickerCheck}>✓</Text>}
+              </TouchableOpacity>
+            )) : (
+              <Text style={styles.emptyText}>
+                Abhi koi bacha add nahi hai. Pehle bacha add karein.
+              </Text>
+            )}
+            <TouchableOpacity
+              style={styles.pickerOption}
+              accessibilityRole="button"
+              onPress={() => {
+                setShowChildPicker(false);
+                navigation.navigate('QuranChildren');
+              }}>
+              <Text style={styles.pickerOptionText}>+ Add child</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.modalClose}
+              onPress={() => setShowChildPicker(false)}>
+              <Text style={styles.modalCloseText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       <Modal
         visible={showTutorPicker}
@@ -893,6 +1019,21 @@ const styles = StyleSheet.create({
   },
   tutorPickerText: { color: colors.surface, fontSize: 15, fontWeight: '700', flex: 1 },
   tutorPickerArrow: { color: colors.brandSoft, fontSize: 20, fontWeight: '700' },
+  childDropdown: {
+    minHeight: 54, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', gap: 10, paddingHorizontal: 14,
+    marginTop: 10, borderWidth: 1, borderColor: colors.brand,
+    borderRadius: radius.control, backgroundColor: colors.brandSoft,
+  },
+  childDropdownText: { color: colors.text, fontSize: 15, fontWeight: '800', flex: 1 },
+  childDropdownArrow: { color: colors.brand, fontSize: 20, fontWeight: '800' },
+  childActions: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  childActionButton: {
+    flex: 1, minHeight: 46, justifyContent: 'center', alignItems: 'center',
+    paddingHorizontal: 10, borderRadius: radius.control, borderWidth: 1,
+    borderColor: BORDER_SOFT, backgroundColor: colors.surface,
+  },
+  childActionText: { color: HERO, fontSize: 12, fontWeight: '800', textAlign: 'center' },
   dashboardCard: {
     padding: spacing.large, marginBottom: spacing.medium,
     backgroundColor: colors.surface, borderRadius: radius.surface,

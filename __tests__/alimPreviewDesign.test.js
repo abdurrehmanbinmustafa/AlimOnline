@@ -123,8 +123,8 @@ describe('every alim screen uses the preview design', () => {
 describe('marked ruku + view profile flow (preview order)', () => {
   it('attendance card: view profile outline, then mark ruku solid, then feedback', () => {
     const src = read('src/screens/alim/AlimTeachingAttendance.js');
-    const viewProfile = src.indexOf('View student profile');
-    const markRuku = src.indexOf("'Mark ruku complete'");
+    const viewProfile = src.indexOf('Open parent profile');
+    const markRuku = src.indexOf('Mark ruku complete');
     const feedback = src.indexOf('styles.rukuFeedback');
     expect(viewProfile).toBeGreaterThan(-1);
     expect(markRuku).toBeGreaterThan(viewProfile);
@@ -133,7 +133,7 @@ describe('marked ruku + view profile flow (preview order)', () => {
     expect(src).toContain('profileButton: {...previewStyles.outlineButton');
     expect(src).toContain('rukuButton: {...previewStyles.primaryButton');
     expect(src).toContain('rukuFeedback: {...previewStyles.rukuFeedback}');
-    expect(src).toContain('Ruku marked complete ✓');
+    expect(src).toContain('✓ Ruku marked complete');
   });
 
   it('student profile: badge, big current lesson, counts, rows, mark ruku', () => {

@@ -227,15 +227,32 @@ public class FavoriteAlim
     public User? Alim { get; set; }
 }
 
+// Parent ke bache: ek parent ek se zyada bache add kar sakta hai,
+// har bache ki enrollment/attendance/ruku alag track hoti hai.
+public class QuranChild
+{
+    public int Id { get; set; }
+    public int ParentId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public int Age { get; set; }
+    public string Gender { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+
+    public User? Parent { get; set; }
+}
+
 public class QuranEnrollment
 {
     public int Id { get; set; }
     public int StudentId { get; set; }
+    public int? ChildId { get; set; }
     public int TeacherId { get; set; }
     public bool IsActive { get; set; }
     public string Status { get; set; } = "pending";
     public int? StudentAge { get; set; }
     public string? StudentName { get; set; }
+    public string? StudentGender { get; set; }
     public string? Location { get; set; }
     public decimal? Latitude { get; set; }
     public decimal? Longitude { get; set; }
@@ -251,6 +268,7 @@ public class QuranEnrollment
 
     public User? Student { get; set; }
     public User? Teacher { get; set; }
+    public QuranChild? Child { get; set; }
 }
 
 public class ServiceWaitlistEntry

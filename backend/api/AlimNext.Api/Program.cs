@@ -447,6 +447,77 @@ static async Task EnsureCoreServicesAsync(WebApplication app)
           AND NOT EXISTS (SELECT 1 FROM dbo.quran_enrollment_schedule_days d WHERE d.enrollment_id = e.id AND d.day_of_week = e.schedule_day);
         """);
 
+    // Multi-child Quran tutoring: quran_children table, enrollment
+    // child link + gender, per-child uniqueness (ek parent ke kai
+    // bache ek hi teacher ke paas parh sakte hain), aur purani
+    // enrollments se bache backfill. Sab idempotent hai.
+    await db.Database.ExecuteSqlRawAsync("""
+        IF OBJECT_ID(N'dbo.quran_children', N'U') IS NULL
+        BEGIN
+            CREATE TABLE dbo.quran_children
+            (
+                id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_quran_children PRIMARY KEY,
+                parent_id INT NOT NULL,
+                name NVARCHAR(200) NOT NULL,
+                age INT NOT NULL,
+                gender NVARCHAR(20) NOT NULL,
+                created_at DATETIME2 NOT NULL CONSTRAINT DF_quran_children_created_at DEFAULT (SYSUTCDATETIME()),
+                updated_at DATETIME2 NULL,
+                CONSTRAINT FK_quran_children_parent FOREIGN KEY (parent_id) REFERENCES dbo.users(id)
+            );
+            CREATE INDEX IX_quran_children_parent_id ON dbo.quran_children(parent_id);
+        END
+        IF COL_LENGTH('dbo.quran_enrollments', 'child_id') IS NULL
+            ALTER TABLE dbo.quran_enrollments ADD child_id INT NULL;
+        IF COL_LENGTH('dbo.quran_enrollments', 'student_gender') IS NULL
+            ALTER TABLE dbo.quran_enrollments ADD student_gender NVARCHAR(20) NULL;
+        """);
+    await db.Database.ExecuteSqlRawAsync("""
+        IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_quran_enrollments_child' AND parent_object_id = OBJECT_ID('dbo.quran_enrollments'))
+            ALTER TABLE dbo.quran_enrollments ADD CONSTRAINT FK_quran_enrollments_child
+                FOREIGN KEY (child_id) REFERENCES dbo.quran_children(id);
+        -- Purani parent+teacher unique pabandi hatao (kai bache, ek teacher).
+        DECLARE @oldUniqueSql NVARCHAR(MAX) = N'';
+        SELECT @oldUniqueSql = @oldUniqueSql +
+            CASE WHEN kc.object_id IS NOT NULL
+                THEN N'ALTER TABLE dbo.quran_enrollments DROP CONSTRAINT ' + QUOTENAME(kc.name) + N';'
+                ELSE N'DROP INDEX ' + QUOTENAME(i.name) + N' ON dbo.quran_enrollments;' END
+        FROM sys.indexes i
+        LEFT JOIN sys.key_constraints kc ON kc.parent_object_id = i.object_id AND kc.unique_index_id = i.index_id
+        WHERE i.object_id = OBJECT_ID('dbo.quran_enrollments')
+          AND i.is_unique = 1 AND i.is_primary_key = 0 AND i.has_filter = 0
+          AND (SELECT COUNT(*) FROM sys.index_columns ic WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id) = 2
+          AND EXISTS (SELECT 1 FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+                      WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND c.name = 'student_id')
+          AND EXISTS (SELECT 1 FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+                      WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND c.name = 'teacher_id');
+        IF LEN(@oldUniqueSql) > 0 EXEC sp_executesql @oldUniqueSql;
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_quran_enrollments_student_teacher_child' AND object_id = OBJECT_ID('dbo.quran_enrollments'))
+            CREATE UNIQUE INDEX UX_quran_enrollments_student_teacher_child
+                ON dbo.quran_enrollments(student_id, teacher_id, child_id) WHERE child_id IS NOT NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_quran_enrollments_student_teacher_nochild' AND object_id = OBJECT_ID('dbo.quran_enrollments'))
+            CREATE UNIQUE INDEX UX_quran_enrollments_student_teacher_nochild
+                ON dbo.quran_enrollments(student_id, teacher_id) WHERE child_id IS NULL;
+        -- Purani enrollments jin mein bache ka naam hai, un se child
+        -- record bana kar link kar do taake parent ko bacha nazar aye.
+        INSERT INTO dbo.quran_children (parent_id, name, age, gender, created_at)
+        SELECT DISTINCT e.student_id, LTRIM(RTRIM(e.student_name)),
+               CASE WHEN e.student_age BETWEEN 3 AND 100 THEN e.student_age ELSE 7 END,
+               CASE WHEN e.student_gender IN (N'Boy', N'Girl') THEN e.student_gender ELSE N'Boy' END,
+               SYSUTCDATETIME()
+        FROM dbo.quran_enrollments e
+        WHERE e.child_id IS NULL
+          AND e.student_name IS NOT NULL AND LTRIM(RTRIM(e.student_name)) <> N''
+          AND NOT EXISTS (SELECT 1 FROM dbo.quran_children c
+                          WHERE c.parent_id = e.student_id AND c.name = LTRIM(RTRIM(e.student_name)));
+        UPDATE e SET e.child_id = c.id,
+                     e.student_gender = COALESCE(e.student_gender, c.gender)
+        FROM dbo.quran_enrollments e
+        JOIN dbo.quran_children c
+          ON c.parent_id = e.student_id AND c.name = LTRIM(RTRIM(e.student_name))
+        WHERE e.child_id IS NULL AND e.student_name IS NOT NULL;
+        """);
+
     var coreServices = new[]
     {
         new Service { Name = "Nikah", Description = "Marriage ceremony", IsActive = true, CreatedAt = DateTime.UtcNow },

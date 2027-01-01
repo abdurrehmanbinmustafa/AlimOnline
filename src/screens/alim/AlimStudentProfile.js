@@ -50,13 +50,15 @@ const formatTime = (value) => {
 
 const AlimStudentProfile = ({ navigation, route }) => {
   const { user } = useContext(AuthContext);
-  const { customerId, studentName } = route.params || {};
+  const { customerId, studentName, enrollmentId, parentId } = route.params || {};
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [markingRuku, setMarkingRuku] = useState(false);
   const [lastMarkedLabel, setLastMarkedLabel] = useState('');
   const markingRef = useRef(false);
+  const [savingAttendance, setSavingAttendance] = useState(false);
+  const [todayAttendance, setTodayAttendance] = useState('');
 
   const loadProfile = useCallback(async () => {
     const alimId = user?.alimId || user?.userId;
@@ -69,13 +71,13 @@ const AlimStudentProfile = ({ navigation, route }) => {
     try {
       setLoading(true);
       setError('');
-      const result = await teachingApi.getStudentProfile(alimId, customerId);
+      const result = await teachingApi.getStudentProfile(alimId, customerId, enrollmentId);
       const nextProfile = result && typeof result === 'object' ? result : {};
       // Student profile carries rukuSummary; fall back to the summary
       // endpoint if an older backend response does not include it.
       if (!nextProfile.rukuSummary) {
         try {
-          nextProfile.rukuSummary = await teachingApi.getRukuSummary(customerId);
+          nextProfile.rukuSummary = await teachingApi.getRukuSummary(customerId, alimId, enrollmentId);
         } catch (summaryError) {
           nextProfile.rukuSummary = null;
         }
@@ -86,7 +88,7 @@ const AlimStudentProfile = ({ navigation, route }) => {
     } finally {
       setLoading(false);
     }
-  }, [customerId, user?.alimId, user?.userId]);
+  }, [customerId, enrollmentId, user?.alimId, user?.userId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -94,6 +96,23 @@ const AlimStudentProfile = ({ navigation, route }) => {
       return () => {};
     }, [loadProfile])
   );
+
+  const markAttendance = async (status) => {
+    const alimId = user?.alimId || user?.userId;
+    const targetEnrollmentId = enrollmentId || profile?.enrollmentId;
+    if (!alimId || !targetEnrollmentId || savingAttendance) return;
+    try {
+      setSavingAttendance(true);
+      await teachingApi.updateAttendance(
+        targetEnrollmentId, alimId, status, customerId,
+      );
+      setTodayAttendance(status);
+    } catch (requestError) {
+      Alert.alert('Could not save attendance', requestError.message || 'Try again.');
+    } finally {
+      setSavingAttendance(false);
+    }
+  };
 
   const recentLessons = Array.isArray(profile?.recentLessons) ? profile.recentLessons : [];
   const lastCompletedLesson = recentLessons.find(
@@ -114,7 +133,10 @@ const AlimStudentProfile = ({ navigation, route }) => {
     try {
       markingRef.current = true;
       setMarkingRuku(true);
-      const updated = await teachingApi.markRukuComplete(customerId, rukuNumber);
+      const updated = await teachingApi.markRukuComplete(
+        customerId, rukuNumber, user?.alimId || user?.userId,
+        enrollmentId || profile?.enrollmentId,
+      );
       setProfile((current) => ({
         ...(current || {}),
         rukuSummary: normalizeRukuSummary(updated) || current?.rukuSummary,
@@ -179,8 +201,46 @@ const AlimStudentProfile = ({ navigation, route }) => {
             <View style={styles.studentBadge}>
               <Text style={styles.studentBadgeText}>Quran Teaching student</Text>
             </View>
+            {profile?.studentAge || profile?.studentGender ? (
+              <Text style={styles.contact}>
+                {profile.studentAge ? `${profile.studentAge} years` : ''}
+                {profile.studentGender ? ` · ${profile.studentGender}` : ''}
+              </Text>
+            ) : null}
+            {profile?.parentName ? (
+              <Text style={styles.contact}>Parent: {profile.parentName}</Text>
+            ) : null}
             {profile?.phoneNumber ? <Text style={styles.contact}>{profile.phoneNumber}</Text> : null}
             {profile?.city ? <Text style={styles.contact}>{profile.city}</Text> : null}
+            <View style={styles.attendanceActions}>
+              <TouchableOpacity
+                style={[styles.attendanceButton, styles.presentButton, todayAttendance === 'Present' && styles.selectedPresent]}
+                onPress={() => markAttendance('Present')}
+                disabled={savingAttendance}
+                accessibilityRole="button">
+                <Text style={[styles.attendanceButtonText, todayAttendance === 'Present' && styles.selectedAttendanceText]}>
+                  {savingAttendance ? 'Saving...' : 'Present'}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.attendanceButton, styles.absentButton, todayAttendance === 'Absent' && styles.selectedAbsent]}
+                onPress={() => markAttendance('Absent')}
+                disabled={savingAttendance}
+                accessibilityRole="button">
+                <Text style={[styles.attendanceButtonText, styles.absentButtonText, todayAttendance === 'Absent' && styles.selectedAttendanceText]}>
+                  {savingAttendance ? 'Saving...' : 'Absent'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              style={styles.parentButton}
+              accessibilityRole="button"
+              onPress={() => navigation.navigate('AlimParentProfile', {
+                parentId: parentId || profile?.parentId || customerId,
+                parentName: profile?.parentName,
+              })}>
+              <Text style={styles.parentButtonText}>Open parent profile (all children)</Text>
+            </TouchableOpacity>
           </View>
 
           <View style={styles.section}>
@@ -330,6 +390,24 @@ export default AlimStudentProfile;
 
 
 const styles = StyleSheet.create({
+  attendanceActions: { flexDirection: 'row', gap: 8, marginTop: spacing.medium, alignSelf: 'stretch' },
+  attendanceButton: {
+    flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center',
+    borderRadius: 12, borderWidth: 1,
+  },
+  presentButton: { borderColor: colors.brand, backgroundColor: colors.successSoft },
+  absentButton: { borderColor: colors.danger, backgroundColor: colors.dangerSoft },
+  selectedPresent: { backgroundColor: colors.brand },
+  selectedAbsent: { backgroundColor: colors.danger },
+  attendanceButtonText: { color: colors.brand, fontSize: 14, fontWeight: '800' },
+  absentButtonText: { color: colors.danger },
+  selectedAttendanceText: { color: colors.surface },
+  parentButton: {
+    minHeight: 46, justifyContent: 'center', alignItems: 'center',
+    marginTop: 8, alignSelf: 'stretch', borderRadius: 12, borderWidth: 1,
+    borderColor: colors.borderSoft || '#D8E8DD', backgroundColor: colors.surface,
+  },
+  parentButtonText: { color: colors.text, fontSize: 13, fontWeight: '700' },
   container: { flex: 1, backgroundColor: preview.canvas },
   headerBlock: {...previewStyles.headerBlock, paddingHorizontal: preview.screenPaddingHorizontal},
   headerTitleRow: {...previewStyles.headerTitleRow},

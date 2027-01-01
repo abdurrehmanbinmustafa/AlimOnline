@@ -1,0 +1,260 @@
+import React, { useCallback, useContext, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { AuthContext } from '../context/AuthContext';
+import { childrenApi } from '../api/api';
+import { childInitials } from '../components/QuranChildCard';
+import { colors, radius, spacing } from '../theme';
+
+const HERO = colors.hero || '#0B4D33';
+const GOLD = colors.gold || '#C9A227';
+const BORDER_SOFT = colors.borderSoft || '#D8E8DD';
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+const formatDate = (value) => {
+  const date = new Date(`${String(value || '').slice(0, 10)}T12:00:00`);
+  return Number.isNaN(date.getTime()) ? String(value || '') : date.toLocaleDateString();
+};
+
+// Ek bache ki profile: details, teacher, attendance history, ruku progress.
+const QuranChildProfileScreen = ({ navigation, route }) => {
+  const { user } = useContext(AuthContext);
+  const parentId = user?.customerId || user?.userId;
+  const childId = route.params?.childId || route.params?.child?.id;
+  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    if (!parentId || !childId) {
+      setError('Child profile is unavailable.');
+      setLoading(false);
+      return;
+    }
+    try {
+      setLoading(true);
+      setError('');
+      setProfile(await childrenApi.getChildProfile(parentId, childId));
+    } catch (requestError) {
+      setError(requestError.message || 'Could not load this child profile.');
+    } finally {
+      setLoading(false);
+    }
+  }, [parentId, childId]);
+
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  const child = profile?.child || route.params?.child || {};
+  const enrollments = profile?.enrollments || [];
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <StatusBar backgroundColor={HERO} barStyle="light-content" />
+      <View style={styles.header}>
+        <TouchableOpacity style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigation.goBack()}>
+          <Text style={styles.backText}>‹</Text>
+        </TouchableOpacity>
+        <View style={styles.headerCopy}>
+          <Text style={styles.eyebrow}>CHILD PROFILE</Text>
+          <Text style={styles.headerTitle}>{child.name || 'Child'}</Text>
+          <Text style={styles.headerSubtitle}>
+            {child.age ? `${child.age} years` : ''}{child.gender ? ` · ${child.gender}` : ''}
+          </Text>
+        </View>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{childInitials(child.name)}</Text>
+        </View>
+      </View>
+
+      {loading ? (
+        <View style={styles.loading}>
+          <ActivityIndicator size="large" color={colors.brand} />
+        </View>
+      ) : error ? (
+        <View style={styles.message}>
+          <Text style={styles.errorText}>{error}</Text>
+          <TouchableOpacity style={styles.retryButton} onPress={load}>
+            <Text style={styles.retryText}>Try again</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={styles.content}>
+          {!enrollments.length ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>No Quran teacher yet</Text>
+              <Text style={styles.hint}>
+                {child.name} ke liye teacher select karein, phir attendance aur ruku progress yahan nazar aayegi.
+              </Text>
+              <TouchableOpacity
+                style={styles.primaryButton}
+                accessibilityRole="button"
+                onPress={() => navigation.navigate('QuranTutorSearch', { child })}>
+                <Text style={styles.primaryButtonText}>Find Quran teacher for {child.name}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : enrollments.map((enrollment) => (
+            <View key={enrollment.enrollmentId} style={styles.section}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.sectionTitle}>{enrollment.teacherName || 'Quran teacher'}</Text>
+                <View style={styles.statusBadge}>
+                  <Text style={styles.statusBadgeText}>{enrollment.status}</Text>
+                </View>
+              </View>
+              {(enrollment.scheduleDays || []).length ? (
+                <Text style={styles.hint}>
+                  Class: {enrollment.scheduleDays
+                    .map((d) => `${DAYS[d.dayOfWeek] || ''}${d.scheduleTime ? ` ${String(d.scheduleTime).slice(0, 5)}` : ''}`)
+                    .join(', ')}
+                </Text>
+              ) : null}
+              <View style={styles.statsGrid}>
+                <View style={[styles.statTile, styles.presentTile]}>
+                  <Text style={styles.statValue}>{enrollment.presentCount ?? 0}</Text>
+                  <Text style={styles.statLabel}>Present</Text>
+                </View>
+                <View style={[styles.statTile, styles.absentTile]}>
+                  <Text style={styles.statValue}>{enrollment.absentCount ?? 0}</Text>
+                  <Text style={styles.statLabel}>Absent</Text>
+                </View>
+                <View style={styles.statTile}>
+                  <Text style={styles.statValue}>{enrollment.completedRukuSessions ?? 0}</Text>
+                  <Text style={styles.statLabel}>Ruku lessons done</Text>
+                </View>
+              </View>
+              {enrollment.todayAttendance ? (
+                <Text style={styles.todayText}>Today: {enrollment.todayAttendance}</Text>
+              ) : null}
+
+              <Text style={styles.subTitle}>Attendance history</Text>
+              {(enrollment.attendance || []).length
+                ? enrollment.attendance.map((item, index) => (
+                  <View key={`${item.date}-${index}`} style={styles.historyRow}>
+                    <Text style={styles.historyDate}>{formatDate(item.date)}</Text>
+                    <View style={[
+                      styles.attendanceBadge,
+                      String(item.status).toLowerCase() === 'present'
+                        ? styles.presentBadge : styles.absentBadge,
+                    ]}>
+                      <Text style={styles.attendanceBadgeText}>{item.status}</Text>
+                    </View>
+                  </View>
+                ))
+                : <Text style={styles.hint}>Attendance abhi mark nahi hui.</Text>}
+
+              <Text style={styles.subTitle}>Recent ruku lessons</Text>
+              {(enrollment.recentSessions || []).length
+                ? enrollment.recentSessions.map((item, index) => (
+                  <View key={`${item.date}-${index}`} style={styles.historyRow}>
+                    <Text style={styles.historyDate}>
+                      {formatDate(item.date)} · Surah {item.surahNumber} · Ayah {item.startAyah}–{item.endAyah}
+                    </Text>
+                    <Text style={styles.sessionStatus}>{item.status}</Text>
+                  </View>
+                ))
+                : <Text style={styles.hint}>Ruku lesson abhi mark nahi hua.</Text>}
+            </View>
+          ))}
+          <TouchableOpacity
+            style={styles.secondaryButton}
+            accessibilityRole="button"
+            onPress={() => navigation.navigate('QuranTutorSearch', { child })}>
+            <Text style={styles.secondaryButtonText}>
+              {enrollments.length ? `Find another teacher for ${child.name}` : 'Find a Quran teacher'}
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
+      )}
+    </SafeAreaView>
+  );
+};
+
+export default QuranChildProfileScreen;
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.canvas },
+  header: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.medium,
+    backgroundColor: HERO, paddingHorizontal: spacing.large,
+    paddingTop: spacing.large, paddingBottom: spacing.xlarge,
+    borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
+  },
+  backButton: {
+    width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
+  },
+  backText: { color: colors.surface, fontSize: 28, lineHeight: 30, fontWeight: '600' },
+  headerCopy: { flex: 1 },
+  eyebrow: { color: GOLD, fontSize: 11, fontWeight: '800', letterSpacing: 0.7 },
+  headerTitle: { color: colors.surface, fontSize: 21, fontWeight: '800', marginTop: 3 },
+  headerSubtitle: { color: colors.brandSoft, fontSize: 12, marginTop: 4 },
+  avatar: {
+    width: 52, height: 52, alignItems: 'center', justifyContent: 'center',
+    borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
+  },
+  avatarText: { color: colors.surface, fontWeight: '800', fontSize: 15 },
+  content: { padding: spacing.large, paddingBottom: 30 },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  message: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.large, gap: 12 },
+  errorText: { color: colors.danger, fontSize: 14, textAlign: 'center' },
+  retryButton: {
+    minHeight: 48, justifyContent: 'center', paddingHorizontal: 20,
+    borderRadius: radius.control, backgroundColor: colors.brand,
+  },
+  retryText: { color: colors.surface, fontWeight: '800' },
+  section: {
+    padding: spacing.large, marginBottom: spacing.large, backgroundColor: colors.surface,
+    borderRadius: radius.surface, borderWidth: 1, borderColor: BORDER_SOFT,
+  },
+  sectionTitle: { color: colors.text, fontSize: 17, fontWeight: '800', flex: 1 },
+  subTitle: { color: colors.text, fontSize: 14, fontWeight: '800', marginTop: spacing.large, marginBottom: 8 },
+  hint: { color: colors.muted, fontSize: 13, marginTop: 5, lineHeight: 19 },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  statusBadge: {
+    backgroundColor: colors.brandSoft, borderRadius: radius.pill,
+    paddingHorizontal: 10, paddingVertical: 5,
+  },
+  statusBadgeText: { color: HERO, fontSize: 11, fontWeight: '800', textTransform: 'capitalize' },
+  statsGrid: { flexDirection: 'row', gap: 8, marginTop: spacing.medium },
+  statTile: {
+    flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: radius.surface,
+    backgroundColor: colors.canvas, borderWidth: 1, borderColor: BORDER_SOFT,
+  },
+  presentTile: { backgroundColor: colors.successSoft },
+  absentTile: { backgroundColor: colors.dangerSoft },
+  statValue: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  statLabel: { color: colors.muted, fontSize: 11, marginTop: 3, textAlign: 'center' },
+  todayText: { color: colors.brand, fontSize: 13, fontWeight: '800', marginTop: spacing.medium },
+  historyRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingVertical: 9, borderTopWidth: 1, borderTopColor: BORDER_SOFT, gap: 10,
+  },
+  historyDate: { color: colors.textSecondary, fontSize: 13, flex: 1 },
+  attendanceBadge: { borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  presentBadge: { backgroundColor: colors.successSoft },
+  absentBadge: { backgroundColor: colors.dangerSoft },
+  attendanceBadgeText: { color: colors.text, fontSize: 11, fontWeight: '800' },
+  sessionStatus: { color: colors.brand, fontSize: 12, fontWeight: '700' },
+  primaryButton: {
+    minHeight: 54, justifyContent: 'center', alignItems: 'center',
+    marginTop: spacing.medium, borderRadius: radius.control,
+    backgroundColor: colors.brand, padding: 15,
+  },
+  primaryButtonText: { color: colors.surface, fontSize: 15, fontWeight: '800' },
+  secondaryButton: {
+    minHeight: 52, justifyContent: 'center', alignItems: 'center',
+    borderRadius: radius.control, borderWidth: 1, borderColor: colors.brand,
+    backgroundColor: colors.surface, padding: 14,
+  },
+  secondaryButtonText: { color: HERO, fontSize: 14, fontWeight: '800' },
+});

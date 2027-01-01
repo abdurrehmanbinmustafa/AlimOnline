@@ -305,6 +305,8 @@ export const requestsApi = {
       id: r.enrollmentId, requestId: r.enrollmentId, isQuranEnrollment: true,
       customerId: r.studentId, alimId, status: 'pending',
       serviceName: 'Quran Teaching', customerName: r.studentName,
+      childId: r.childId, studentGender: r.studentGender, studentAge: r.age,
+      parentId: r.parentId ?? r.studentId, parentName: r.parentName,
       customer: { fullName: r.studentName, email: r.email, phone: r.phone, fiqh: r.fiqh },
       notes: r.notes, requestedDate: r.requestedAt ? String(r.requestedAt).slice(0, 10) : null,
       requestedTime: r.scheduleTime ? String(r.scheduleTime).slice(0, 5) : null,
@@ -325,7 +327,11 @@ export const requestsApi = {
       return request('/api/quran/enrollments', 'POST', {
         studentId: data.customerId,
         teacherId: data.alimId,
+        childId: data.childId,
+        studentName: data.studentName,
+        studentGender: data.studentGender,
         studentAge: data.studentAge,
+        guardianName: data.guardianName,
         scheduleDays: days.length ? days : undefined,
         scheduleTime: data.requestedTime || data.requestTime,
         notes: data.notes,
@@ -452,10 +458,18 @@ export const servicesApi = {
 // New backend tracks ayah-level progress per enrollment and lesson
 // sessions (Complete/Repeat per scheduled class). The ruku summary the
 // screens use is derived here from completed ayahs + lesson sessions.
-async function quranEnrollmentFor(studentId) {
+async function quranEnrollmentFor(studentId, enrollmentId, childId, teacherId) {
   const data = await request(`/api/quran/enrollments${qs({ studentId })}`).catch(() => []);
   const list = asArray(data, 'enrollments');
-  return list.find((e) => String(e.status).toLowerCase() === 'accepted') || list[0] || null;
+  if (enrollmentId) return list.find((e) => Number(e.id) === Number(enrollmentId)) || null;
+  let pool = childId
+    ? list.filter((e) => Number(e.childId) === Number(childId))
+    : list;
+  if (teacherId) {
+    const byTeacher = pool.filter((e) => Number(e.teacherId) === Number(teacherId));
+    if (byTeacher.length) pool = byTeacher;
+  }
+  return pool.find((e) => String(e.status).toLowerCase() === 'accepted') || pool[0] || null;
 }
 function summaryFromSessions(sessions, attendance) {
   const completed = new Set();
@@ -496,15 +510,42 @@ function summaryFromSessions(sessions, attendance) {
     expectedCompletionDate: null,
   };
 }
-async function rukuSummary(studentId, teacherId) {
-  const enrollment = teacherId ? null : await quranEnrollmentFor(studentId);
+async function rukuSummary(studentId, teacherId, enrollmentId, childId) {
+  const enrollment = await quranEnrollmentFor(studentId, enrollmentId, childId, teacherId).catch(() => null);
   const tid = teacherId || enrollment?.teacherId;
+  const eid = enrollmentId || enrollment?.id;
   const [sessions, attendance] = await Promise.all([
-    request(`/api/quran/lesson-sessions${qs({ studentId, teacherId: tid })}`).catch(() => []),
-    request(`/api/quran/attendance${qs({ studentId, teacherId: tid })}`).catch(() => []),
+    request(`/api/quran/lesson-sessions${qs({ studentId, teacherId: tid, enrollmentId: eid })}`).catch(() => []),
+    request(`/api/quran/attendance${qs({ studentId, teacherId: tid, enrollmentId: eid })}`).catch(() => []),
   ]);
-  return { ...summaryFromSessions(asArray(sessions, 'sessions'), asArray(attendance, 'attendance')), teacherId: tid, enrollmentId: enrollment?.id };
+  return {
+    ...summaryFromSessions(asArray(sessions, 'sessions'), asArray(attendance, 'attendance')),
+    teacherId: tid, enrollmentId: eid,
+    childId: enrollment?.childId ?? childId ?? null,
+    studentName: enrollment?.studentName, studentAge: enrollment?.studentAge,
+    studentGender: enrollment?.studentGender, teacherName: enrollment?.teacherName,
+  };
 }
+
+// --- Quran children (ek parent, kai bache) ---------------------------
+export const childrenApi = {
+  getChildren: async (parentId) =>
+    asArray(await request(`/api/quran/children${qs({ parentId })}`), 'children'),
+  addChild: async (parentId, child) =>
+    request('/api/quran/children', 'POST', {
+      parentId, name: child.name, age: Number(child.age), gender: child.gender,
+    }),
+  updateChild: async (parentId, childId, child) =>
+    request(`/api/quran/children/${childId}${qs({ parentId })}`, 'PUT', {
+      parentId, name: child.name, age: Number(child.age), gender: child.gender,
+    }),
+  getChildProfile: async (parentId, childId) =>
+    request(`/api/quran/children/${childId}${qs({ parentId })}`),
+  // Alim parent ki ID khole: parent + saare bache + har bache ki
+  // is Alim ke saath enrollment/attendance/ruku details.
+  getParentChildren: async (teacherId, parentId) =>
+    request(`/api/quran/parents/${parentId}/children${qs({ teacherId })}`),
+};
 
 export const teachingApi = {
   getTeachers: async (params = {}) => {
@@ -513,10 +554,12 @@ export const teachingApi = {
       ...t, alimId: t.id, name: t.fullName, qualification: t.education,
     }));
   },
-  getAttendanceForCustomer: async (customerId) => {
-    const enrollment = await quranEnrollmentFor(customerId);
+  getEnrollments: async (customerId) =>
+    asArray(await request(`/api/quran/enrollments${qs({ studentId: customerId })}`).catch(() => []), 'enrollments'),
+  getAttendanceForCustomer: async (customerId, enrollmentId, childId) => {
+    const enrollment = await quranEnrollmentFor(customerId, enrollmentId, childId);
     if (!enrollment) return [];
-    const data = await request(`/api/quran/attendance${qs({ studentId: customerId, teacherId: enrollment.teacherId })}`).catch(() => []);
+    const data = await request(`/api/quran/attendance${qs({ studentId: customerId, teacherId: enrollment.teacherId, enrollmentId: enrollment.id })}`).catch(() => []);
     return asArray(data, 'attendance').map((a) => ({
       ...a,
       attendanceStatus: a.status,
@@ -530,31 +573,45 @@ export const teachingApi = {
       appointmentId: s.enrollmentId,
       enrollmentId: s.enrollmentId,
       customerId: s.studentId,
+      parentId: s.parentId ?? s.studentId,
+      parentName: s.parentName,
+      childId: s.childId,
+      studentName: s.studentName,
+      studentAge: s.studentAge,
+      studentGender: s.studentGender,
       customerName: s.studentName,
       scheduleDays: s.scheduleDays,
-      attendanceStatus: null,
+      status: 'accepted',
+      attendanceStatus: s.todayAttendance
+        ? String(s.todayAttendance).toLowerCase() : null,
+      scheduleDays: s.scheduleDays || [],
     }));
   },
-  getStudentProfile: async (teacherId, studentId) => {
+  getStudentProfile: async (teacherId, studentId, enrollmentId) => {
     const [summary, attendance] = await Promise.all([
-      rukuSummary(studentId, teacherId),
-      request(`/api/quran/attendance${qs({ studentId, teacherId })}`).catch(() => []),
+      rukuSummary(studentId, teacherId, enrollmentId),
+      request(`/api/quran/attendance${qs({ studentId, teacherId, enrollmentId })}`).catch(() => []),
     ]);
-    return { studentId, teacherId, rukuSummary: summary, attendance: asArray(attendance, 'attendance') };
+    return {
+      studentId, teacherId, enrollmentId: summary.enrollmentId,
+      childId: summary.childId, fullName: summary.studentName,
+      studentAge: summary.studentAge, studentGender: summary.studentGender,
+      rukuSummary: summary, attendance: asArray(attendance, 'attendance'),
+    };
   },
   updateAttendance: async (enrollmentId, teacherId, status, studentId) =>
     request(`/api/quran/attendance${qs({ teacherId })}`, 'POST', {
       studentId, enrollmentId, status,
       attendanceDate: new Date().toISOString().slice(0, 10),
     }),
-  getQuranProgress: async (customerId) => rukuSummary(customerId),
+  getQuranProgress: async (customerId, enrollmentId, childId) => rukuSummary(customerId, null, enrollmentId, childId),
   markQuranAyahRead: async () => { throw new Error('Use ruku lesson marking on the new backend.'); },
-  getRukuSummary: async (customerId, teacherId) => rukuSummary(customerId, teacherId),
+  getRukuSummary: async (customerId, teacherId, enrollmentId, childId) => rukuSummary(customerId, teacherId, enrollmentId, childId),
   // Lesson marking is teacher-submitted anytime (ayah-progress POST,
   // no scheduled-class window guard). Screens call this with
   // the student id; teacher id is resolved from the enrollment.
-  markRukuComplete: async (studentId, rukuNumber, teacherId) => {
-    const summary = await rukuSummary(studentId, teacherId);
+  markRukuComplete: async (studentId, rukuNumber, teacherId, enrollmentId) => {
+    const summary = await rukuSummary(studentId, teacherId, enrollmentId);
     const overall = rukuNumber || summary.currentRukuOverall;
     const range = rukuAyahRange(overall);
     if (!range) throw new Error('Ruku not found.');
@@ -564,10 +621,10 @@ export const teachingApi = {
       progressType: 'Ruku', status: 'Complete',
       lessonDate: new Date().toISOString().slice(0, 10),
     });
-    return rukuSummary(studentId, teacherId);
+    return rukuSummary(studentId, teacherId, summary.enrollmentId);
   },
-  repeatRuku: async (studentId, rukuNumber, teacherId) => {
-    const summary = await rukuSummary(studentId, teacherId);
+  repeatRuku: async (studentId, rukuNumber, teacherId, enrollmentId) => {
+    const summary = await rukuSummary(studentId, teacherId, enrollmentId);
     const range = rukuAyahRange(rukuNumber);
     if (!range) throw new Error('Ruku not found.');
     await request(`/api/quran/ayah-progress${qs({ teacherId: summary.teacherId })}`, 'POST', {
@@ -576,7 +633,7 @@ export const teachingApi = {
       progressType: 'Ruku', status: 'Repeat',
       lessonDate: new Date().toISOString().slice(0, 10),
     });
-    const updated = await rukuSummary(studentId, teacherId);
+    const updated = await rukuSummary(studentId, teacherId, summary.enrollmentId);
     return {
       rukuNumber,
       repeatCount: updated.repeatCounts[rukuNumber] || 0,

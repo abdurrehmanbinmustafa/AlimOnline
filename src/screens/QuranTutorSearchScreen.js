@@ -10,7 +10,7 @@ const CARD_SHADOW = {
   elevation: 2,
 };
 
-import React, { useContext, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -23,10 +23,12 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  Modal,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { AuthContext } from '../context/AuthContext';
-import { appointmentsApi, authApi, requestsApi } from '../api/api';
+import { appointmentsApi, authApi, childrenApi, requestsApi } from '../api/api';
 import StreetMap from '../components/StreetMap';
 import {
   findBookingSlots,
@@ -47,12 +49,17 @@ const nextDateForDay = (day) => {
   return formatDate(date);
 };
 
-const QuranTutorSearchScreen = ({ navigation }) => {
+const QuranTutorSearchScreen = ({ navigation, route }) => {
   const { user } = useContext(AuthContext);
   const profileCoordinate = user?.latitude && user?.longitude
     ? { latitude: Number(user.latitude), longitude: Number(user.longitude) }
     : DEFAULT_COORDINATE;
-  const [studentAge, setStudentAge] = useState('');
+  const [children, setChildren] = useState([]);
+  const [selectedChild, setSelectedChild] = useState(route.params?.child || null);
+  const [showChildPicker, setShowChildPicker] = useState(false);
+  const [studentAge, setStudentAge] = useState(
+    route.params?.child?.age ? String(route.params.child.age) : '',
+  );
   const [studentPhone, setStudentPhone] = useState(user?.phoneNumber || '');
   const [locationName, setLocationName] = useState(user?.city || '');
   const [coordinate, setCoordinate] = useState(profileCoordinate);
@@ -72,6 +79,32 @@ const QuranTutorSearchScreen = ({ navigation }) => {
   const [searchingTeachers, setSearchingTeachers] = useState(false);
   const [teachers, setTeachers] = useState([]);
   const [requestingAlimId, setRequestingAlimId] = useState(null);
+
+  const parentId = user?.customerId || user?.userId;
+  const loadChildren = useCallback(async () => {
+    if (!parentId) return;
+    try {
+      const list = await childrenApi.getChildren(parentId);
+      const safe = Array.isArray(list) ? list : [];
+      setChildren(safe);
+      setSelectedChild((current) => {
+        const picked = safe.find((c) => Number(c.id) === Number(current?.id))
+          || safe[0] || current || null;
+        if (picked?.age) setStudentAge(String(picked.age));
+        return picked;
+      });
+    } catch (error) {
+      setChildren([]);
+    }
+  }, [parentId]);
+  useFocusEffect(useCallback(() => { loadChildren(); }, [loadChildren]));
+
+  const pickChild = (child) => {
+    setSelectedChild(child);
+    setStudentAge(child?.age ? String(child.age) : '');
+    setShowChildPicker(false);
+    setTeachers([]);
+  };
 
   const displayTime = useMemo(() => {
     const hours = selectedTime.getHours();
@@ -133,6 +166,13 @@ const QuranTutorSearchScreen = ({ navigation }) => {
   };
 
   const findTeachers = async () => {
+    if (!selectedChild) {
+      Alert.alert('Add a child first', 'Pehle bacha add karein, phir us ke liye teacher select karein.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Add child', onPress: () => navigation.navigate('QuranChildren') },
+      ]);
+      return;
+    }
     if (!studentAge || Number(studentAge) < 3 || Number(studentAge) > 100) {
       Alert.alert('Age required', 'Enter a student age between 3 and 100.');
       return;
@@ -227,14 +267,18 @@ const QuranTutorSearchScreen = ({ navigation }) => {
         serviceId: 1001,
         requestedDate: nextDateForDay(bookingDay),
         requestedTime: alim.matchingSlot ? formatTime(selectedTime) : slot.startTime,
-        studentAge: Number(studentAge),
+        childId: selectedChild.id,
+        studentName: selectedChild.name,
+        studentGender: selectedChild.gender,
+        studentAge: Number(selectedChild.age || studentAge),
+        guardianName: user?.fullName,
         studentPhone: studentPhone.trim(),
         preferredDays: selectedDays,
         includeOtherTimes,
         searchArea,
         notes: notes.trim(),
       });
-      Alert.alert('Request sent', `Your Quran class request was sent to ${alim.fullName || 'the teacher'}.`, [
+      Alert.alert('Request sent', `${selectedChild.name} ki Quran class request ${alim.fullName || 'the teacher'} ko bhej di gayi hai.`, [
         { text: 'View history', onPress: () => navigation.navigate('MyAppointments') },
       ]);
     } catch (error) {
@@ -307,8 +351,25 @@ const QuranTutorSearchScreen = ({ navigation }) => {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Student details</Text>
-          <Text style={styles.fieldLabel}>Student name</Text>
-          <TextInput style={[styles.input, styles.readOnlyInput]} value={user?.fullName || ''} editable={false} placeholder="Name on your account" placeholderTextColor={colors.muted} />
+          <Text style={styles.fieldLabel}>Select child</Text>
+          <TouchableOpacity
+            style={styles.childDropdown}
+            accessibilityRole="button"
+            accessibilityLabel="Select child"
+            onPress={() => setShowChildPicker(true)}>
+            <Text style={styles.childDropdownText}>
+              {selectedChild
+                ? `${selectedChild.name} · ${selectedChild.age} years · ${selectedChild.gender}`
+                : 'Add your child first'}
+            </Text>
+            <Text style={styles.childDropdownArrow}>⌄</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.addChildLink}
+            accessibilityRole="button"
+            onPress={() => navigation.navigate('QuranChildren')}>
+            <Text style={styles.addChildLinkText}>+ Add / manage children</Text>
+          </TouchableOpacity>
           <View style={styles.inputRow}>
             <View style={styles.ageField}>
               <Text style={styles.fieldLabel}>Age</Text>
@@ -316,6 +377,7 @@ const QuranTutorSearchScreen = ({ navigation }) => {
                 accessibilityLabel="Student age"
                 style={styles.input}
                 value={studentAge}
+                editable={false}
                 onChangeText={(value) => setStudentAge(value.replace(/[^0-9]/g, '').slice(0, 3))}
                 keyboardType="number-pad"
                 placeholder="Age" placeholderTextColor={colors.muted}
@@ -469,6 +531,50 @@ const QuranTutorSearchScreen = ({ navigation }) => {
           </View>
         )}
       </ScrollView>
+      <Modal
+        visible={showChildPicker}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowChildPicker(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.pickerModal}>
+            <Text style={styles.sectionTitle}>Select child</Text>
+            {children.length ? children.map((child) => (
+              <TouchableOpacity
+                key={child.id}
+                style={[
+                  styles.pickerOption,
+                  Number(child.id) === Number(selectedChild?.id)
+                    && styles.pickerOptionSelected,
+                ]}
+                accessibilityRole="button"
+                onPress={() => pickChild(child)}>
+                <Text style={styles.pickerOptionText}>
+                  {child.name} · {child.age} years · {child.gender}
+                </Text>
+                {Number(child.id) === Number(selectedChild?.id)
+                  && <Text style={styles.pickerCheck}>✓</Text>}
+              </TouchableOpacity>
+            )) : (
+              <Text style={styles.sectionHint}>Abhi koi bacha add nahi hai.</Text>
+            )}
+            <TouchableOpacity
+              style={styles.pickerOption}
+              accessibilityRole="button"
+              onPress={() => {
+                setShowChildPicker(false);
+                navigation.navigate('QuranChildren');
+              }}>
+              <Text style={styles.pickerOptionText}>+ Add child</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.modalClose}
+              onPress={() => setShowChildPicker(false)}>
+              <Text style={styles.modalCloseText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -506,6 +612,34 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface, paddingHorizontal: 14, color: colors.text, fontSize: 15,
   },
   readOnlyInput: { backgroundColor: colors.canvas, color: colors.textSecondary },
+  childDropdown: {
+    minHeight: 54, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', gap: 10, paddingHorizontal: 14,
+    borderWidth: 1, borderColor: colors.brand, borderRadius: radius.control,
+    backgroundColor: colors.brandSoft,
+  },
+  childDropdownText: { color: colors.text, fontSize: 15, fontWeight: '800', flex: 1 },
+  childDropdownArrow: { color: colors.brand, fontSize: 20, fontWeight: '800' },
+  addChildLink: { alignSelf: 'flex-start', paddingVertical: 10 },
+  addChildLinkText: { color: colors.brand, fontSize: 13, fontWeight: '800' },
+  modalBackdrop: {
+    flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)',
+  },
+  pickerModal: {
+    backgroundColor: colors.surface, borderTopLeftRadius: 24,
+    borderTopRightRadius: 24, padding: spacing.large, paddingBottom: 30,
+  },
+  pickerOption: {
+    minHeight: 56, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', gap: 10, backgroundColor: colors.surface,
+    borderWidth: 1, borderColor: BORDER_SOFT, borderRadius: radius.surface,
+    paddingHorizontal: spacing.large, paddingVertical: 12, marginTop: 10,
+  },
+  pickerOptionSelected: { backgroundColor: colors.brandSoft, borderColor: colors.brand },
+  pickerOptionText: { color: colors.text, fontSize: 14, fontWeight: '600', flex: 1 },
+  pickerCheck: { color: colors.brand, fontSize: 18, fontWeight: '800' },
+  modalClose: { alignItems: 'center', paddingVertical: 14 },
+  modalCloseText: { color: colors.muted, fontWeight: '700', fontSize: 14 },
   inputRow: { flexDirection: 'row', gap: 10, marginTop: 14 },
   ageField: { width: '31%' },
   phoneField: { flex: 1 },

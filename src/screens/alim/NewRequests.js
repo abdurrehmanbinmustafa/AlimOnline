@@ -30,8 +30,10 @@ const formatTime = (value) => {
   return /^\d{2}:\d{2}$/.test(time) ? time : 'Time to be confirmed';
 };
 
-const RequestCard = ({ request, onAccept, onReject, processing }) => {
-  const customerName = request.customer?.user?.fullName
+const RequestCard = ({ request, onAccept, onReject, processing, navigation }) => {
+  const isQuran = Number(request.serviceId) === 1001 || !!request.childId;
+  const customerName = (isQuran && request.studentName)
+    || request.customer?.user?.fullName
     || request.customer?.fullName
     || request.customerName
     || 'Unknown Customer';
@@ -75,10 +77,17 @@ const RequestCard = ({ request, onAccept, onReject, processing }) => {
         </Text>
       </View>
 
+      {isQuran && request.parentName && (
+        <View style={styles.detailRow}>
+          <View style={styles.detailIcon}><MaterialCommunityIcons name="account-group-outline" size={17} color={colors.brand} /></View>
+          <Text style={styles.detailText}>Parent: {request.parentName}</Text>
+        </View>
+      )}
+
       {request.studentAge !== null && request.studentAge !== undefined && (
         <View style={styles.detailRow}>
           <View style={styles.detailIcon}><MaterialCommunityIcons name="account-outline" size={17} color={colors.brand} /></View>
-          <Text style={styles.detailText}>Age: {request.studentAge} years</Text>
+          <Text style={styles.detailText}>Age: {request.studentAge} years{request.studentGender ? ` · ${request.studentGender}` : ''}</Text>
         </View>
       )}
 
@@ -108,6 +117,18 @@ const RequestCard = ({ request, onAccept, onReject, processing }) => {
           <View style={styles.detailIcon}><MaterialCommunityIcons name="note-text-outline" size={17} color={colors.brand} /></View>
           <Text style={styles.detailText}>{request.notes}</Text>
         </View>
+      )}
+
+      {isQuran && (request.parentId || request.customerId) && navigation && (
+        <TouchableOpacity
+          style={[styles.rejectBtn, { marginTop: 12 }]}
+          accessibilityRole="button"
+          onPress={() => navigation.navigate('AlimParentProfile', {
+            parentId: request.parentId || request.customerId,
+            parentName: request.parentName,
+          })}>
+          <Text style={styles.rejectText}>Open parent profile (all children)</Text>
+        </TouchableOpacity>
       )}
 
       {/* Buttons */}
@@ -261,6 +282,7 @@ const NewRequestsScreen = ({ navigation }) => {
               onAccept={handleAccept}
               onReject={handleReject}
               processing={processingId === request.requestId}
+              navigation={navigation}
             />
           ))
         )}

@@ -24,6 +24,9 @@ import Step4_NearbyAalims from '../screens/booking/Step4_NearbyAalims';
 import Step5_ReviewConfirm from '../screens/booking/Step5_ReviewConfirm';
 import QuranTeachingScreen from '../screens/QuranTeachingScreen';
 import QuranTutorSearchScreen from '../screens/QuranTutorSearchScreen';
+import QuranChildrenScreen from '../screens/QuranChildrenScreen';
+import QuranChildProfileScreen from '../screens/QuranChildProfileScreen';
+import AlimParentProfile from '../screens/alim/AlimParentProfile';
 import AlimTeachingAttendance from '../screens/alim/AlimTeachingAttendance';
 import AlimStudentProfile from '../screens/alim/AlimStudentProfile';
 
@@ -67,6 +70,11 @@ const AppNavigator = () => {
               name="QuranTutorSearch"
               component={QuranTutorSearchScreen}
             />
+            <Stack.Screen name="QuranChildren" component={QuranChildrenScreen} />
+            <Stack.Screen
+              name="QuranChildProfile"
+              component={QuranChildProfileScreen}
+            />
 
             {/* Alim Screens */}
             <Stack.Screen name="AlimDashboard" component={AlimDashboard} />
@@ -85,6 +93,10 @@ const AppNavigator = () => {
             <Stack.Screen
               name="AlimStudentProfile"
               component={AlimStudentProfile}
+            />
+            <Stack.Screen
+              name="AlimParentProfile"
+              component={AlimParentProfile}
             />
             <Stack.Screen
               name="CompletedAppointments"
