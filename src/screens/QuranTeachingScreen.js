@@ -11,6 +11,7 @@ import {
   FlatList,
   Modal,
   SafeAreaView,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
@@ -38,6 +39,7 @@ import {
   normalizeRukuSummary,
   rukuRangeForJuz,
 } from '../utils/quranRuku';
+import RukuArabicText from '../components/RukuArabicText';
 
 const HERO = colors.hero || '#0B4D33';
 const GOLD = colors.gold || '#C9A227';
@@ -154,6 +156,10 @@ const RukuProgressCard = ({
           ? 'MashaAllah — the full Quran has been completed ruku by ruku.'
           : `Overall Ruku ${summary.currentRukuOverall} of ${TOTAL_RUKUS} — ${summary.remainingRukus} rukus remaining`}
       </Text>
+
+      {!summary.isComplete ? (
+        <RukuArabicText overall={summary.currentRukuOverall} title="CURRENT RUKU KI ARABIC" />
+      ) : null}
 
       <View style={styles.rateLabelRow}>
         <Text style={styles.cardDescription}>Quran progress</Text>
@@ -870,6 +876,9 @@ const QuranTeachingScreen = ({ navigation }) => {
                   <Text style={styles.lessonPortionTitle}>Kitna parhna hai</Text>
                   <Text style={styles.lessonRange}>{rukuRangeLabel(selectedRuku)}</Text>
                   <Text style={styles.lessonPortion}>{portionLabel(selectedRuku)}</Text>
+                  <ScrollView style={styles.arabicScroll} nestedScrollEnabled>
+                    <RukuArabicText overall={selectedRuku} title="IS RUKU KI ARABIC" />
+                  </ScrollView>
                   {repeats > 0 ? (
                     <Text style={styles.repeatText}>Repeat kiya: {repeats} dafa</Text>
                   ) : null}
@@ -1238,6 +1247,7 @@ const styles = StyleSheet.create({
   },
   completedButtonText: { color: colors.surface, fontSize: 16, fontWeight: '800' },
   rukuList: { marginTop: spacing.medium },
+  arabicScroll: { maxHeight: 320, marginTop: spacing.small },
   rukuRow: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     minHeight: 52, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: BORDER_SOFT,

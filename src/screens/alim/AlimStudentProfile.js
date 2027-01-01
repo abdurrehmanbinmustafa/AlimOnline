@@ -28,6 +28,7 @@ import {
   normalizeRukuSummary,
   rukuRangeLabel,
 } from '../../utils/quranRuku';
+import RukuArabicText from '../../components/RukuArabicText';
 
 const formatDate = (value) => {
   const date = new Date(value);
@@ -264,6 +265,9 @@ const AlimStudentProfile = ({ navigation, route }) => {
                 <Text style={styles.rukuOverallText}>
                   Total repeats (revision): {rukuSummary.totalRepeats || 0} dafa
                 </Text>
+                {!rukuSummary.isComplete ? (
+                  <RukuArabicText overall={rukuSummary.currentRukuOverall} title="CURRENT RUKU KI ARABIC" />
+                ) : null}
                 <View style={styles.rateLabelRow}>
                   <Text style={styles.detailCaption}>Quran progress</Text>
                   <Text style={styles.rateValue}>
