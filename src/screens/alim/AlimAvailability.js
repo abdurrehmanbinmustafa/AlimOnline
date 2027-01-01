@@ -21,7 +21,9 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import { useFocusEffect } from '@react-navigation/native';
 import {
   AVAILABILITY_TIME_SLOTS,
+  areAllSelectableSlotsSelected,
   createEmptyAvailability,
+  setDayAvailabilitySelection,
   transformAvailabilityListToGrid,
   transformGridToApiFormat,
   validateAvailabilityRanges,
@@ -179,6 +181,26 @@ const AlimAvailability = ({ navigation }) => {
       isSelected(dayKey, timeSlot),
     ).length;
 
+  const allSelectableSelected = areAllSelectableSlotsSelected(
+    availability,
+    selectedDay,
+    blockedPrayerBySlot,
+  );
+
+  // Select All selects every hourly slot of the selected day except
+  // namaz-blocked slots (Jummah on Friday included). Tapping again
+  // (Clear All) deselects the day.
+  const toggleSelectAll = () => {
+    setAvailability(prev =>
+      setDayAvailabilitySelection(
+        prev,
+        selectedDay,
+        blockedPrayerBySlot,
+        !allSelectableSelected,
+      ),
+    );
+  };
+
   // Save availability
   const saveAvailability = async () => {
     if (savingRef.current) return;
@@ -186,9 +208,21 @@ const AlimAvailability = ({ navigation }) => {
       Alert.alert('Error', 'No user ID found. Please log in again.');
       return;
     }
+    const blockedByDay = Object.fromEntries(
+      DAYS.map(day => [
+        day.key,
+        Object.keys(
+          blockedSlotsForPrayerTimes(
+            prayerTimes,
+            AVAILABILITY_TIME_SLOTS,
+            ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].indexOf(day.full),
+          ),
+        ),
+      ]),
+    );
     const transformedAvailability = transformGridToApiFormat(
       availability,
-      new Set(Object.keys(blockedPrayerBySlot)),
+      blockedByDay,
     );
 
     if (transformedAvailability.length === 0) {
@@ -428,6 +462,32 @@ const AlimAvailability = ({ navigation }) => {
               </Text>
             </View>
 
+            <View style={styles.selectAllRow}>
+              <TouchableOpacity
+                style={styles.selectAllButton}
+                onPress={toggleSelectAll}
+                disabled={saving}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  allSelectableSelected
+                    ? `Clear all ${selectedDayInfo.full} slots`
+                    : `Select all ${selectedDayInfo.full} slots except namaz times`
+                }
+              >
+                <MaterialCommunityIcons
+                  name={allSelectableSelected ? 'checkbox-multiple-blank-outline' : 'checkbox-multiple-marked-outline'}
+                  size={18}
+                  color={preview.brand}
+                />
+                <Text style={styles.selectAllButtonText}>
+                  {allSelectableSelected ? 'Clear All' : 'Select All'}
+                </Text>
+              </TouchableOpacity>
+              <Text style={styles.selectAllNote}>
+                Namaz times stay blocked
+              </Text>
+            </View>
+
             <View style={styles.slotGrid}>
               {AVAILABILITY_TIME_SLOTS.map(timeSlot => {
                 const blockedPrayer = blockedPrayerBySlot[timeSlot];
@@ -564,6 +624,10 @@ const styles = StyleSheet.create({
   dayHeading: { fontSize: 16, fontWeight: '800', color: colors.text },
   dayHeadingToday: { fontSize: 10, fontWeight: '800', color: colors.surface, backgroundColor: preview.gold, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, overflow: 'hidden' },
   dayHeadingCount: { fontSize: 12, fontWeight: '700', color: preview.muted, marginLeft: 'auto' },
+  selectAllRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.small, marginHorizontal: preview.screenPaddingHorizontal, marginBottom: 10 },
+  selectAllButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 16, borderRadius: preview.buttonRadius, borderWidth: 1, borderColor: preview.brand, backgroundColor: preview.surface },
+  selectAllButtonText: { fontSize: 14, fontWeight: '800', color: preview.brand },
+  selectAllNote: { fontSize: 12, fontWeight: '600', color: preview.muted },
   slotGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small, marginHorizontal: preview.screenPaddingHorizontal, marginBottom: spacing.medium },
   slotChip: { width: '31%', minHeight: 66, alignItems: 'center', justifyContent: 'center', paddingVertical: 9, paddingHorizontal: 4, borderRadius: preview.buttonRadius, borderWidth: 1, borderColor: preview.border, backgroundColor: preview.surface, shadowColor: '#143B2A', shadowOffset: {width: 0, height: 2}, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2 },
   slotChipSelected: { backgroundColor: colors.brand, borderColor: colors.brand },

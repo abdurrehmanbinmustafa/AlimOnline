@@ -28,6 +28,54 @@ export const createEmptyAvailability = () =>
     DAYS.map(([key]) => [key, { startTime: '', endTime: '', times: {} }]),
   );
 
+// Blocked slots may be a Set/array of slot strings, or an object keyed
+// by slot (the blockedSlotsForPrayerTimes shape). Normalize to a Set.
+const blockedSlotSet = blockedSlots => {
+  if (!blockedSlots) return new Set();
+  if (blockedSlots instanceof Set || Array.isArray(blockedSlots)) {
+    return new Set(blockedSlots);
+  }
+  return new Set(Object.keys(blockedSlots));
+};
+
+// Slots the Alim can actually select on a day: every hourly slot except
+// the namaz-blocked ones (Jummah included on Friday, when it is part of
+// the blocked set passed in).
+export const selectableAvailabilitySlots = blockedSlots => {
+  const blocked = blockedSlotSet(blockedSlots);
+  return AVAILABILITY_TIME_SLOTS.filter(slot => !blocked.has(slot));
+};
+
+export const areAllSelectableSlotsSelected = (availability, dayKey, blockedSlots) => {
+  const selectable = selectableAvailabilitySlots(blockedSlots);
+  return (
+    selectable.length > 0 &&
+    selectable.every(slot => Boolean(availability?.[dayKey]?.times?.[slot]))
+  );
+};
+
+// Select All / Clear All for one day. Blocked (namaz) slots are never
+// selected; other days are left untouched.
+export const setDayAvailabilitySelection = (
+  availability,
+  dayKey,
+  blockedSlots,
+  selected = true,
+) => {
+  const blocked = blockedSlotSet(blockedSlots);
+  const times = {};
+  AVAILABILITY_TIME_SLOTS.forEach(slot => {
+    times[slot] = Boolean(selected) && !blocked.has(slot);
+  });
+  return {
+    ...availability,
+    [dayKey]: {
+      ...(availability?.[dayKey] || { startTime: '', endTime: '' }),
+      times,
+    },
+  };
+};
+
 const toMinutes = value => {
   if (typeof value !== 'string') return null;
   const [hours, minutes] = value.split(':').map(Number);
