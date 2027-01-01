@@ -12,9 +12,10 @@ Kal task mein teeno yehi backend apne PC par localhost chalayenge, taake change 
 2. api/AlimNext.Api/appsettings.json mein DefaultConnection apne SQL Server ki lagao, maslan:
    Server=localhost;Database=AlimNextDb;Trusted_Connection=True;TrustServerCertificate=True
    (Database ka naam schema script wala hi rakho.)
-3. Terminal: cd api/AlimNext.Api && dotnet run
-4. Backend chalega: http://localhost:5233 (https: https://localhost:7055)
-5. Frontend ki API base URL isi par set karo. CORS mein http://localhost:3000 allowed hai;
+3. Repo root (`AlimOnline`) se terminal kholo aur yeh command chalao: `dotnet run --project .\backend\api\AlimNext.Api\AlimNext.Api.csproj`
+4. Backend port 5233 par sunega: `http://localhost:5233`. Android app Metro bundle ke host se API address leta hai. `npm run android` port 5233 ka USB reverse mapping bhi configure karta hai.
+5. Agar phone ke browser mein `http://<PC-LAN-IP>:5233/health` nahi khulta, Windows Firewall mein private network ke liye TCP port 5233 allow karo.
+6. Browser frontend ke liye CORS mein `http://localhost:3000` allowed hai;
    agar frontend kisi aur port par hai to Program.cs ki CORS list mein wo port add karo.
 
 ## Routes (main)

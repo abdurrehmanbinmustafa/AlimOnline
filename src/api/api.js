@@ -1,14 +1,22 @@
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import { TOTAL_RUKUS, juzForRuku, rukuAyahRange } from '../utils/quranRuku';
 
 // AlimOnline common backend (AlimNext.Api, backend/api/AlimNext.Api).
-// Runs on http://localhost:5233 (dotnet run). Auth is a cookie session
+// Runs on port 5233. Auth is a cookie session
 // (AlimNext.Session), so every request sends credentials: 'include'.
 // This file is the adapter: screens keep calling the same functions and
 // receiving the same shapes as before; translation to the new backend's
 // routes/DTOs happens here.
 const PORT = 5233;
-const DEFAULT_ANDROID_URLS = [`http://10.0.2.2:${PORT}`, `http://localhost:${PORT}`];
+const metroScriptUrl = NativeModules.SourceCode?.getConstants?.().scriptURL;
+const metroHost = typeof metroScriptUrl === 'string'
+  ? metroScriptUrl.match(/^https?:\/\/([^/:]+)/)?.[1]
+  : null;
+const DEFAULT_ANDROID_URLS = [
+  ...(metroHost ? [`http://${metroHost}:${PORT}`] : []),
+  `http://10.0.2.2:${PORT}`,
+  `http://localhost:${PORT}`,
+];
 const DEFAULT_IOS_URLS = [`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`];
 
 const runtimeBaseUrl = global?.__API_BASE_URL__ || '';
