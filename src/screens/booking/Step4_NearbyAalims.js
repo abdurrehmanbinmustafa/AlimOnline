@@ -329,7 +329,7 @@ const Step4_NearbyAalims = ({ navigation, route }) => {
       Alert.alert('Error', 'Please select an Alim');
       return;
     }
-    const selectedNamaz = prayerAtTime(selectedAlim.prayerTimes, time);
+    const selectedNamaz = prayerAtTime(selectedAlim.prayerTimes, time, date);
     if (selectedNamaz) {
       Alert.alert(
         'Namaz time — not available',
@@ -353,7 +353,7 @@ const Step4_NearbyAalims = ({ navigation, route }) => {
     const isSelected = selectedAlim?.id === item.id;
     // Favorites are not filtered by the nearby search, so an Alim whose
     // namaz time covers the selected time is marked and unselectable.
-    const namaz = prayerAtTime(item.prayerTimes, time);
+    const namaz = prayerAtTime(item.prayerTimes, time, date);
 
     return (
       <TouchableOpacity

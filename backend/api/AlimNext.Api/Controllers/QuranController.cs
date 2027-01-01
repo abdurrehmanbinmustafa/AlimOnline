@@ -217,7 +217,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         var children = await db.QuranChildren.AsNoTracking()
             .Where(x => x.ParentId == parentId)
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
-            .Select(x => new { id = x.Id, parentId = x.ParentId, name = x.Name, age = x.Age, gender = x.Gender, createdAt = x.CreatedAt })
+            .Select(x => new { id = x.Id, parentId = x.ParentId, name = x.Name, age = x.Age, gender = x.Gender, isActive = x.IsActive, createdAt = x.CreatedAt })
             .ToListAsync();
         var childIds = children.Select(x => x.id).ToList();
         var enrollments = await db.QuranEnrollments.AsNoTracking()
@@ -226,7 +226,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
             .ToListAsync();
         return Ok(children.Select(child => new
         {
-            child.id, child.parentId, child.name, child.age, child.gender, child.createdAt,
+            child.id, child.parentId, child.name, child.age, child.gender, child.isActive, child.createdAt,
             enrollments = enrollments.Where(e => e.childId == child.id)
                 .Select(e => new { enrollmentId = e.Id, e.TeacherId, e.teacherName, e.Status, courseTypes = CourseTypeList(e.courseTypes), e.customCourse })
         }));
@@ -247,7 +247,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         };
         db.QuranChildren.Add(child);
         await db.SaveChangesAsync();
-        return Ok(new { id = child.Id, parentId = child.ParentId, name = child.Name, age = child.Age, gender = child.Gender, createdAt = child.CreatedAt });
+        return Ok(new { id = child.Id, parentId = child.ParentId, name = child.Name, age = child.Age, gender = child.Gender, isActive = child.IsActive, createdAt = child.CreatedAt });
     }
 
     // Parent bache ki details update karta hai.
@@ -270,7 +270,30 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
             enrollment.UpdatedAt = DateTime.UtcNow;
         }
         await db.SaveChangesAsync();
-        return Ok(new { id = child.Id, parentId = child.ParentId, name = child.Name, age = child.Age, gender = child.Gender });
+        return Ok(new { id = child.Id, parentId = child.ParentId, name = child.Name, age = child.Age, gender = child.Gender, isActive = child.IsActive });
+    }
+
+    // Child soft-delete: inactive ho jata hai, history rehti hai.
+    [HttpDelete("children/{id:int}")]
+    public async Task<IActionResult> DeleteChild(int id, [FromQuery] int parentId)
+    {
+        var child = await db.QuranChildren.FirstOrDefaultAsync(x => x.Id == id && x.ParentId == parentId);
+        if (child is null) return NotFound(new { error = "Child not found." });
+        child.IsActive = false;
+        child.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        return Ok(new { id = child.Id, parentId = child.ParentId, name = child.Name, age = child.Age, gender = child.Gender, isActive = child.IsActive });
+    }
+
+    [HttpPost("children/{id:int}/reactivate")]
+    public async Task<IActionResult> ReactivateChild(int id, [FromQuery] int parentId)
+    {
+        var child = await db.QuranChildren.FirstOrDefaultAsync(x => x.Id == id && x.ParentId == parentId);
+        if (child is null) return NotFound(new { error = "Child not found." });
+        child.IsActive = true;
+        child.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        return Ok(new { id = child.Id, parentId = child.ParentId, name = child.Name, age = child.Age, gender = child.Gender, isActive = child.IsActive });
     }
 
     // Bache ki profile: details, enrollments, attendance aur ruku progress.
@@ -279,7 +302,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
     {
         var child = await db.QuranChildren.AsNoTracking()
             .Where(x => x.Id == id && x.ParentId == parentId)
-            .Select(x => new { id = x.Id, parentId = x.ParentId, name = x.Name, age = x.Age, gender = x.Gender, createdAt = x.CreatedAt })
+            .Select(x => new { id = x.Id, parentId = x.ParentId, name = x.Name, age = x.Age, gender = x.Gender, isActive = x.IsActive, createdAt = x.CreatedAt })
             .FirstOrDefaultAsync();
         if (child is null) return NotFound(new { error = "Child not found." });
         var enrollments = await ChildEnrollmentsAsync([id], null);
@@ -304,7 +327,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         var children = await db.QuranChildren.AsNoTracking()
             .Where(x => x.ParentId == parentId)
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
-            .Select(x => new { id = x.Id, parentId = x.ParentId, name = x.Name, age = x.Age, gender = x.Gender })
+            .Select(x => new { id = x.Id, parentId = x.ParentId, name = x.Name, age = x.Age, gender = x.Gender, isActive = x.IsActive })
             .ToListAsync();
         var enrollments = await ChildEnrollmentsAsync(children.Select(x => x.id).ToList(), teacherId);
         return Ok(new
@@ -312,7 +335,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
             parent,
             children = children.Select(child => new
             {
-                child.id, child.parentId, child.name, child.age, child.gender,
+                child.id, child.parentId, child.name, child.age, child.gender, child.isActive,
                 enrollments = enrollments.Where(e => e.ChildId == child.id)
             })
         });
@@ -789,6 +812,8 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         if (request.ChildId.HasValue)
         {
             child = await db.QuranChildren.FirstOrDefaultAsync(x => x.Id == request.ChildId.Value && x.ParentId == request.StudentId);
+            if (child is not null && !child.IsActive)
+                return BadRequest(new { error = "This child is inactive. Reactivate the child before booking a teacher." });
             if (child is null) return BadRequest(new { error = "Selected child was not found for this parent." });
             request.StudentName = child.Name;
             request.StudentAge = child.Age;
@@ -1235,7 +1260,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         var times = new (string Name, TimeOnly? Start, TimeOnly? End)[]
         {
             ("Fajr", profile.FajrTime, profile.FajrEndTime), ("Dhuhr", profile.DhuhrTime, profile.DhuhrEndTime),
-            ("Asr", profile.AsrTime, profile.AsrEndTime), ("Maghrib", profile.MaghribTime, profile.MaghribEndTime),
+            ("Jummah", profile.JummahTime, profile.JummahEndTime), ("Asr", profile.AsrTime, profile.AsrEndTime), ("Maghrib", profile.MaghribTime, profile.MaghribEndTime),
             ("Isha", profile.IshaTime, profile.IshaEndTime)
         };
         return times.Where(item => item.Start.HasValue)

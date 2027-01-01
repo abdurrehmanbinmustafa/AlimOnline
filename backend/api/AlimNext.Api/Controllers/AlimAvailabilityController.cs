@@ -54,8 +54,11 @@ public class AlimAvailabilityController(AlimNextDbContext db, IConfiguration con
 
         return Ok(slots.Select(slot =>
         {
+            var slotDay = slot.IsRecurring
+                ? (slot.Weekday.HasValue ? (DayOfWeek)slot.Weekday.Value : (DayOfWeek?)null)
+                : slot.StartDateTime?.DayOfWeek;
             var prayerTimes = prayerTimesEnabled && prayerProfiles.TryGetValue(slot.AlimUserId, out var profile)
-                ? PrayerTimes(profile)
+                ? PrayerTimes(profile).Where(prayer => prayer.Name != "Jummah" || slotDay == DayOfWeek.Friday).ToList()
                 : [];
             var slotStart = slot.IsRecurring ? slot.StartTime : slot.StartDateTime.HasValue ? TimeOnly.FromDateTime(slot.StartDateTime.Value) : null;
             var slotEnd = slot.IsRecurring ? slot.EndTime : slot.EndDateTime.HasValue ? TimeOnly.FromDateTime(slot.EndDateTime.Value) : null;
@@ -170,7 +173,7 @@ public class AlimAvailabilityController(AlimNextDbContext db, IConfiguration con
         => new (string, TimeOnly?, TimeOnly?)[]
         {
             ("Fajr", profile.FajrTime, profile.FajrEndTime), ("Dhuhr", profile.DhuhrTime, profile.DhuhrEndTime),
-            ("Asr", profile.AsrTime, profile.AsrEndTime), ("Maghrib", profile.MaghribTime, profile.MaghribEndTime),
+            ("Jummah", profile.JummahTime, profile.JummahEndTime), ("Asr", profile.AsrTime, profile.AsrEndTime), ("Maghrib", profile.MaghribTime, profile.MaghribEndTime),
             ("Isha", profile.IshaTime, profile.IshaEndTime)
         }
         .Where(x => x.Item2.HasValue)

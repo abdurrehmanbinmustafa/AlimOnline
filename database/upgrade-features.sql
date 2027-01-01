@@ -187,6 +187,8 @@ IF COL_LENGTH('dbo.alim_profiles', 'maghrib_time') IS NULL ALTER TABLE dbo.alim_
 IF COL_LENGTH('dbo.alim_profiles', 'isha_time') IS NULL ALTER TABLE dbo.alim_profiles ADD isha_time TIME NULL;
 IF COL_LENGTH('dbo.alim_profiles', 'fajr_end_time') IS NULL ALTER TABLE dbo.alim_profiles ADD fajr_end_time TIME NULL;
 IF COL_LENGTH('dbo.alim_profiles', 'dhuhr_end_time') IS NULL ALTER TABLE dbo.alim_profiles ADD dhuhr_end_time TIME NULL;
+IF COL_LENGTH('dbo.alim_profiles', 'jummah_time') IS NULL ALTER TABLE dbo.alim_profiles ADD jummah_time TIME NULL;
+IF COL_LENGTH('dbo.alim_profiles', 'jummah_end_time') IS NULL ALTER TABLE dbo.alim_profiles ADD jummah_end_time TIME NULL;
 IF COL_LENGTH('dbo.alim_profiles', 'asr_end_time') IS NULL ALTER TABLE dbo.alim_profiles ADD asr_end_time TIME NULL;
 IF COL_LENGTH('dbo.alim_profiles', 'maghrib_end_time') IS NULL ALTER TABLE dbo.alim_profiles ADD maghrib_end_time TIME NULL;
 IF COL_LENGTH('dbo.alim_profiles', 'isha_end_time') IS NULL ALTER TABLE dbo.alim_profiles ADD isha_end_time TIME NULL;
@@ -507,6 +509,7 @@ BEGIN
         name NVARCHAR(200) NOT NULL,
         age INT NOT NULL,
         gender NVARCHAR(20) NOT NULL,
+        is_active BIT NOT NULL CONSTRAINT DF_quran_children_is_active DEFAULT (1),
         created_at DATETIME2 NOT NULL CONSTRAINT DF_quran_children_created_at DEFAULT (SYSUTCDATETIME()),
         updated_at DATETIME2 NULL,
         CONSTRAINT FK_quran_children_parent FOREIGN KEY (parent_id) REFERENCES dbo.users(id)
@@ -552,3 +555,6 @@ JOIN dbo.quran_children c
   ON c.parent_id = e.student_id AND c.name = LTRIM(RTRIM(e.student_name))
 WHERE e.child_id IS NULL AND e.student_name IS NOT NULL;
 GO
+
+IF OBJECT_ID(N'dbo.quran_children', N'U') IS NOT NULL AND COL_LENGTH('dbo.quran_children', 'is_active') IS NULL
+    ALTER TABLE dbo.quran_children ADD is_active BIT NOT NULL CONSTRAINT DF_quran_children_is_active DEFAULT (1);

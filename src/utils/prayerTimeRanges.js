@@ -18,6 +18,7 @@
 export const PRAYERS = [
   { key: 'fajr', label: 'Fajr' },
   { key: 'zuhr', label: 'Zuhr' },
+  { key: 'jummah', label: 'Jummah (Friday)' },
   { key: 'asr', label: 'Asr' },
   { key: 'maghrib', label: 'Maghrib' },
   { key: 'isha', label: 'Isha' },
@@ -149,7 +150,10 @@ export const validatePrayerTimes = prayerTimes => {
     for (let j = i + 1; j < ranges.length; j += 1) {
       const a = ranges[i];
       const b = ranges[j];
-      if (a.start < b.end && b.start < a.end) {
+      const jummahZuhrPair =
+        (a.key === 'jummah' && b.key === 'zuhr') ||
+        (a.key === 'zuhr' && b.key === 'jummah');
+      if (!jummahZuhrPair && a.start < b.end && b.start < a.end) {
         return `${a.label} and ${b.label} namaz times overlap. Adjust them so they do not overlap.`;
       }
     }
@@ -157,9 +161,20 @@ export const validatePrayerTimes = prayerTimes => {
   return '';
 };
 
-const completeRanges = prayerTimes => {
+// dayOfWeek: 0=Sunday..5=Friday..6=Saturday, or a Date / date string.
+// Jummah only applies on Friday; with no day given it is excluded so a
+// Jummah range never blocks other days by accident.
+export const resolveDayOfWeek = day => {
+  if (day === null || day === undefined) return null;
+  if (typeof day === 'number') return day >= 0 && day <= 6 ? day : null;
+  const date = day instanceof Date ? day : new Date(`${String(day).slice(0, 10)}T12:00:00`);
+  return Number.isNaN(date.getTime()) ? null : date.getDay();
+};
+
+const completeRanges = (prayerTimes, day) => {
+  const dayOfWeek = resolveDayOfWeek(day);
   const normalized = normalizePrayerTimes(prayerTimes);
-  return PRAYERS.map(({ key, label }) => {
+  return PRAYERS.filter(({ key }) => key !== 'jummah' || dayOfWeek === 5).map(({ key, label }) => {
     const range = normalized[key];
     if (!range?.start || !range?.end) return null;
     const start = parseTimeToMinutes(range.start);
@@ -172,10 +187,10 @@ const completeRanges = prayerTimes => {
 // The prayer whose range contains the given time ("HH:mm" or
 // "01:00 PM"), as { key, label, start, end }, or null. The exact end
 // time is available again (start <= time < end).
-export const prayerAtTime = (prayerTimes, time) => {
+export const prayerAtTime = (prayerTimes, time, day) => {
   const minutes = parseTimeToMinutes(time);
   if (minutes === null) return null;
-  const match = completeRanges(prayerTimes).find(
+  const match = completeRanges(prayerTimes, day).find(
     range => minutes >= range.startMinutes && minutes < range.endMinutes,
   );
   if (!match) return null;
@@ -188,13 +203,13 @@ export const prayerAtTime = (prayerTimes, time) => {
 // null. Any overlap blocks the whole slot: e.g. Fajr 04:30-05:30
 // blocks both the 04:00 and 05:00 one-hour slots, while Fajr
 // 05:00-06:00 blocks only 05:00.
-export const slotOverlapsPrayer = (prayerTimes, slotStart, slotMinutes = 60) => {
+export const slotOverlapsPrayer = (prayerTimes, slotStart, slotMinutes = 60, day) => {
   const start = parseTimeToMinutes(slotStart);
   if (start === null || !Number.isFinite(slotMinutes) || slotMinutes <= 0) {
     return null;
   }
   const end = start + slotMinutes;
-  const match = completeRanges(prayerTimes).find(
+  const match = completeRanges(prayerTimes, day).find(
     range => start < range.endMinutes && range.startMinutes < end,
   );
   if (!match) return null;
@@ -208,11 +223,11 @@ export const slotOverlapsPrayer = (prayerTimes, slotStart, slotMinutes = 60) => 
 // namaz overlap are absent, so callers can treat presence in the map
 // as "blocked — cannot be selected". Unset/half-filled prayers block
 // nothing.
-export const blockedSlotsForPrayerTimes = (prayerTimes, slots) => {
+export const blockedSlotsForPrayerTimes = (prayerTimes, slots, day) => {
   const blocked = {};
   if (!Array.isArray(slots)) return blocked;
   slots.forEach(slot => {
-    const prayer = slotOverlapsPrayer(prayerTimes, slot);
+    const prayer = slotOverlapsPrayer(prayerTimes, slot, 60, day);
     if (prayer) blocked[slot] = prayer;
   });
   return blocked;

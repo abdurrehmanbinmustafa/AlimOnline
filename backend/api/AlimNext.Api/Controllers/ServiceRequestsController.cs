@@ -651,18 +651,23 @@ public class ServiceRequestsController(AlimNextDbContext db, IConfiguration conf
     private static string? GetPrayerTimeConflict(AlimProfile? profile, DateTime start, DateTime end)
     {
         if (profile is null) return null;
-        var prayers = new (string Name, TimeOnly? Time)[]
+        var prayers = new (string Name, TimeOnly? Time, TimeOnly? End)[]
         {
-            ("Fajr", profile.FajrTime), ("Dhuhr", profile.DhuhrTime), ("Asr", profile.AsrTime),
-            ("Maghrib", profile.MaghribTime), ("Isha", profile.IshaTime)
+            ("Fajr", profile.FajrTime, profile.FajrEndTime), ("Dhuhr", profile.DhuhrTime, profile.DhuhrEndTime),
+            ("Jummah", profile.JummahTime, profile.JummahEndTime),
+            ("Asr", profile.AsrTime, profile.AsrEndTime), ("Maghrib", profile.MaghribTime, profile.MaghribEndTime),
+            ("Isha", profile.IshaTime, profile.IshaEndTime)
         };
         for (var date = start.Date; date <= end.Date; date = date.AddDays(1))
         {
             var conflict = prayers.FirstOrDefault(prayer =>
             {
                 if (!prayer.Time.HasValue) return false;
-                var prayerBlockStart = date.AddHours(prayer.Time.Value.Hour);
-                return prayerBlockStart < end && prayerBlockStart.AddHours(1) > start;
+                if (prayer.Name == "Jummah" && date.DayOfWeek != DayOfWeek.Friday) return false;
+                var prayerStart = date.Add(prayer.Time.Value.ToTimeSpan());
+                var prayerEnd = date.Add((prayer.End ?? prayer.Time.Value.AddHours(1)).ToTimeSpan());
+                if (prayerEnd <= prayerStart) prayerEnd = prayerEnd.AddDays(1);
+                return prayerStart < end && prayerEnd > start;
             });
             if (conflict.Name is not null) return conflict.Name;
         }

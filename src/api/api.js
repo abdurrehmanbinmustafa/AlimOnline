@@ -138,7 +138,7 @@ async function toBackendServiceId(oldId) {
 const toOldServiceId = (name) => NAME_TO_OLD_ID[String(name || '').trim().toLowerCase()] || null;
 
 // --- Normalizers (new DTO -> shape screens already use) ----------------
-const PRAYER_KEYS = { fajr: 'fajr', dhuhr: 'zuhr', zuhr: 'zuhr', asr: 'asr', maghrib: 'maghrib', isha: 'isha' };
+const PRAYER_KEYS = { fajr: 'fajr', dhuhr: 'zuhr', zuhr: 'zuhr', jummah: 'jummah', asr: 'asr', maghrib: 'maghrib', isha: 'isha' };
 function normalizePrayerTimes(list) {
   if (!Array.isArray(list)) return list || null;
   const out = {};
@@ -296,6 +296,7 @@ export const authApi = {
       services: serviceNames.length ? serviceNames : undefined,
       fajrTime: prayer('fajr'), fajrEndTime: prayerEnd('fajr'),
       dhuhrTime: prayer('zuhr'), dhuhrEndTime: prayerEnd('zuhr'),
+      jummahTime: prayer('jummah'), jummahEndTime: prayerEnd('jummah'),
       asrTime: prayer('asr'), asrEndTime: prayerEnd('asr'),
       maghribTime: prayer('maghrib'), maghribEndTime: prayerEnd('maghrib'),
       ishaTime: prayer('isha'), ishaEndTime: prayerEnd('isha'),
@@ -591,6 +592,7 @@ const normalizeChild = (c) => (c ? {
   ...c,
   id: c.id ?? c.childId,
   childId: c.childId ?? c.id,
+  isActive: c.isActive !== false,
   enrollments: (c.enrollments || []).map(normalizeChildEnrollment),
 } : c);
 export const childrenApi = {
@@ -604,6 +606,11 @@ export const childrenApi = {
     normalizeChild(await request(`/api/quran/children/${childId}${qs({ parentId })}`, 'PUT', {
       parentId, name: child.name, age: Number(child.age), gender: child.gender,
     })),
+  // Soft delete: child becomes inactive, history is kept.
+  deleteChild: async (parentId, childId) =>
+    normalizeChild(await request(`/api/quran/children/${childId}${qs({ parentId })}`, 'DELETE')),
+  reactivateChild: async (parentId, childId) =>
+    normalizeChild(await request(`/api/quran/children/${childId}/reactivate${qs({ parentId })}`, 'POST')),
   getChildProfile: async (parentId, childId) => {
     const data = await request(`/api/quran/children/${childId}${qs({ parentId })}`);
     return {
@@ -786,6 +793,7 @@ export const availabilityApi = {
       userId: alimId,
       fajrTime: start('fajr'), fajrEndTime: end('fajr'),
       dhuhrTime: start('zuhr'), dhuhrEndTime: end('zuhr'),
+      jummahTime: start('jummah'), jummahEndTime: end('jummah'),
       asrTime: start('asr'), asrEndTime: end('asr'),
       maghribTime: start('maghrib'), maghribEndTime: end('maghrib'),
       ishaTime: start('isha'), ishaEndTime: end('isha'),

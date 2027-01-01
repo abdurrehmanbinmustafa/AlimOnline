@@ -13,7 +13,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { AuthContext } from '../context/AuthContext';
 import { childrenApi } from '../api/api';
-import { childInitials } from '../components/QuranChildCard';
+import { ChildForm, childInitials } from '../components/QuranChildCard';
 import CourseTypeBadges from '../components/CourseTypeBadges';
 import { colors, radius, spacing } from '../theme';
 
@@ -35,6 +35,8 @@ const QuranChildProfileScreen = ({ navigation, route }) => {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     if (!parentId || !childId) {
@@ -57,6 +59,34 @@ const QuranChildProfileScreen = ({ navigation, route }) => {
 
   const child = profile?.child || route.params?.child || {};
   const enrollments = profile?.enrollments || [];
+  const attendancePercent = (enrollment) => {
+    const present = enrollment.presentCount ?? 0;
+    const absent = enrollment.absentCount ?? 0;
+    return present + absent ? Math.round((present / (present + absent)) * 100) : null;
+  };
+  const saveEdit = async (values) => {
+    try {
+      setSaving(true);
+      await childrenApi.updateChild(parentId, childId, values);
+      setEditing(false);
+      await load();
+    } catch (e) { Alert.alert('Could not update child', e.message || 'Please try again.'); }
+    finally { setSaving(false); }
+  };
+  const toggleActive = () => {
+    const deactivate = child.isActive !== false;
+    Alert.alert(deactivate ? 'Deactivate child' : 'Reactivate child',
+      deactivate ? `${child.name} will be marked inactive. History will be kept.` : `${child.name} will become active again.`,
+      [{ text: 'Cancel', style: 'cancel' },
+       { text: deactivate ? 'Deactivate' : 'Reactivate', style: deactivate ? 'destructive' : 'default',
+         onPress: async () => {
+           try {
+             if (deactivate) await childrenApi.deleteChild(parentId, childId);
+             else await childrenApi.reactivateChild(parentId, childId);
+             await load();
+           } catch (e) { Alert.alert('Could not update child', e.message || 'Please try again.'); }
+         } }]);
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -90,6 +120,33 @@ const QuranChildProfileScreen = ({ navigation, route }) => {
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
+          <View style={styles.section}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.sectionTitle}>Child details</Text>
+              {child.isActive === false ? (
+                <View style={styles.statusBadge}><Text style={styles.statusBadgeText}>Inactive</Text></View>
+              ) : null}
+            </View>
+            {editing ? (
+              <>
+                <ChildForm initial={child} submitLabel="Save changes" saving={saving} onSubmit={saveEdit} />
+                <TouchableOpacity style={styles.cancelButton} onPress={() => setEditing(false)}>
+                  <Text style={styles.cancelText}>Cancel</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <View style={styles.actionRow}>
+                <TouchableOpacity style={styles.actionButton} accessibilityRole="button" onPress={() => setEditing(true)}>
+                  <Text style={styles.actionText}>Edit name, age and gender</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.actionButton} accessibilityRole="button" onPress={toggleActive}>
+                  <Text style={[styles.actionText, child.isActive !== false && styles.dangerText]}>
+                    {child.isActive === false ? 'Reactivate' : 'Deactivate'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
           {!enrollments.length ? (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>No Quran teacher yet</Text>
@@ -133,6 +190,20 @@ const QuranChildProfileScreen = ({ navigation, route }) => {
                   <Text style={styles.statLabel}>Ruku lessons done</Text>
                 </View>
               </View>
+              {attendancePercent(enrollment) !== null ? (
+                <View style={styles.rateBox}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.rateLabel}>Attendance</Text>
+                    <Text style={styles.rateValue}>{attendancePercent(enrollment)}%</Text>
+                  </View>
+                  <View style={styles.rateTrack}>
+                    <View style={[styles.rateFill, { width: `${attendancePercent(enrollment)}%` }]} />
+                  </View>
+                  <Text style={styles.hint}>
+                    {enrollment.presentCount ?? 0} present · {enrollment.absentCount ?? 0} absent
+                  </Text>
+                </View>
+              ) : null}
               {enrollment.todayAttendance ? (
                 <Text style={styles.todayText}>Today: {enrollment.todayAttendance}</Text>
               ) : null}
@@ -266,4 +337,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface, padding: 14,
   },
   secondaryButtonText: { color: HERO, fontSize: 14, fontWeight: '800' },
+  actionRow: { flexDirection: 'row', gap: 8, marginTop: spacing.medium },
+  actionButton: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: radius.control, borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface, paddingHorizontal: 8 },
+  actionText: { color: HERO, fontWeight: '800', fontSize: 13, textAlign: 'center' },
+  dangerText: { color: colors.danger },
+  cancelButton: { alignItems: 'center', paddingVertical: 12 },
+  cancelText: { color: colors.muted, fontWeight: '700', fontSize: 13 },
+  rateBox: { marginTop: spacing.medium },
+  rateLabel: { color: colors.text, fontSize: 14, fontWeight: '800' },
+  rateValue: { color: HERO, fontSize: 16, fontWeight: '800' },
+  rateTrack: { height: 10, borderRadius: radius.pill, backgroundColor: colors.canvas, borderWidth: 1, borderColor: BORDER_SOFT, overflow: 'hidden', marginTop: 8 },
+  rateFill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.brand },
 });

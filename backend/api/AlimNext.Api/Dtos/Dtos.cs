@@ -190,6 +190,8 @@ public class AlimProfileUpsertRequest
     public string? FajrEndTime { get; set; }
     public string? DhuhrTime { get; set; }
     public string? DhuhrEndTime { get; set; }
+    public string? JummahTime { get; set; }
+    public string? JummahEndTime { get; set; }
     public string? AsrTime { get; set; }
     public string? AsrEndTime { get; set; }
     public string? MaghribTime { get; set; }

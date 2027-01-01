@@ -48,7 +48,7 @@ const Step5_ReviewConfirm = ({ navigation, route }) => {
       Alert.alert('Error', 'Please go back and select an Alim');
       return;
     }
-    const selectedNamaz = prayerAtTime(selectedAlim.prayerTimes, time);
+    const selectedNamaz = prayerAtTime(selectedAlim.prayerTimes, time, date);
     if (selectedNamaz) {
       Alert.alert(
         'Namaz time — not available',

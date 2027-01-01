@@ -91,6 +91,10 @@ static async Task EnsureCoreServicesAsync(WebApplication app)
             ALTER TABLE dbo.alim_profiles ADD travel_fee_per_km DECIMAL(10,2) NOT NULL CONSTRAINT DF_alim_profiles_travel_fee DEFAULT (0);
         IF COL_LENGTH('dbo.alim_profiles', 'fajr_end_time') IS NULL ALTER TABLE dbo.alim_profiles ADD fajr_end_time TIME NULL;
         IF COL_LENGTH('dbo.alim_profiles', 'dhuhr_end_time') IS NULL ALTER TABLE dbo.alim_profiles ADD dhuhr_end_time TIME NULL;
+        IF COL_LENGTH('dbo.alim_profiles', 'jummah_time') IS NULL ALTER TABLE dbo.alim_profiles ADD jummah_time TIME NULL;
+        IF COL_LENGTH('dbo.alim_profiles', 'jummah_end_time') IS NULL ALTER TABLE dbo.alim_profiles ADD jummah_end_time TIME NULL;
+        IF OBJECT_ID(N'dbo.quran_children', N'U') IS NOT NULL AND COL_LENGTH('dbo.quran_children', 'is_active') IS NULL
+            ALTER TABLE dbo.quran_children ADD is_active BIT NOT NULL CONSTRAINT DF_quran_children_is_active DEFAULT (1);
         IF COL_LENGTH('dbo.alim_profiles', 'asr_end_time') IS NULL ALTER TABLE dbo.alim_profiles ADD asr_end_time TIME NULL;
         IF COL_LENGTH('dbo.alim_profiles', 'maghrib_end_time') IS NULL ALTER TABLE dbo.alim_profiles ADD maghrib_end_time TIME NULL;
         IF COL_LENGTH('dbo.alim_profiles', 'isha_end_time') IS NULL ALTER TABLE dbo.alim_profiles ADD isha_end_time TIME NULL;

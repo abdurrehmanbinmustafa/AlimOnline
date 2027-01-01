@@ -141,9 +141,12 @@ const AlimAvailability = ({ navigation }) => {
   // "Namaz time — not available" on every day and cannot be selected.
   // A blocked slot overrides any earlier selection visually, in the
   // counts, and on save.
+  const selectedDayOfWeek = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
+    .indexOf((DAYS.find(day => day.key === selectedDay) || DAYS[0]).full);
   const blockedPrayerBySlot = blockedSlotsForPrayerTimes(
     prayerTimes,
     AVAILABILITY_TIME_SLOTS,
+    selectedDayOfWeek,
   );
   const hasNamazTimes = hasAnyPrayerTime(prayerTimes);
   const todayKey = getTodayKey();

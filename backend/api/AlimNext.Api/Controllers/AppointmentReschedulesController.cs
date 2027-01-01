@@ -159,9 +159,21 @@ public class AppointmentReschedulesController(AlimNextDbContext db, IConfigurati
 
         if (configuration.GetValue<bool>("Features:PrayerTimesEnabled") && profile is not null)
         {
-            var prayer = new[] { profile.FajrTime, profile.DhuhrTime, profile.AsrTime, profile.MaghribTime, profile.IshaTime }
-                .Where(time => time.HasValue).Select(time => start.Date.Add(time!.Value.ToTimeSpan()))
-                .Any(prayerStart => prayerStart < end && prayerStart.AddHours(1) > start);
+            var prayers = new (string Name, TimeOnly? Time, TimeOnly? End)[]
+            {
+                ("Fajr", profile.FajrTime, profile.FajrEndTime), ("Dhuhr", profile.DhuhrTime, profile.DhuhrEndTime),
+                ("Jummah", profile.JummahTime, profile.JummahEndTime), ("Asr", profile.AsrTime, profile.AsrEndTime),
+                ("Maghrib", profile.MaghribTime, profile.MaghribEndTime), ("Isha", profile.IshaTime, profile.IshaEndTime)
+            };
+            var prayer = prayers.Any(p =>
+            {
+                if (!p.Time.HasValue) return false;
+                if (p.Name == "Jummah" && start.DayOfWeek != DayOfWeek.Friday) return false;
+                var prayerStart = start.Date.Add(p.Time.Value.ToTimeSpan());
+                var prayerEnd = start.Date.Add((p.End ?? p.Time.Value.AddHours(1)).ToTimeSpan());
+                if (prayerEnd <= prayerStart) prayerEnd = prayerEnd.AddDays(1);
+                return prayerStart < end && prayerEnd > start;
+            });
             if (prayer) return "The proposed time overlaps the Alim's prayer-time block.";
         }
         return null;

@@ -20,10 +20,11 @@ const sample = {
 };
 
 describe('prayer time ranges', () => {
-  it('lists the five prayers in order', () => {
+  it('lists the five prayers plus Jummah in order', () => {
     expect(PRAYERS.map(prayer => prayer.key)).toEqual([
       'fajr',
       'zuhr',
+      'jummah',
       'asr',
       'maghrib',
       'isha',
@@ -31,16 +32,18 @@ describe('prayer time ranges', () => {
     expect(PRAYERS.map(prayer => prayer.label)).toEqual([
       'Fajr',
       'Zuhr',
+      'Jummah (Friday)',
       'Asr',
       'Maghrib',
       'Isha',
     ]);
   });
 
-  it('normalizes to all five keys with canonical times and nulls', () => {
+  it('normalizes to all prayer keys including Jummah with canonical times and nulls', () => {
     expect(normalizePrayerTimes({ fajr: { start: '5:00', end: '06:00' } })).toEqual({
       fajr: { start: '05:00:00', end: '06:00:00' },
       zuhr: null,
+      jummah: null,
       asr: null,
       maghrib: null,
       isha: null,
@@ -48,6 +51,7 @@ describe('prayer time ranges', () => {
     expect(normalizePrayerTimes(null)).toEqual({
       fajr: null,
       zuhr: null,
+      jummah: null,
       asr: null,
       maghrib: null,
       isha: null,

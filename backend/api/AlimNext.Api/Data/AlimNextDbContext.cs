@@ -56,6 +56,7 @@ public class AlimNextDbContext(DbContextOptions<AlimNextDbContext> options) : Db
             entity.Property(x => x.AvatarUrl).HasColumnName("avatar_url");
             entity.Property(x => x.Age).HasColumnName("age");
             entity.Property(x => x.Gender).HasColumnName("gender").HasMaxLength(20);
+            entity.Property(x => x.IsActive).HasColumnName("is_active").HasDefaultValue(true);
             entity.Property(x => x.City).HasColumnName("city").HasMaxLength(100);
             entity.Property(x => x.Fiqh).HasColumnName("fiqh").HasMaxLength(50);
             entity.Property(x => x.ReferredByUserId).HasColumnName("referred_by_user_id");
@@ -112,6 +113,8 @@ public class AlimNextDbContext(DbContextOptions<AlimNextDbContext> options) : Db
             entity.Property(x => x.FajrEndTime).HasColumnName("fajr_end_time");
             entity.Property(x => x.DhuhrTime).HasColumnName("dhuhr_time");
             entity.Property(x => x.DhuhrEndTime).HasColumnName("dhuhr_end_time");
+            entity.Property(x => x.JummahTime).HasColumnName("jummah_time");
+            entity.Property(x => x.JummahEndTime).HasColumnName("jummah_end_time");
             entity.Property(x => x.AsrTime).HasColumnName("asr_time");
             entity.Property(x => x.AsrEndTime).HasColumnName("asr_end_time");
             entity.Property(x => x.MaghribTime).HasColumnName("maghrib_time");

@@ -1110,7 +1110,7 @@ const styles = StyleSheet.create({
   optionText: { fontSize: 15, color: preview.text },
   optionTextSelected: { color: colors.surface },
   prayerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.small, marginBottom: spacing.small },
-  prayerName: { width: 62 },
+  prayerName: { width: 96 },
   prayerLabel: { fontSize: 14, fontWeight: '700', color: preview.text },
   prayerTimeButton: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.small, paddingVertical: 10, borderRadius: preview.buttonRadius, borderWidth: 1, borderColor: preview.inputBorder, backgroundColor: preview.surface },
   prayerTimeButtonDisabled: { borderColor: preview.inputBorder, backgroundColor: preview.surface },

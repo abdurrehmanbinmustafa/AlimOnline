@@ -63,6 +63,8 @@ public class AlimProfile
     public TimeOnly? FajrEndTime { get; set; }
     public TimeOnly? DhuhrTime { get; set; }
     public TimeOnly? DhuhrEndTime { get; set; }
+    public TimeOnly? JummahTime { get; set; }
+    public TimeOnly? JummahEndTime { get; set; }
     public TimeOnly? AsrTime { get; set; }
     public TimeOnly? AsrEndTime { get; set; }
     public TimeOnly? MaghribTime { get; set; }
@@ -238,6 +240,7 @@ public class QuranChild
     public string Name { get; set; } = string.Empty;
     public int Age { get; set; }
     public string Gender { get; set; } = string.Empty;
+    public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 

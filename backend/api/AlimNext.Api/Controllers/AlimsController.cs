@@ -123,7 +123,7 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
             return BadRequest(new { error = "Service prices must be between 0 and 1,000,000 PKR." });
         if (!GenderNormalizer.TryNormalize(request.Gender, out var gender))
             return BadRequest(new { error = "Select Male or Female for gender." });
-        var prayerTimeInputs = new[] { request.FajrTime, request.FajrEndTime, request.DhuhrTime, request.DhuhrEndTime, request.AsrTime, request.AsrEndTime, request.MaghribTime, request.MaghribEndTime, request.IshaTime, request.IshaEndTime };
+        var prayerTimeInputs = new[] { request.FajrTime, request.FajrEndTime, request.DhuhrTime, request.DhuhrEndTime, request.JummahTime, request.JummahEndTime, request.AsrTime, request.AsrEndTime, request.MaghribTime, request.MaghribEndTime, request.IshaTime, request.IshaEndTime };
         if (prayerTimeInputs.Any(value => !string.IsNullOrWhiteSpace(value) && !TimeOnly.TryParse(value, out _)))
             return BadRequest(new { error = "Enter valid prayer times." });
 
@@ -131,13 +131,15 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
         var fajrEndTime = ParsePrayerTime(request.FajrEndTime);
         var dhuhrTime = ParsePrayerTime(request.DhuhrTime);
         var dhuhrEndTime = ParsePrayerTime(request.DhuhrEndTime);
+        var jummahTime = ParsePrayerTime(request.JummahTime);
+        var jummahEndTime = ParsePrayerTime(request.JummahEndTime);
         var asrTime = ParsePrayerTime(request.AsrTime);
         var asrEndTime = ParsePrayerTime(request.AsrEndTime);
         var maghribTime = ParsePrayerTime(request.MaghribTime);
         var maghribEndTime = ParsePrayerTime(request.MaghribEndTime);
         var ishaTime = ParsePrayerTime(request.IshaTime);
         var ishaEndTime = ParsePrayerTime(request.IshaEndTime);
-        var prayerRanges = new[] { ("Fajr", fajrTime, fajrEndTime), ("Dhuhr", dhuhrTime, dhuhrEndTime), ("Asr", asrTime, asrEndTime), ("Maghrib", maghribTime, maghribEndTime), ("Isha", ishaTime, ishaEndTime) };
+        var prayerRanges = new[] { ("Fajr", fajrTime, fajrEndTime), ("Dhuhr", dhuhrTime, dhuhrEndTime), ("Jummah", jummahTime, jummahEndTime), ("Asr", asrTime, asrEndTime), ("Maghrib", maghribTime, maghribEndTime), ("Isha", ishaTime, ishaEndTime) };
         if (prayerRanges.Any(range => range.Item3.HasValue && (!range.Item2.HasValue || range.Item3.Value <= range.Item2.Value)))
             return BadRequest(new { error = "Each prayer end time must be later than its start time." });
         var user = await db.Users.FindAsync(id);
@@ -171,6 +173,8 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
                 FajrEndTime = fajrEndTime,
                 DhuhrTime = dhuhrTime,
                 DhuhrEndTime = dhuhrEndTime,
+                JummahTime = jummahTime,
+                JummahEndTime = jummahEndTime,
                 AsrTime = asrTime,
                 AsrEndTime = asrEndTime,
                 MaghribTime = maghribTime,
@@ -200,6 +204,8 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
             profile.FajrEndTime = fajrEndTime;
             profile.DhuhrTime = dhuhrTime;
             profile.DhuhrEndTime = dhuhrEndTime;
+            profile.JummahTime = jummahTime;
+            profile.JummahEndTime = jummahEndTime;
             profile.AsrTime = asrTime;
             profile.AsrEndTime = asrEndTime;
             profile.MaghribTime = maghribTime;
@@ -612,7 +618,7 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
         if (profile is null) return [];
         var times = new (string Name, TimeOnly? Start, TimeOnly? End)[]
         {
-            ("Fajr", profile.FajrTime, profile.FajrEndTime), ("Dhuhr", profile.DhuhrTime, profile.DhuhrEndTime),
+            ("Fajr", profile.FajrTime, profile.FajrEndTime), ("Dhuhr", profile.DhuhrTime, profile.DhuhrEndTime), ("Jummah", profile.JummahTime, profile.JummahEndTime),
             ("Asr", profile.AsrTime, profile.AsrEndTime), ("Maghrib", profile.MaghribTime, profile.MaghribEndTime),
             ("Isha", profile.IshaTime, profile.IshaEndTime)
         };
@@ -626,7 +632,9 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
         if (profile is null) return null;
         for (var date = start.Date; date <= end.Date; date = date.AddDays(1))
         {
-            var conflict = GetPrayerTimes(profile).FirstOrDefault(prayer =>
+            var conflict = GetPrayerTimes(profile)
+                .Where(prayer => prayer.Name != "Jummah" || date.DayOfWeek == DayOfWeek.Friday)
+                .FirstOrDefault(prayer =>
             {
                 var prayerStart = date.Add(TimeOnly.Parse(prayer.Time).ToTimeSpan());
                 var prayerEndTime = TimeOnly.Parse(prayer.EndTime ?? prayer.Time);
@@ -649,7 +657,12 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
             ? slot.EndTime
             : slot.EndDateTime.HasValue ? TimeOnly.FromDateTime(slot.EndDateTime.Value) : null;
         if (!start.HasValue || !end.HasValue) return false;
-        return GetPrayerTimes(profile).Any(prayer =>
+        var slotDay = slot.IsRecurring
+            ? (slot.Weekday.HasValue ? (DayOfWeek)slot.Weekday.Value : (DayOfWeek?)null)
+            : slot.StartDateTime?.DayOfWeek;
+        return GetPrayerTimes(profile)
+            .Where(prayer => prayer.Name != "Jummah" || slotDay == DayOfWeek.Friday)
+            .Any(prayer =>
         {
             var prayerStart = TimeOnly.Parse(prayer.Time);
             var prayerEnd = TimeOnly.Parse(prayer.EndTime ?? prayer.Time);
