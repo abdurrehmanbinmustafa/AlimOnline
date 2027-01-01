@@ -25,7 +25,11 @@ import {
   createEmptyAvailability,
   setDayAvailabilitySelection,
   transformAvailabilityListToGrid,
+  isWeekendDayKey,
+  nextWeekDates,
+  transformDateSlotsToGrid,
   transformGridToApiFormat,
+  transformGridToDateSlots,
   validateAvailabilityRanges,
 } from '../../utils/availabilitySchedule';
 import {
@@ -72,6 +76,10 @@ const AlimAvailability = ({ navigation }) => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [selectedDay, setSelectedDay] = useState(getTodayKey);
+  const [mode, setMode] = useState('weekly');
+  const [nextWeekAvailability, setNextWeekAvailability] = useState(createEmptyAvailability);
+  const [weekendOff, setWeekendOff] = useState(user?.weekendOff === true);
+  const weekDates = nextWeekDates();
   // Namaz times the Alim selected in their profile. Seeded from the
   // signed-in profile so blocks show immediately, then refreshed from
   // the API on focus (e.g. after editing them in AlimProfile, where a
@@ -97,6 +105,7 @@ const AlimAvailability = ({ navigation }) => {
     try {
       const data = await availabilityApi.getPrayerTimes(alimId);
       setPrayerTimes(normalizePrayerTimes(data?.prayerTimes));
+      setWeekendOff(data?.weekendOff === true);
       setPrayerTimeError('');
     } catch (error) {
       // Keep the profile-seeded times (if any) blocking; availability
@@ -127,6 +136,7 @@ const AlimAvailability = ({ navigation }) => {
       setLoadError('');
       const data = await availabilityApi.getAvailabilityForAlim(alimId);
       setAvailability(transformAvailabilityListToGrid(data));
+      setNextWeekAvailability(transformDateSlotsToGrid(data, nextWeekDates()));
     } catch (error) {
       // Keep whatever is already on screen instead of wiping the grid.
       setLoadError(error.message || 'Failed to load availability data.');
@@ -156,10 +166,15 @@ const AlimAvailability = ({ navigation }) => {
     DAYS.find(day => day.key === selectedDay) || DAYS[0];
 
   // Toggle time slot for a specific day
+  const activeAvailability = mode === 'nextWeek' ? nextWeekAvailability : availability;
+  const setActiveAvailability = mode === 'nextWeek' ? setNextWeekAvailability : setAvailability;
+  const weekendBlockedDay = weekendOff && isWeekendDayKey(selectedDay);
+
   const toggleTimeSlot = (day, timeSlot) => {
     if (blockedPrayerBySlot[timeSlot]) return;
+    if (weekendOff && isWeekendDayKey(day)) return;
 
-    setAvailability(prev => ({
+    setActiveAvailability(prev => ({
       ...prev,
       [day]: {
         ...prev[day],
@@ -174,15 +189,16 @@ const AlimAvailability = ({ navigation }) => {
   // Check if a time slot is selected for a day (namaz-blocked never is)
   const isSelected = (day, timeSlot) =>
     !blockedPrayerBySlot[timeSlot] &&
-    Boolean(availability[day]?.times?.[timeSlot]);
+    !(weekendOff && isWeekendDayKey(day)) &&
+    Boolean(activeAvailability[day]?.times?.[timeSlot]);
 
   const selectedCountForDay = dayKey =>
     AVAILABILITY_TIME_SLOTS.filter(timeSlot =>
       isSelected(dayKey, timeSlot),
     ).length;
 
-  const allSelectableSelected = areAllSelectableSlotsSelected(
-    availability,
+  const allSelectableSelected = !weekendBlockedDay && areAllSelectableSlotsSelected(
+    activeAvailability,
     selectedDay,
     blockedPrayerBySlot,
   );
@@ -191,7 +207,8 @@ const AlimAvailability = ({ navigation }) => {
   // namaz-blocked slots (Jummah on Friday included). Tapping again
   // (Clear All) deselects the day.
   const toggleSelectAll = () => {
-    setAvailability(prev =>
+    if (weekendBlockedDay) return;
+    setActiveAvailability(prev =>
       setDayAvailabilitySelection(
         prev,
         selectedDay,
@@ -220,9 +237,31 @@ const AlimAvailability = ({ navigation }) => {
         ),
       ]),
     );
+    if (mode === 'nextWeek') {
+      const dateSlots = transformGridToDateSlots(
+        nextWeekAvailability, weekDates, blockedByDay, weekendOff,
+      );
+      try {
+        savingRef.current = true;
+        setSaving(true);
+        await availabilityApi.saveDateAvailability(
+          user.alimId || user.userId, weekDates, dateSlots,
+        );
+        Alert.alert('Success', 'Your next week availability has been saved. Booking is open for those slots.', [
+          { text: 'OK', onPress: () => navigation.goBack() },
+        ]);
+      } catch (error) {
+        Alert.alert('Error', error.message || 'Failed to save next week availability. Please try again.');
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+      return;
+    }
     const transformedAvailability = transformGridToApiFormat(
       availability,
       blockedByDay,
+      weekendOff,
     );
 
     if (transformedAvailability.length === 0) {
@@ -377,8 +416,17 @@ const AlimAvailability = ({ navigation }) => {
             ) : null}
 
             <Text style={styles.sectionTitle}>
-              Select Your Weekly Availability
+              {mode === 'nextWeek' ? 'Next Week Availability' : 'Select Your Weekly Availability'}
             </Text>
+            {mode === 'nextWeek' ? (
+              <Text style={styles.introText}>
+                Set next week ({weekDates[0].date} to {weekDates[6].date}) today.
+                These dates override your weekly template and booking opens for them.
+              </Text>
+            ) : null}
+            {weekendOff ? (
+              <Text style={styles.introText}>Weekend off is on: Saturday and Sunday cannot be selected.</Text>
+            ) : null}
 
             {/* Legend */}
             <View style={styles.legend}>
@@ -427,7 +475,15 @@ const AlimAvailability = ({ navigation }) => {
                     >
                       {day.label}
                     </Text>
-                    {isToday ? (
+                    {mode === 'nextWeek' ? (
+                      <Text style={[styles.dayTabCount, active && styles.dayTabCountActive]}>
+                        {weekDates.find(d => d.key === day.key)?.date.slice(5)}
+                      </Text>
+                    ) : null}
+                    {weekendOff && isWeekendDayKey(day.key) ? (
+                      <Text style={[styles.dayTabCount, active && styles.dayTabCountActive]}>Off</Text>
+                    ) : null}
+                    {isToday && mode === 'weekly' ? (
                       <Text
                         style={[
                           styles.todayBadge,
@@ -483,16 +539,31 @@ const AlimAvailability = ({ navigation }) => {
                   {allSelectableSelected ? 'Clear All' : 'Select All'}
                 </Text>
               </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.selectAllButton}
+                onPress={() => setMode(mode === 'nextWeek' ? 'weekly' : 'nextWeek')}
+                disabled={saving}
+                accessibilityRole="button"
+                accessibilityLabel={mode === 'nextWeek' ? 'Back to weekly availability' : 'Set next week availability'}
+              >
+                <MaterialCommunityIcons name="calendar-week" size={18} color={preview.brand} />
+                <Text style={styles.selectAllButtonText}>
+                  {mode === 'nextWeek' ? 'Weekly' : 'Next Week'}
+                </Text>
+              </TouchableOpacity>
               <Text style={styles.selectAllNote}>
                 Namaz times stay blocked
               </Text>
             </View>
+            {weekendBlockedDay ? (
+              <Text style={styles.introText}>Weekend off — this day is not available.</Text>
+            ) : null}
 
             <View style={styles.slotGrid}>
               {AVAILABILITY_TIME_SLOTS.map(timeSlot => {
                 const blockedPrayer = blockedPrayerBySlot[timeSlot];
                 const selected = isSelected(selectedDay, timeSlot);
-                const disabled = saving || Boolean(blockedPrayer);
+                const disabled = saving || Boolean(blockedPrayer) || weekendBlockedDay;
                 const rangeLabel = slotRangeLabel(timeSlot);
 
                 return (
@@ -566,7 +637,7 @@ const AlimAvailability = ({ navigation }) => {
               {saving ? (
                 <ActivityIndicator size="small" color={colors.surface} />
               ) : (
-                <Text style={styles.saveButtonText}>Save Availability</Text>
+                <Text style={styles.saveButtonText}>{mode === 'nextWeek' ? 'Save Next Week Availability' : 'Save Availability'}</Text>
               )}
             </TouchableOpacity>
 

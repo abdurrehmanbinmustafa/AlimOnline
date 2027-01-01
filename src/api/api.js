@@ -176,6 +176,8 @@ function normalizeAlimCard(a) {
     serviceRadius: a.searchRadiusKm,
     selectedServiceIds: (a.services || []).map(toOldServiceId).filter(Boolean),
     prayerTimes: normalizePrayerTimes(a.prayerTimes),
+    isAvailable: a.isAvailable !== false,
+    weekendOff: a.weekendOff === true,
   };
 }
 function normalizeRequest(r) {
@@ -255,6 +257,8 @@ export const authApi = {
         selectedServiceIds: card.selectedServiceIds,
         services: card.services,
         prayerTimes: card.prayerTimes,
+        isAvailable: card.isAvailable !== false,
+        weekendOff: card.weekendOff === true,
         rating: card.rating,
         reviewCount: card.reviewCount,
       };
@@ -630,9 +634,12 @@ export const childrenApi = {
 export const teachingApi = {
   getTeachers: async (params = {}) => {
     const data = await request(`/api/quran/teachers${qs(params)}`);
-    return asArray(data, 'teachers').map((t) => ({
-      ...t, id: t.id ?? t.alimId, alimId: t.alimId ?? t.id, name: t.fullName, qualification: t.education,
-    }));
+    return asArray(data, 'teachers')
+      .filter((t) => t.isAvailable !== false)
+      .map((t) => ({
+        ...t, id: t.id ?? t.alimId, alimId: t.alimId ?? t.id, name: t.fullName, qualification: t.education,
+        isAvailable: t.isAvailable !== false, weekendOff: t.weekendOff === true,
+      }));
   },
   getEnrollments: async (customerId) =>
     asArray(await request(`/api/quran/enrollments${qs({ studentId: customerId })}`).catch(() => []), 'enrollments')
@@ -676,6 +683,9 @@ export const teachingApi = {
       studentGender: s.studentGender,
       courseTypes: normalizeCourseTypes(s.courseTypes),
       customCourse: normalizeCustomCourse(s.customCourse),
+      presentCount: s.presentCount ?? 0,
+      absentCount: s.absentCount ?? 0,
+      attendancePercent: s.attendancePercent ?? null,
       customerName: s.studentName,
       scheduleDays: s.scheduleDays,
       status: 'accepted',
@@ -755,6 +765,13 @@ export const teachingApi = {
       summary: updated,
     };
   },
+  // Parent transfers the child to another teacher; enrollment and
+  // lesson/attendance history stay with the child.
+  transferTeacher: async (enrollmentId, parentId, newTeacherId) =>
+    request(`/api/quran/enrollments/${enrollmentId}/teacher`, 'PATCH', { parentId, newTeacherId }),
+  // Parent edits the class schedule (days + time) of an enrollment.
+  updateSchedule: async (enrollmentId, parentId, scheduleDays) =>
+    request(`/api/quran/enrollments/${enrollmentId}/schedule`, 'PATCH', { parentId, scheduleDays }),
   // Add or edit the description note on an already-marked lesson.
   updateLessonNote: async (sessionId, teacherId, lessonNote) =>
     request(`/api/quran/lesson-sessions/${sessionId}/note${qs({ teacherId })}`, 'PUT', {
@@ -779,11 +796,17 @@ export const availabilityApi = {
       dayOfWeek: s.weekday,
       startTime: s.startTime ? String(s.startTime).slice(0, 5) : null,
       endTime: s.endTime ? String(s.endTime).slice(0, 5) : null,
+      startDateTime: s.startDateTime || null,
+      endDateTime: s.endDateTime || null,
+      isRecurring: s.isRecurring !== false,
+      isBooked: s.isBooked === true,
+      blockReason: s.blockReason || null,
+      busyReason: s.busyReason || null,
     }));
   },
   getPrayerTimes: async (alimId) => {
     const card = await request(`/api/alims/${alimId}`);
-    return { alimId, prayerTimes: normalizePrayerTimes(card?.prayerTimes) };
+    return { alimId, prayerTimes: normalizePrayerTimes(card?.prayerTimes), isAvailable: card?.isAvailable !== false, weekendOff: card?.weekendOff === true };
   },
   updatePrayerTimes: async (alimId, prayerTimes) => {
     const pt = prayerTimes || {};
@@ -823,6 +846,30 @@ export const availabilityApi = {
     return results;
   },
   updateAvailability: async (id, data) => request('/api/alim-availability', 'POST', { ...data, isRecurring: true }),
+  // Alim profile toggles: available / not available, weekend off.
+  updateAvailabilityStatus: async (alimId, status) =>
+    request(`/api/alims/${alimId}/availability-status`, 'PATCH', {
+      isAvailable: status?.isAvailable,
+      weekendOff: status?.weekendOff,
+    }),
+  // Next week: replace the date-specific available slots inside the
+  // given week (blocks/unavailable periods are left untouched).
+  saveDateAvailability: async (alimId, weekDates, slots) => {
+    const dates = new Set((weekDates || []).map((day) => day.date || day));
+    const existing = await availabilityApi.getAvailabilityForAlim(alimId).catch(() => []);
+    for (const slot of existing.filter((s) => !s.isRecurring && !s.blockReason
+      && dates.has(String(s.startDateTime || '').slice(0, 10)))) {
+      await request(`/api/alim-availability/${slot.id}${qs({ alimId })}`, 'DELETE').catch(() => null);
+    }
+    const results = [];
+    for (const slot of slots || []) {
+      results.push(await request('/api/alim-availability', 'POST', {
+        alimId, alimUserId: alimId, isRecurring: false,
+        startDateTime: slot.startDateTime, endDateTime: slot.endDateTime,
+      }));
+    }
+    return results;
+  },
   deleteAvailability: async (id, alimId) => request(`/api/alim-availability/${id}${qs({ alimId })}`, 'DELETE'),
 };
 

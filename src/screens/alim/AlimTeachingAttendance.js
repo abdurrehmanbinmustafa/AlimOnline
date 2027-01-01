@@ -23,6 +23,12 @@ import {
   normalizeRukuSummary,
 } from '../../utils/quranRuku';
 import LessonNoteInput from '../../components/LessonNoteInput';
+import {
+  attendancePercentOf,
+  bestStudentIds,
+  filterStudentsByAttendance,
+  isBestStudent,
+} from '../../utils/bestStudent';
 
 const formatDate = (value) => {
   const date = new Date(`${String(value || '').slice(0, 10)}T12:00:00`);
@@ -44,6 +50,7 @@ const AlimTeachingAttendance = ({ navigation }) => {
   // appointmentId -> feedback line, once that lesson's ruku is marked.
   const [rukuFeedback, setRukuFeedback] = useState({});
   const [lessonNotes, setLessonNotes] = useState({});
+  const [studentFilter, setStudentFilter] = useState('all');
   const savingRef = useRef(null);
   const markingRukuRef = useRef(null);
 
@@ -132,6 +139,9 @@ const AlimTeachingAttendance = ({ navigation }) => {
     }
   };
 
+  const bestIds = bestStudentIds(lessons);
+  const visibleLessons = filterStudentsByAttendance(lessons, studentFilter);
+
   const renderLesson = ({ item }) => {
     const attendance = String(item.attendanceStatus || '').toLowerCase();
     const saving = savingAppointmentId === item.appointmentId;
@@ -160,6 +170,16 @@ const AlimTeachingAttendance = ({ navigation }) => {
               Quran Teaching{schedule ? ` · ${schedule}` : ''}
               {item.attendanceStatus ? ` · Today: ${item.attendanceStatus}` : ''}
             </Text>
+            {attendancePercentOf(item) !== null ? (
+              <Text style={styles.lessonDate}>
+                Attendance: {attendancePercentOf(item)}% ({item.presentCount ?? 0} present · {item.absentCount ?? 0} absent)
+              </Text>
+            ) : null}
+            {isBestStudent(item, bestIds) ? (
+              <View style={styles.bestBadge}>
+                <Text style={styles.bestBadgeText}>★ Best student</Text>
+              </View>
+            ) : null}
           </View>
           <View style={styles.statusBadge}>
             <Text style={styles.statusBadgeText}>
@@ -269,7 +289,27 @@ const AlimTeachingAttendance = ({ navigation }) => {
         </View>
       ) : (
         <FlatList
-          data={lessons}
+          data={visibleLessons}
+          ListHeaderComponent={(
+            <View style={styles.filterRow}>
+              {[
+                { key: 'all', label: 'All students' },
+                { key: 'best', label: '★ Best student' },
+                { key: 'attendance', label: 'Highest attendance' },
+              ].map((filter) => (
+                <TouchableOpacity
+                  key={filter.key}
+                  style={[styles.filterChip, studentFilter === filter.key && styles.filterChipActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: studentFilter === filter.key }}
+                  onPress={() => setStudentFilter(filter.key)}>
+                  <Text style={[styles.filterChipText, studentFilter === filter.key && styles.filterChipTextActive]}>
+                    {filter.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
           keyExtractor={(item, index) => String(item.appointmentId ?? item.id ?? item.enrollmentId ?? `item-${index}`)}
           renderItem={renderLesson}
           contentContainerStyle={styles.list}
@@ -332,5 +372,12 @@ const styles = StyleSheet.create({
   empty: {...previewStyles.card, alignItems: 'center', justifyContent: 'center', marginHorizontal: preview.screenPaddingHorizontal},
   emptyTitle: { color: preview.text, fontSize: 16, fontWeight: '800', textAlign: 'center' },
   emptyText: { color: preview.muted, fontSize: 13, textAlign: 'center', marginTop: 2, lineHeight: 18 },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  filterChip: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: preview.border, backgroundColor: preview.surface },
+  filterChipActive: { backgroundColor: preview.brand, borderColor: preview.brand },
+  filterChipText: { color: preview.text, fontSize: 13, fontWeight: '700' },
+  filterChipTextActive: { color: colors.surface },
+  bestBadge: { alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: '#FFF3D6', borderWidth: 1, borderColor: preview.gold },
+  bestBadgeText: { color: '#8A5A00', fontSize: 12, fontWeight: '800' },
 });
 

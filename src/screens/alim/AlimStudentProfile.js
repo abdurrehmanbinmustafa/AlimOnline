@@ -31,6 +31,8 @@ import {
 import RukuArabicText from '../../components/RukuArabicText';
 import CourseTypeBadges from '../../components/CourseTypeBadges';
 import LessonNoteInput from '../../components/LessonNoteInput';
+import LessonHistoryFilter from '../../components/LessonHistoryFilter';
+import { filterLessonHistory } from '../../utils/lessonHistory';
 
 const formatDate = (value) => {
   const date = new Date(value);
@@ -63,6 +65,7 @@ const AlimStudentProfile = ({ navigation, route }) => {
   const [savingAttendance, setSavingAttendance] = useState(false);
   const [todayAttendance, setTodayAttendance] = useState('');
   const [lessonNote, setLessonNote] = useState('');
+  const [historyFilter, setHistoryFilter] = useState('all');
   const [editingNoteId, setEditingNoteId] = useState(null);
   const [editingNoteText, setEditingNoteText] = useState('');
   const [savingNote, setSavingNote] = useState(false);
@@ -391,7 +394,8 @@ const AlimStudentProfile = ({ navigation, route }) => {
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Recent lessons</Text>
-            {recentLessons.length > 0 ? recentLessons.map((lesson, index) => (
+            <LessonHistoryFilter value={historyFilter} onChange={setHistoryFilter} />
+            {filterLessonHistory(recentLessons, historyFilter).length > 0 ? filterLessonHistory(recentLessons, historyFilter).map((lesson, index) => (
               <View key={String(lesson.id ?? lesson.appointmentId ?? `lesson-${lesson.appointmentDate || lesson.date || index}-${index}`)} style={styles.lessonRow}>
                 <View style={styles.lessonCopy}>
                   <Text style={styles.detailValue}>{formatDate(lesson.lessonDate || lesson.date || lesson.appointmentDate)}</Text>
@@ -430,7 +434,7 @@ const AlimStudentProfile = ({ navigation, route }) => {
                 <View style={styles.lessonStatusBadge}><Text style={styles.lessonStatus}>{lesson.status || 'Scheduled'}</Text></View>
               </View>
             )) : (
-              <Text style={styles.emptyText}>No Quran Teaching sessions found.</Text>
+              <Text style={styles.emptyText}>No lessons in this period.</Text>
             )}
           </View>
         </ScrollView>

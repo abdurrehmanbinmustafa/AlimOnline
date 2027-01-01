@@ -71,6 +71,10 @@ public class AlimProfile
     public TimeOnly? MaghribEndTime { get; set; }
     public TimeOnly? IshaTime { get; set; }
     public TimeOnly? IshaEndTime { get; set; }
+    // Alim khud profile se available / not available set karta hai.
+    public bool IsAvailable { get; set; } = true;
+    // Weekend (Saturday/Sunday) off: weekend booking nahi hogi.
+    public bool WeekendOff { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 

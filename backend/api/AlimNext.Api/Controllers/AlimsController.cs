@@ -46,6 +46,7 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
             hasRequestedSchedule ? parsedTime : null,
             latitude,
             longitude);
+        all = all.Where(x => x.IsAvailable).ToList();
         if (customerId.HasValue)
         {
             var blockedIds = await db.UserBlocks.AsNoTracking().Where(x => x.BlockerUserId == customerId.Value).Select(x => x.BlockedUserId).ToListAsync();
@@ -181,6 +182,8 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
                 MaghribEndTime = maghribEndTime,
                 IshaTime = ishaTime,
                 IshaEndTime = ishaEndTime,
+                IsAvailable = request.IsAvailable ?? true,
+                WeekendOff = request.WeekendOff ?? false,
                 CreatedAt = DateTime.UtcNow
             };
             db.AlimProfiles.Add(profile);
@@ -212,6 +215,8 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
             profile.MaghribEndTime = maghribEndTime;
             profile.IshaTime = ishaTime;
             profile.IshaEndTime = ishaEndTime;
+            if (request.IsAvailable.HasValue) profile.IsAvailable = request.IsAvailable.Value;
+            if (request.WeekendOff.HasValue) profile.WeekendOff = request.WeekendOff.Value;
             profile.UpdatedAt = DateTime.UtcNow;
         }
 
@@ -303,6 +308,26 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
             .Join(db.Services, assignment => assignment.ServiceId, service => service.Id, (_, service) => service.Name)
             .ToListAsync();
         return Ok(new { success = true, services = savedServices });
+    }
+
+    // Alim apni profile se available/not available aur weekend off set karta hai.
+    [HttpPatch("{id:int}/availability-status")]
+    public async Task<IActionResult> UpdateAvailabilityStatus(int id, AlimAvailabilityStatusRequest request)
+    {
+        var user = await db.Users.FindAsync(id);
+        if (user is null || user.Role != "alim" || !user.IsActive)
+            return NotFound(new { error = "Alim not found." });
+        var profile = await db.AlimProfiles.FindAsync(id);
+        if (profile is null)
+        {
+            profile = new AlimProfile { UserId = id, CreatedAt = DateTime.UtcNow };
+            db.AlimProfiles.Add(profile);
+        }
+        if (request.IsAvailable.HasValue) profile.IsAvailable = request.IsAvailable.Value;
+        if (request.WeekendOff.HasValue) profile.WeekendOff = request.WeekendOff.Value;
+        profile.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        return Ok(new { id, isAvailable = profile.IsAvailable, weekendOff = profile.WeekendOff });
     }
 
     // Aalim ke profile ke saath service attach karta hai.
@@ -433,8 +458,20 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
             {
                 var requestDateTime = requestedDate.Value.ToDateTime(requestedTime.Value);
                 var requestEnd = requestDateTime.AddMinutes(requestedDuration);
-                var bufferMinutes = profiles.FirstOrDefault(profile => profile.UserId == u.Id)?.BookingBufferMinutes ?? 0;
-                var hasMatchingAvailability = availability.Any(a =>
+                var alimProfile = profiles.FirstOrDefault(profile => profile.UserId == u.Id);
+                if (alimProfile is not null && !alimProfile.IsAvailable) return false;
+                if (alimProfile?.WeekendOff == true &&
+                    requestedDate.Value.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) return false;
+                var bufferMinutes = alimProfile?.BookingBufferMinutes ?? 0;
+                // Next-week date slots us date ke liye weekly template ko
+                // override karte hain: date slots hon to sirf wohi chalenge.
+                var dateSlotsThatDay = availability.Where(a =>
+                    a.AlimUserId == u.Id && !a.IsRecurring && !a.IsBooked &&
+                    a.StartDateTime.HasValue && a.StartDateTime.Value.Date == requestedDate.Value.ToDateTime(TimeOnly.MinValue).Date).ToList();
+                var hasMatchingAvailability = dateSlotsThatDay.Count > 0
+                    ? dateSlotsThatDay.Any(a => a.EndDateTime.HasValue &&
+                        a.StartDateTime!.Value <= requestDateTime && a.EndDateTime.Value >= requestEnd)
+                    : availability.Any(a =>
                     a.AlimUserId == u.Id && !a.IsBooked &&
                     (a.IsRecurring
                         ? a.Weekday == (byte)requestedDate.Value.DayOfWeek &&
@@ -486,6 +523,7 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
                 // Customer-facing profile schedules omit fixed prayer breaks, booked slots,
                 // and recurring Quran-class blocks.
                 .Where(a => a.AlimUserId == u.Id && a.IsRecurring && !a.IsBooked && !IsPrayerTimeSlot(profile, a) &&
+                    !(profile?.WeekendOff == true && a.Weekday is 0 or 6) &&
                     !quranSchedules.Any(classSlot => classSlot.teacherId == u.Id && classSlot.DayOfWeek == a.Weekday && classSlot.ScheduleTime.HasValue && a.StartTime.HasValue && a.EndTime.HasValue && a.StartTime.Value < classSlot.ScheduleTime.Value.AddHours(1) && a.EndTime.Value > classSlot.ScheduleTime.Value))
                 .OrderBy(a => a.Weekday)
                 .ThenBy(a => a.StartTime)
@@ -560,6 +598,8 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
                     ? GetPrayerTimeConflict(profile, requestedDate.Value.ToDateTime(requestedTime.Value), requestedDate.Value.ToDateTime(requestedTime.Value).AddMinutes(requestedDuration))
                     : null,
                 Availability = allAvailability,
+                IsAvailable = profile?.IsAvailable ?? true,
+                WeekendOff = profile?.WeekendOff ?? false,
                 SearchRadiusKm = profile?.SearchRadiusKm > 0 ? profile.SearchRadiusKm : 25,
                 BookingBufferMinutes = profile?.BookingBufferMinutes ?? 0,
                 TravelFeePerKm = profile?.TravelFeePerKm ?? 0,

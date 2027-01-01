@@ -11,6 +11,7 @@ import {
   StyleSheet,
   StatusBar,
   ScrollView,
+  Switch,
   TouchableOpacity,
   TextInput,
   Alert,
@@ -114,6 +115,8 @@ const ProfileScreen = ({ navigation }) => {
     longitude: null,
     selectedServices: defaultSelectedServices,
     prayerTimes: emptyPrayerTimes(),
+    isAvailable: true,
+    weekendOff: false,
   });
 
   const cities = [
@@ -171,6 +174,8 @@ const ProfileScreen = ({ navigation }) => {
             defaultSelectedServices,
           ),
           prayerTimes: normalizePrayerTimes(user.prayerTimes),
+          isAvailable: user.isAvailable !== false,
+          weekendOff: user.weekendOff === true,
         });
 
         setMapMarker({
@@ -464,6 +469,8 @@ const ProfileScreen = ({ navigation }) => {
             defaultSelectedServices,
           ),
           prayerTimes: normalizePrayerTimes(user.prayerTimes),
+          isAvailable: user.isAvailable !== false,
+          weekendOff: user.weekendOff === true,
         });
         if (hasSavedLocation) {
           setMapMarker({ latitude: savedLatitude, longitude: savedLongitude });
@@ -625,6 +632,55 @@ const ProfileScreen = ({ navigation }) => {
                 {profile.gender === 'Female' ? 'Aalima' : 'Alim'}
                 {profile.gender ? ` · ${profile.gender}` : ''}
               </Text>
+            </View>
+          </View>
+
+          {/* Availability status */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Availability</Text>
+            <View style={styles.toggleRow}>
+              <View style={styles.toggleCopy}>
+                <Text style={styles.value}>{profile.isAvailable ? 'I am available' : 'I am not available'}</Text>
+                <Text style={styles.fieldHint}>
+                  {profile.isAvailable
+                    ? 'Parents and customers can find and book you.'
+                    : 'You will not appear in search and cannot be booked.'}
+                </Text>
+              </View>
+              <Switch
+                value={profile.isAvailable}
+                accessibilityLabel="I am available"
+                onValueChange={async (value) => {
+                  const previous = profile.isAvailable;
+                  setProfile(current => ({ ...current, isAvailable: value }));
+                  try {
+                    await availabilityApi.updateAvailabilityStatus(user?.alimId || user?.userId, { isAvailable: value });
+                  } catch (error) {
+                    setProfile(current => ({ ...current, isAvailable: previous }));
+                    Alert.alert('Could not update availability', error.message || 'Please try again.');
+                  }
+                }}
+              />
+            </View>
+            <View style={styles.toggleRow}>
+              <View style={styles.toggleCopy}>
+                <Text style={styles.value}>Weekend off</Text>
+                <Text style={styles.fieldHint}>No bookings or classes on Saturday and Sunday.</Text>
+              </View>
+              <Switch
+                value={profile.weekendOff}
+                accessibilityLabel="Weekend off"
+                onValueChange={async (value) => {
+                  const previous = profile.weekendOff;
+                  setProfile(current => ({ ...current, weekendOff: value }));
+                  try {
+                    await availabilityApi.updateAvailabilityStatus(user?.alimId || user?.userId, { weekendOff: value });
+                  } catch (error) {
+                    setProfile(current => ({ ...current, weekendOff: previous }));
+                    Alert.alert('Could not update weekend setting', error.message || 'Please try again.');
+                  }
+                }}
+              />
             </View>
           </View>
 
@@ -1088,6 +1144,8 @@ const styles = StyleSheet.create({
   alimBadgeText: {...previewStyles.badgeText},
   section: { marginHorizontal: preview.screenPaddingHorizontal, marginBottom: 10 },
   sectionTitle: { fontSize: 18, fontWeight: '800', color: preview.text, marginTop: 18, marginBottom: 10 },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  toggleCopy: { flex: 1 },
   sectionNote: { fontSize: 13, color: preview.muted, lineHeight: 18, marginBottom: spacing.medium },
   infoGrid: { flexDirection: 'column' },
   infoBox: { marginBottom: spacing.medium },

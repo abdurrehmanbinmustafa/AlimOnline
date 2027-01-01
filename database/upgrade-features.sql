@@ -558,3 +558,11 @@ GO
 
 IF OBJECT_ID(N'dbo.quran_children', N'U') IS NOT NULL AND COL_LENGTH('dbo.quran_children', 'is_active') IS NULL
     ALTER TABLE dbo.quran_children ADD is_active BIT NOT NULL CONSTRAINT DF_quran_children_is_active DEFAULT (1);
+
+GO
+IF COL_LENGTH('dbo.alim_profiles', 'is_available') IS NULL
+    ALTER TABLE dbo.alim_profiles ADD is_available BIT NOT NULL CONSTRAINT DF_alim_profiles_is_available DEFAULT (1);
+GO
+IF COL_LENGTH('dbo.alim_profiles', 'weekend_off') IS NULL
+    ALTER TABLE dbo.alim_profiles ADD weekend_off BIT NOT NULL CONSTRAINT DF_alim_profiles_weekend_off DEFAULT (0);
+GO

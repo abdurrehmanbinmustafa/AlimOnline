@@ -198,6 +198,26 @@ public class AlimProfileUpsertRequest
     public string? MaghribEndTime { get; set; }
     public string? IshaTime { get; set; }
     public string? IshaEndTime { get; set; }
+    public bool? IsAvailable { get; set; }
+    public bool? WeekendOff { get; set; }
+}
+
+public class AlimAvailabilityStatusRequest
+{
+    public bool? IsAvailable { get; set; }
+    public bool? WeekendOff { get; set; }
+}
+
+public class QuranTeacherTransferRequest
+{
+    public int ParentId { get; set; }
+    public int NewTeacherId { get; set; }
+}
+
+public class QuranScheduleUpdateRequest
+{
+    public int ParentId { get; set; }
+    public List<QuranScheduleDayDto> ScheduleDays { get; set; } = [];
 }
 
 public class AlimServiceUpsertRequest
@@ -306,6 +326,8 @@ public class AlimCardDto
     public List<AlimReviewDto> ReviewsList { get; set; } = [];
     public List<PrayerTimeDto> PrayerTimes { get; set; } = [];
     public string? PrayerTimeConflict { get; set; }
+    public bool IsAvailable { get; set; } = true;
+    public bool WeekendOff { get; set; }
 }
 
 public class AlimServicePriceDto

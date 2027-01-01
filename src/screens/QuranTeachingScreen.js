@@ -42,6 +42,8 @@ import {
 import RukuArabicText from '../components/RukuArabicText';
 import CourseTypeBadges from '../components/CourseTypeBadges';
 import LessonNoteInput from '../components/LessonNoteInput';
+import LessonHistoryFilter from '../components/LessonHistoryFilter';
+import { filterLessonHistory } from '../utils/lessonHistory';
 
 const HERO = colors.hero || '#0B4D33';
 const GOLD = colors.gold || '#C9A227';
@@ -262,6 +264,7 @@ const QuranTeachingScreen = ({ navigation }) => {
   const [repeatCounts, setRepeatCounts] = useState({});
   const [repeatingRuku, setRepeatingRuku] = useState(false);
   const [lessonNote, setLessonNote] = useState('');
+  const [historyFilter, setHistoryFilter] = useState('all');
   const markingRef = useRef(false);
   const repeatingRef = useRef(false);
 
@@ -655,7 +658,8 @@ const QuranTeachingScreen = ({ navigation }) => {
               {(rukuSummary?.recentLessons || []).length ? (
                 <View style={styles.dashboardCard}>
                   <Text style={styles.cardTitle}>Recent lessons</Text>
-                  {rukuSummary.recentLessons.slice(0, 5).map((lesson, index) => (
+                  <LessonHistoryFilter value={historyFilter} onChange={setHistoryFilter} />
+                  {filterLessonHistory(rukuSummary.recentLessons, historyFilter).slice(0, 10).map((lesson, index) => (
                     <View key={String(lesson.id ?? `recent-${lesson.date || index}-${index}`)} style={styles.recentLessonRow}>
                       <Text style={styles.recentLessonMeta}>
                         {lesson.date ? new Date(`${String(lesson.date).slice(0, 10)}T12:00:00`).toLocaleDateString() : ''}
@@ -759,6 +763,27 @@ const QuranTeachingScreen = ({ navigation }) => {
                 <View style={styles.rateTrack}>
                   <View style={[styles.rateFill, { width: `${attendanceRate}%` }]} />
                 </View>
+              </View>
+
+              <View style={styles.dashboardCard}>
+                <Text style={styles.cardTitle}>Progress report — recent lessons</Text>
+                <LessonHistoryFilter value={historyFilter} onChange={setHistoryFilter} />
+                {filterLessonHistory(rukuSummary?.recentLessons || [], historyFilter).length ? (
+                  filterLessonHistory(rukuSummary.recentLessons, historyFilter).slice(0, 10).map((lesson, index) => (
+                    <View key={String(lesson.id ?? `progress-${lesson.date || index}-${index}`)} style={styles.recentLessonRow}>
+                      <Text style={styles.recentLessonMeta}>
+                        {lesson.date ? new Date(`${String(lesson.date).slice(0, 10)}T12:00:00`).toLocaleDateString() : ''}
+                        {lesson.surahNumber ? ` · Surah ${lesson.surahNumber} · Ayah ${lesson.startAyah}–${lesson.endAyah}` : ''}
+                        {lesson.status ? ` · ${lesson.status}` : ''}
+                      </Text>
+                      {lesson.lessonNote ? (
+                        <Text style={styles.recentLessonNote}>{lesson.lessonNote}</Text>
+                      ) : null}
+                    </View>
+                  ))
+                ) : (
+                  <Text style={styles.emptyText}>No lessons in this period yet.</Text>
+                )}
               </View>
 
               <View style={styles.recentHeader}>

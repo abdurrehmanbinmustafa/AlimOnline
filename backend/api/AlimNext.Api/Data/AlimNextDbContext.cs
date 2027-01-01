@@ -121,6 +121,8 @@ public class AlimNextDbContext(DbContextOptions<AlimNextDbContext> options) : Db
             entity.Property(x => x.MaghribEndTime).HasColumnName("maghrib_end_time");
             entity.Property(x => x.IshaTime).HasColumnName("isha_time");
             entity.Property(x => x.IshaEndTime).HasColumnName("isha_end_time");
+            entity.Property(x => x.IsAvailable).HasColumnName("is_available").HasDefaultValue(true);
+            entity.Property(x => x.WeekendOff).HasColumnName("weekend_off").HasDefaultValue(false);
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
             entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
             entity.HasOne(x => x.User)

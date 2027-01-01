@@ -107,9 +107,14 @@ export const transformAvailabilityListToGrid = data => {
 
   data.forEach(item => {
     if (!item || typeof item !== 'object') return;
-    const dayKey = String(item.availableDay || item.day || item.dayKey || '')
-      .toLowerCase()
-      .substring(0, 3);
+    // Date-specific (next week) slots are not part of the weekly grid.
+    if (item.isRecurring === false) return;
+    const weekdayNumber = item.weekday ?? item.dayOfWeek;
+    const dayKey = Number.isInteger(Number(weekdayNumber)) && weekdayNumber !== null && weekdayNumber !== undefined && weekdayNumber !== ''
+      ? ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][Number(weekdayNumber)]
+      : String(item.availableDay || item.day || item.dayKey || '')
+        .toLowerCase()
+        .substring(0, 3);
     const start = toMinutes(String(item.startTime || '').substring(0, 5));
     const end = toMinutes(String(item.endTime || '').substring(0, 5));
 
@@ -168,11 +173,12 @@ const blockedSlotSetForDay = (blockedSlots, dayKey) => {
   return new Set(Object.values(forDay));
 };
 
-export const transformGridToApiFormat = (availability, blockedSlots = {}) => {
+export const transformGridToApiFormat = (availability, blockedSlots = {}, weekendOff = false) => {
   const result = [];
   if (!availability || typeof availability !== 'object') return result;
 
   DAYS.forEach(([dayKey, dayName]) => {
+    if (weekendOff && (dayKey === 'sat' || dayKey === 'sun')) return;
     const blocked = blockedSlotSetForDay(blockedSlots, dayKey);
     const selectedMinutes = AVAILABILITY_TIME_SLOTS.filter(
       slot => availability[dayKey]?.times?.[slot] && !blocked.has(slot),
@@ -202,5 +208,73 @@ export const transformGridToApiFormat = (availability, blockedSlots = {}) => {
     addRange(rangeStart, previousSlot + AVAILABILITY_INTERVAL_MINUTES);
   });
 
+  return result;
+};
+
+// --- Next week (date-specific) availability ---------------------------
+// Next week = the Monday-to-Sunday week after the current week. The
+// Alim can set those dates today; booking respects the date slots.
+export const nextWeekDates = (now = new Date()) => {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+  const mondayOffset = (today.getDay() + 6) % 7;
+  const nextMonday = new Date(today);
+  nextMonday.setDate(today.getDate() - mondayOffset + 7);
+  return DAYS.map(([key, full], index) => {
+    const date = new Date(nextMonday);
+    date.setDate(nextMonday.getDate() + index);
+    const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    return { key, full, date: iso, dayOfWeek: date.getDay() };
+  });
+};
+
+export const isWeekendDayKey = dayKey => dayKey === 'sat' || dayKey === 'sun';
+
+// Date-specific available slots (isRecurring false, not a block) for
+// the given week dates -> same grid shape as the weekly template.
+export const transformDateSlotsToGrid = (data, weekDates) => {
+  const grid = createEmptyAvailability();
+  if (!Array.isArray(data) || !Array.isArray(weekDates)) return grid;
+  const keyByDate = Object.fromEntries(weekDates.map(day => [day.date, day.key]));
+  data.forEach(item => {
+    if (!item || item.isRecurring !== false || item.blockReason) return;
+    const startRaw = String(item.startDateTime || '');
+    const dayKey = keyByDate[startRaw.slice(0, 10)];
+    if (!dayKey) return;
+    const start = toMinutes(startRaw.slice(11, 16));
+    const endRaw = String(item.endDateTime || '');
+    let end = toMinutes(endRaw.slice(11, 16));
+    if (end === 0 && endRaw.slice(0, 10) > startRaw.slice(0, 10)) end = 24 * 60;
+    if (start === null || end === null || end <= start) return;
+    AVAILABILITY_TIME_SLOTS.forEach(slot => {
+      const slotStart = toMinutes(slot);
+      if (slotStart >= start && slotStart < end) grid[dayKey].times[slot] = true;
+    });
+  });
+  return grid;
+};
+
+// Grid -> date slots to save for next week. Namaz-blocked and (when
+// weekendOff) Saturday/Sunday slots are never sent.
+export const transformGridToDateSlots = (availability, weekDates, blockedSlots = {}, weekendOff = false) => {
+  const result = [];
+  (weekDates || []).forEach(day => {
+    if (weekendOff && isWeekendDayKey(day.key)) return;
+    const blocked = blockedSlotSetForDay(blockedSlots, day.key);
+    AVAILABILITY_TIME_SLOTS.forEach(slot => {
+      if (!availability?.[day.key]?.times?.[slot] || blocked.has(slot)) return;
+      const startMinutes = toMinutes(slot);
+      const endMinutes = startMinutes + AVAILABILITY_INTERVAL_MINUTES;
+      const endDate = endMinutes === 24 * 60
+        ? (() => { const d = new Date(`${day.date}T12:00:00`); d.setDate(d.getDate() + 1);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })()
+        : day.date;
+      result.push({
+        date: day.date,
+        dayKey: day.key,
+        startDateTime: `${day.date}T${slot}:00`,
+        endDateTime: `${endDate}T${formatTime(endMinutes % (24 * 60))}`,
+      });
+    });
+  });
   return result;
 };

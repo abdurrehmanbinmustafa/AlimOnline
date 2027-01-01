@@ -494,6 +494,10 @@ static async Task EnsureCoreServicesAsync(WebApplication app)
             ALTER TABLE dbo.quran_enrollments ADD custom_course NVARCHAR(100) NULL;
         IF COL_LENGTH('dbo.quran_lesson_sessions', 'lesson_note') IS NULL
             ALTER TABLE dbo.quran_lesson_sessions ADD lesson_note NVARCHAR(500) NULL;
+        IF COL_LENGTH('dbo.alim_profiles', 'is_available') IS NULL
+            ALTER TABLE dbo.alim_profiles ADD is_available BIT NOT NULL CONSTRAINT DF_alim_profiles_is_available DEFAULT (1);
+        IF COL_LENGTH('dbo.alim_profiles', 'weekend_off') IS NULL
+            ALTER TABLE dbo.alim_profiles ADD weekend_off BIT NOT NULL CONSTRAINT DF_alim_profiles_weekend_off DEFAULT (0);
         """);
     await db.Database.ExecuteSqlRawAsync("""
         IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_quran_enrollments_child' AND parent_object_id = OBJECT_ID('dbo.quran_enrollments'))

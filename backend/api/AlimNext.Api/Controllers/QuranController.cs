@@ -116,7 +116,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
     public async Task<IActionResult> GetTeachers([FromQuery] double? latitude, [FromQuery] double? longitude, [FromQuery] List<byte>? days, [FromQuery] string? time, [FromQuery] bool otherTimes = false, [FromQuery] string? fiqh = null, [FromQuery] int? customerId = null)
     {
         var teachers = await db.Users.AsNoTracking()
-            .Where(x => x.Role == "alim" && x.IsActive && (string.IsNullOrWhiteSpace(fiqh) || fiqh == "Any" || x.Fiqh == fiqh || (fiqh == "Hanafi" && string.IsNullOrWhiteSpace(x.Fiqh))) && db.AlimServices.Any(a => a.AlimUserId == x.Id && db.Services.Any(s => s.Id == a.ServiceId && s.IsActive && s.Name == "Quran Tutor")))
+            .Where(x => x.Role == "alim" && x.IsActive && (x.AlimProfile == null || x.AlimProfile.IsAvailable) && (string.IsNullOrWhiteSpace(fiqh) || fiqh == "Any" || x.Fiqh == fiqh || (fiqh == "Hanafi" && string.IsNullOrWhiteSpace(x.Fiqh))) && db.AlimServices.Any(a => a.AlimUserId == x.Id && db.Services.Any(s => s.Id == a.ServiceId && s.IsActive && s.Name == "Quran Tutor")))
             .Select(x => new
             {
                 id = x.Id,
@@ -136,6 +136,8 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
                 // Purane profile records mein range null ho sakti hai; default radius 25 km hai.
                 searchRadiusKm = (decimal?)x.AlimProfile.SearchRadiusKm ?? 25m
                 ,travelFeePerKm = x.AlimProfile.TravelFeePerKm
+                ,isAvailable = x.AlimProfile == null || x.AlimProfile.IsAvailable
+                ,weekendOff = x.AlimProfile != null && x.AlimProfile.WeekendOff
                 ,availability = db.AlimAvailability.Where(a => a.AlimUserId == x.Id && !a.IsBooked).Select(a => new { a.Weekday, a.StartTime, a.EndTime }).ToList()
             })
             .ToListAsync();
@@ -179,8 +181,10 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         {
             teacher.id, teacher.fullName, teacher.email, teacher.phone, teacher.fiqh, teacher.avatarUrl, teacher.city, teacher.area, teacher.bio, teacher.education, teacher.experienceYears,
             teacher.latitude, teacher.longitude, teacher.searchRadiusKm, teacher.travelFeePerKm,
+            teacher.isAvailable, teacher.weekendOff,
             prayerTimes = prayerTimesByTeacher.GetValueOrDefault(teacher.id) ?? [],
             availability = teacher.availability.Where(slot =>
+                !(teacher.weekendOff && slot.Weekday is 0 or 6) &&
                 !classSchedules.Any(classSlot => classSlot.teacherId == teacher.id && classSlot.DayOfWeek == slot.Weekday && classSlot.ScheduleTime.HasValue && slot.StartTime.HasValue && slot.EndTime.HasValue && slot.StartTime.Value < classSlot.ScheduleTime.Value.AddHours(1) && slot.EndTime.Value > classSlot.ScheduleTime.Value) &&
                 !busyIntervals.Any(block => block.alimId == teacher.id && (int)block.ScheduledAt.DayOfWeek == slot.Weekday && slot.StartTime.HasValue && slot.EndTime.HasValue && slot.StartTime.Value < TimeOnly.FromDateTime(block.Item3) && slot.EndTime.Value > TimeOnly.FromDateTime(block.ScheduledAt)) &&
                 !(slot.Weekday.HasValue && slot.StartTime.HasValue && slot.EndTime.HasValue && HasUpcomingOneTimeBlock(teacher.id, slot.Weekday.Value, slot.StartTime.Value, slot.EndTime.Value, now, oneTimeBlocks))).ToList(),
@@ -472,6 +476,11 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         var todayAttendance = await db.QuranAttendance.AsNoTracking()
             .Where(x => enrollmentIds.Contains(x.EnrollmentId) && x.AttendanceDate == today)
             .Select(x => new { x.EnrollmentId, x.Status }).ToListAsync();
+        var attendanceCounts = await db.QuranAttendance.AsNoTracking()
+            .Where(x => enrollmentIds.Contains(x.EnrollmentId))
+            .GroupBy(x => x.EnrollmentId)
+            .Select(g => new { enrollmentId = g.Key, present = g.Count(x => x.Status == "Present"), absent = g.Count(x => x.Status == "Absent") })
+            .ToListAsync();
         var result = students.Select(student => new
         {
             student.enrollmentId, student.studentId, student.parentId, student.parentName,
@@ -479,6 +488,10 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
             courseTypes = CourseTypeList(student.courseTypes), student.customCourse,
             student.email, student.phone,
             todayAttendance = todayAttendance.FirstOrDefault(x => x.EnrollmentId == student.enrollmentId)?.Status,
+            presentCount = attendanceCounts.FirstOrDefault(x => x.enrollmentId == student.enrollmentId)?.present ?? 0,
+            absentCount = attendanceCounts.FirstOrDefault(x => x.enrollmentId == student.enrollmentId)?.absent ?? 0,
+            attendancePercent = attendanceCounts.FirstOrDefault(x => x.enrollmentId == student.enrollmentId) is { } counts && counts.present + counts.absent > 0
+                ? (int?)Math.Round(counts.present * 100.0 / (counts.present + counts.absent)) : null,
             scheduleDays = savedSchedule.Where(x => x.EnrollmentId == student.enrollmentId).Select(x => new { x.dayOfWeek, x.scheduleTime })
         }).ToList();
         return Ok(result);
@@ -708,6 +721,78 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         });
     }
 
+    // Parent bachche ko dusre teacher ko transfer karta hai; enrollment
+    // aur lesson/attendance history bachche ke saath rehti hai.
+    [HttpPatch("enrollments/{id:int}/teacher")]
+    public async Task<IActionResult> TransferTeacher(int id, QuranTeacherTransferRequest request)
+    {
+        var enrollment = await db.QuranEnrollments.FirstOrDefaultAsync(
+            x => x.Id == id && x.StudentId == request.ParentId && x.IsActive && x.Status == "accepted");
+        if (enrollment is null) return NotFound(new { error = "Accepted Quran enrollment not found." });
+        if (request.NewTeacherId == enrollment.TeacherId)
+            return BadRequest(new { error = "This child is already with the selected teacher." });
+        if (!await IsTeacher(request.NewTeacherId))
+            return BadRequest(new { error = "Selected Quran teacher was not found." });
+        var newProfile = await db.AlimProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == request.NewTeacherId);
+        if (newProfile is not null && !newProfile.IsAvailable)
+            return Conflict(new { error = "This teacher is currently not available. Please choose another teacher." });
+        var days = await db.QuranEnrollmentScheduleDays.AsNoTracking()
+            .Where(x => x.EnrollmentId == enrollment.Id)
+            .Select(x => new QuranScheduleDayDto { DayOfWeek = x.DayOfWeek, ScheduleTime = x.ScheduleTime.HasValue ? x.ScheduleTime.Value.ToString("HH:mm") : null })
+            .ToListAsync();
+        if (newProfile?.WeekendOff == true && days.Any(day => day.DayOfWeek is 0 or 6))
+            return BadRequest(new { error = "This teacher is off on weekends. Change the class schedule first." });
+        if (await db.QuranEnrollments.AnyAsync(x => x.Id != enrollment.Id && x.StudentId == request.ParentId
+                && x.TeacherId == request.NewTeacherId && x.ChildId == enrollment.ChildId
+                && (x.Status == "pending" || x.Status == "accepted")))
+            return Conflict(new { error = "This child already has a class or request with the selected teacher." });
+        if (await HasScheduleConflict(request.NewTeacherId, enrollment.Id, days))
+            return Conflict(new { error = "This class time overlaps another class of the selected teacher. Change the schedule first." });
+        enrollment.TeacherId = request.NewTeacherId;
+        enrollment.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        var teacherName = await db.Users.Where(x => x.Id == request.NewTeacherId).Select(x => x.FullName).FirstOrDefaultAsync();
+        return Ok(new { enrollmentId = enrollment.Id, teacherId = enrollment.TeacherId, teacherName });
+    }
+
+    // Parent class schedule (din + time) edit karta hai.
+    [HttpPatch("enrollments/{id:int}/schedule")]
+    public async Task<IActionResult> UpdateSchedule(int id, QuranScheduleUpdateRequest request)
+    {
+        var enrollment = await db.QuranEnrollments.FirstOrDefaultAsync(
+            x => x.Id == id && x.StudentId == request.ParentId && x.IsActive && x.Status == "accepted");
+        if (enrollment is null) return NotFound(new { error = "Accepted Quran enrollment not found." });
+        var days = (request.ScheduleDays ?? [])
+            .Where(x => x.DayOfWeek <= 6)
+            .GroupBy(x => x.DayOfWeek).Select(x => x.Last())
+            .OrderBy(x => x.DayOfWeek).ToList();
+        if (days.Count == 0 || days.Count != (request.ScheduleDays?.Count ?? 0))
+            return BadRequest(new { error = "Choose one or more valid class days." });
+        foreach (var day in days)
+        {
+            if (!string.IsNullOrWhiteSpace(day.ScheduleTime) && !TimeOnly.TryParse(day.ScheduleTime, out _))
+                return BadRequest(new { error = "A class time is invalid." });
+        }
+        var teacherProfile = await db.AlimProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == enrollment.TeacherId);
+        if (teacherProfile?.WeekendOff == true && days.Any(day => day.DayOfWeek is 0 or 6))
+            return BadRequest(new { error = "This teacher is off on weekends. Choose a weekday class." });
+        if (await HasScheduleConflict(enrollment.TeacherId, enrollment.Id, days))
+            return Conflict(new { error = "This schedule overlaps another Quran class or a booked service." });
+        var existingDays = await db.QuranEnrollmentScheduleDays.Where(x => x.EnrollmentId == enrollment.Id).ToListAsync();
+        db.QuranEnrollmentScheduleDays.RemoveRange(existingDays);
+        db.QuranEnrollmentScheduleDays.AddRange(days.Select(x => new QuranEnrollmentScheduleDay
+        {
+            EnrollmentId = enrollment.Id, DayOfWeek = x.DayOfWeek,
+            ScheduleTime = TimeOnly.TryParse(x.ScheduleTime, out var time) ? time : null
+        }));
+        var firstDay = days[0];
+        enrollment.ScheduleDay = firstDay.DayOfWeek;
+        enrollment.ScheduleTime = TimeOnly.TryParse(firstDay.ScheduleTime, out var firstTime) ? firstTime : null;
+        enrollment.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        return Ok(new { enrollmentId = enrollment.Id, scheduleDays = days });
+    }
+
     [HttpPost("schedule-change-requests")]
     public async Task<IActionResult> RequestScheduleChange([FromQuery] int studentId, QuranScheduleChangeRequestDto request)
     {
@@ -865,6 +950,11 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
 
         var scheduleDays = request.ScheduleDays?.Distinct().Order().ToList() ?? (request.ScheduleDay.HasValue ? [request.ScheduleDay.Value] : []);
         if (scheduleDays.Count == 0 || scheduleDays.Any(day => day > 6)) return BadRequest(new { error = "Select at least one valid class day." });
+        var teacherProfile = await db.AlimProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == request.TeacherId);
+        if (teacherProfile is not null && !teacherProfile.IsAvailable)
+            return Conflict(new { error = "This teacher is currently not available. Please choose another teacher." });
+        if (teacherProfile?.WeekendOff == true && scheduleDays.Any(day => day is 0 or 6))
+            return BadRequest(new { error = "This teacher is off on weekends. Choose a weekday class." });
         TimeOnly? scheduleTime = TimeOnly.TryParse(request.ScheduleTime, out var parsedScheduleTime) ? parsedScheduleTime : null;
         if (request.ScheduleTime is not null && scheduleTime is null) return BadRequest(new { error = "Schedule time is invalid." });
         if (enrollment is null)

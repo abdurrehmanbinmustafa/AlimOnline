@@ -615,7 +615,21 @@ public class ServiceRequestsController(AlimNextDbContext db, IConfiguration conf
     private async Task<bool> IsScheduleUnavailable(int alimId, DateTime start, int durationMinutes, int? ignoredRequestId = null)
     {
         var end = start.AddMinutes(durationMinutes);
-        var bufferMinutes = await db.AlimProfiles.AsNoTracking().Where(x => x.UserId == alimId).Select(x => (int?)x.BookingBufferMinutes).FirstOrDefaultAsync() ?? 0;
+        var alimProfile = await db.AlimProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == alimId);
+        // Alim ne profile mein not available kiya ho to booking nahi.
+        if (alimProfile is not null && !alimProfile.IsAvailable) return true;
+        // Weekend off: Saturday/Sunday booking nahi hogi.
+        if (alimProfile?.WeekendOff == true && start.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) return true;
+        // Next-week date slots us date par weekly template ko override
+        // karte hain: date slots hon aur time un mein na ho to unavailable.
+        var dateSlotsThatDay = await db.AlimAvailability.AsNoTracking()
+            .Where(x => x.AlimUserId == alimId && !x.IsRecurring && !x.IsBooked &&
+                x.StartDateTime.HasValue && x.EndDateTime.HasValue &&
+                x.StartDateTime.Value.Date == start.Date)
+            .Select(x => new { x.StartDateTime, x.EndDateTime }).ToListAsync();
+        if (dateSlotsThatDay.Count > 0 &&
+            !dateSlotsThatDay.Any(x => x.StartDateTime!.Value <= start && x.EndDateTime!.Value >= end)) return true;
+        var bufferMinutes = alimProfile?.BookingBufferMinutes ?? 0;
         var blocks = await db.AlimAvailability.AsNoTracking().Where(x => x.AlimUserId == alimId && !x.IsRecurring && x.IsBooked && x.StartDateTime.HasValue && x.EndDateTime.HasValue && x.StartDateTime < end && x.EndDateTime > start).AnyAsync();
         if (blocks) return true;
         var weekday = (byte)start.DayOfWeek;

@@ -143,6 +143,9 @@ CREATE TABLE dbo.alim_profiles
     isha_time TIME NULL,
     isha_end_time TIME NULL,
 
+    is_available BIT NOT NULL CONSTRAINT DF_alim_profiles_is_available DEFAULT (1),
+    weekend_off BIT NOT NULL CONSTRAINT DF_alim_profiles_weekend_off DEFAULT (0),
+
     rating_avg DECIMAL(3,2) NOT NULL
         CONSTRAINT DF_alim_profiles_rating_avg DEFAULT (0),
 

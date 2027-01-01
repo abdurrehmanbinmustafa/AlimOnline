@@ -31,9 +31,7 @@ public class AlimAvailabilityController(AlimNextDbContext db, IConfiguration con
             .Select(x => new { alimId = x.Enrollment!.TeacherId, x.DayOfWeek, x.ScheduleTime })
             .ToListAsync();
         var prayerTimesEnabled = configuration.GetValue<bool>("Features:PrayerTimesEnabled");
-        var prayerProfiles = prayerTimesEnabled
-            ? await db.AlimProfiles.AsNoTracking().Where(x => alimIds.Contains(x.UserId)).ToDictionaryAsync(x => x.UserId)
-            : new Dictionary<int, AlimProfile>();
+        var prayerProfiles = await db.AlimProfiles.AsNoTracking().Where(x => alimIds.Contains(x.UserId)).ToDictionaryAsync(x => x.UserId);
         var bookedAppointments = await db.Appointments.AsNoTracking()
             .Where(x => alimIds.Contains(x.ServiceRequest!.AlimId!.Value) && (x.Status == "scheduled" || x.Status == "in_progress") && x.ScheduledAt < horizon)
             .Select(x => new { alimId = x.ServiceRequest!.AlimId!.Value, x.ScheduledAt, duration = x.DurationMinutes ?? x.ServiceRequest.Service!.DurationMinutes ?? 60 })
@@ -57,9 +55,12 @@ public class AlimAvailabilityController(AlimNextDbContext db, IConfiguration con
             var slotDay = slot.IsRecurring
                 ? (slot.Weekday.HasValue ? (DayOfWeek)slot.Weekday.Value : (DayOfWeek?)null)
                 : slot.StartDateTime?.DayOfWeek;
-            var prayerTimes = prayerTimesEnabled && prayerProfiles.TryGetValue(slot.AlimUserId, out var profile)
+            prayerProfiles.TryGetValue(slot.AlimUserId, out var profile);
+            var prayerTimes = prayerTimesEnabled && profile is not null
                 ? PrayerTimes(profile).Where(prayer => prayer.Name != "Jummah" || slotDay == DayOfWeek.Friday).ToList()
                 : [];
+            var weekendBlocked = profile?.WeekendOff == true &&
+                slotDay is DayOfWeek.Saturday or DayOfWeek.Sunday;
             var slotStart = slot.IsRecurring ? slot.StartTime : slot.StartDateTime.HasValue ? TimeOnly.FromDateTime(slot.StartDateTime.Value) : null;
             var slotEnd = slot.IsRecurring ? slot.EndTime : slot.EndDateTime.HasValue ? TimeOnly.FromDateTime(slot.EndDateTime.Value) : null;
             var prayerConflict = slotStart.HasValue && slotEnd.HasValue
@@ -73,8 +74,8 @@ public class AlimAvailabilityController(AlimNextDbContext db, IConfiguration con
             {
                 slot.Id, slot.AlimUserId, slot.IsRecurring, slot.Weekday, slot.StartTime, slot.EndTime,
                 slot.StartDateTime, slot.EndDateTime, slot.CreatedAt,
-                isBooked = slot.IsBooked || classConflict || serviceConflict || prayerConflict is not null,
-                busyReason = prayerConflict is not null ? $"{prayerConflict} prayer" : classConflict ? "Quran class" : serviceConflict ? "Service booking" : slot.IsBooked ? slot.BlockReason ?? "Booked" : null,
+                isBooked = slot.IsBooked || classConflict || serviceConflict || prayerConflict is not null || weekendBlocked,
+                busyReason = weekendBlocked ? "Weekend off" : prayerConflict is not null ? $"{prayerConflict} prayer" : classConflict ? "Quran class" : serviceConflict ? "Service booking" : slot.IsBooked ? slot.BlockReason ?? "Booked" : null,
                 blockReason = slot.BlockReason
             };
         }));
@@ -125,6 +126,27 @@ public class AlimAvailabilityController(AlimNextDbContext db, IConfiguration con
         }
 
         var weekday = request.Weekday ?? (byte)request.DayOfWeek;
+        var alimProfile = await db.AlimProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == alimUserId);
+        var isDateSlot = request.StartDateTime.HasValue && request.EndDateTime.HasValue;
+        if (isDateSlot)
+        {
+            // Next-week date-specific slot.
+            if (request.EndDateTime!.Value <= request.StartDateTime!.Value ||
+                request.EndDateTime.Value - request.StartDateTime.Value > TimeSpan.FromDays(1))
+                return BadRequest(new { error = "Choose a valid date slot ending after it starts." });
+            if (alimProfile?.WeekendOff == true &&
+                request.StartDateTime.Value.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+                return BadRequest(new { error = "Weekend is off. Saturday and Sunday slots cannot be saved." });
+            var duplicateDateSlot = await db.AlimAvailability.AnyAsync(x =>
+                x.AlimUserId == alimUserId && !x.IsRecurring && !x.IsBooked &&
+                x.StartDateTime == request.StartDateTime && x.EndDateTime == request.EndDateTime);
+            if (duplicateDateSlot)
+                return Conflict(new { error = "This availability slot is already saved." });
+        }
+        else if (alimProfile?.WeekendOff == true && weekday is 0 or 6)
+        {
+            return BadRequest(new { error = "Weekend is off. Saturday and Sunday slots cannot be saved." });
+        }
         var duplicate = await db.AlimAvailability.AnyAsync(x =>
             x.AlimUserId == alimUserId && x.IsRecurring && x.Weekday == weekday &&
             x.StartTime == startTime && x.EndTime == endTime);
