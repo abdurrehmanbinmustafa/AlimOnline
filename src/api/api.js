@@ -1,5 +1,6 @@
 import { NativeModules, Platform } from 'react-native';
 import { TOTAL_RUKUS, juzForRuku, rukuAyahRange } from '../utils/quranRuku';
+import { alimTitle, normalizeGender } from '../utils/gender';
 
 // AlimOnline common backend (AlimNext.Api, backend/api/AlimNext.Api).
 // Runs on port 5233. Auth is a cookie session
@@ -152,6 +153,7 @@ function normalizeUser(u) {
     userId: u.userId ?? u.id,
     id: u.id ?? u.userId,
     phoneNumber: u.phoneNumber ?? u.phone ?? null,
+    gender: normalizeGender(u.gender) || null,
     role: u.role ? u.role.charAt(0).toUpperCase() + u.role.slice(1).toLowerCase() : u.role,
   };
 }
@@ -164,6 +166,8 @@ function normalizeAlimCard(a) {
     userId: a.userId ?? a.id ?? a.alimId,
     fullName: a.name || a.fullName,
     name: a.name || a.fullName,
+    gender: normalizeGender(a.gender) || null,
+    title: a.title || alimTitle(a.gender),
     rating: a.rating ?? 0,
     reviewCount: a.reviews ?? a.reviewCount ?? 0,
     distanceKm: a.distanceKm ?? null,
@@ -224,6 +228,7 @@ export const authApi = {
   },
   register: async (data) => request('/api/auth/register', 'POST', {
     ...data,
+    gender: normalizeGender(data.gender) || undefined,
     role: String(data.role || 'customer').toLowerCase(),
   }),
   logout: async () => request('/api/auth/logout', 'POST'),
@@ -235,6 +240,8 @@ export const authApi = {
       const card = normalizeAlimCard(await request(`/api/alims/${userId}`));
       return {
         ...user,
+        gender: user.gender || card.gender || null,
+        title: card.title || alimTitle(user.gender || card.gender),
         alimId: userId,
         qualification: card.qualification,
         bio: card.bio,
@@ -254,7 +261,10 @@ export const authApi = {
     }
   },
   updateProfile: async (userId, updateData) => {
-    await request(`/api/users/${userId}`, 'PUT', updateData);
+    await request(`/api/users/${userId}`, 'PUT', {
+      ...updateData,
+      gender: normalizeGender(updateData?.gender) || undefined,
+    });
     return authApi.getProfile(userId);
   },
   updateAlimProfile: async (userId, updateData) => {
@@ -262,6 +272,7 @@ export const authApi = {
     await request(`/api/users/${userId}`, 'PUT', {
       fullName: d.fullName, email: d.email, phoneNumber: d.phoneNumber ?? d.phone,
       city: d.city, fiqh: d.selectedFiqh ?? d.fiqh, age: d.age,
+      gender: normalizeGender(d.gender) || undefined,
     });
     const pt = d.prayerTimes || {};
     const prayer = (key) => pt[key]?.start || pt[key]?.from || null;
@@ -279,6 +290,7 @@ export const authApi = {
       longitude: d.longitude,
       searchRadiusKm: d.serviceRadius ?? d.searchRadiusKm,
       fiqh: d.selectedFiqh ?? d.fiqh,
+      gender: normalizeGender(d.gender) || undefined,
       services: serviceNames.length ? serviceNames : undefined,
       fajrTime: prayer('fajr'), fajrEndTime: prayerEnd('fajr'),
       dhuhrTime: prayer('zuhr'), dhuhrEndTime: prayerEnd('zuhr'),
@@ -383,6 +395,7 @@ export const appointmentsApi = {
       longitude: customerLongitude,
       customerId,
       fiqh: options.fiqh,
+      gender: normalizeGender(options.gender) || undefined,
       requestDate: options.date,
       requestTime: options.time,
       includeOutOfRange: outOfRangeOnly ? true : undefined,

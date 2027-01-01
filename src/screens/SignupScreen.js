@@ -22,13 +22,14 @@ const SignupScreen = ({navigation}) => {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [city, setCity] = useState('');
   const [selectedFiqh, setSelectedFiqh] = useState('');
+  const [selectedGender, setSelectedGender] = useState('');
 
   const fiqhOptions = ['Hanafi', 'Shafi', 'Maliki', 'Hanbali'];
   const [loading, setLoading] = useState(false);
   const {register} = useContext(AuthContext);
 
   const handleSignup = async () => {
-    if (!fullName || !email || !password || !phoneNumber || !city || !selectedFiqh) {
+    if (!fullName || !email || !password || !phoneNumber || !city || !selectedFiqh || !selectedGender) {
       Alert.alert('Error', 'Please fill all fields');
       return;
     }
@@ -55,6 +56,7 @@ const SignupScreen = ({navigation}) => {
         city: city.trim(),
         role: selectedRole,
         fiqh: selectedFiqh,
+        gender: selectedGender,
       });
       Alert.alert('Success', 'Account created successfully!', [
         {text: 'OK', onPress: () => navigation.navigate('Login')},
@@ -160,6 +162,28 @@ const SignupScreen = ({navigation}) => {
             autoComplete="postal-address-locality"
             returnKeyType="done"
           />
+
+          {/* Select Gender */}
+          <View style={styles.sectionContainer}>
+            <Text style={styles.sectionTitle}>Gender</Text>
+            <Text style={styles.fiqhSubtitle}>
+              {selectedRole === 'Alim'
+                ? 'Female Alim profile Aalima ke naam se show hogi'
+                : 'Select Male or Female'}
+            </Text>
+            <View style={styles.roleContainer}>
+              {['Male', 'Female'].map(option => (
+                <Chip
+                  key={option}
+                  label={option}
+                  selected={selectedGender === option}
+                  onPress={() => setSelectedGender(option)}
+                  style={styles.roleChip}
+                  accessibilityLabel={`Gender ${option}`}
+                />
+              ))}
+            </View>
+          </View>
 
           {/* Select Fiqh */}
           <View style={styles.sectionContainer}>

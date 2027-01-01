@@ -32,6 +32,7 @@ import {
 } from '../../api/api';
 import { resolveServiceId } from '../../utils/serviceMapping';
 import { prayerAtTime, to24HourTime } from '../../utils/prayerTimeRanges';
+import { alimTitle, matchesGenderFilter, normalizeGender } from '../../utils/gender';
 
 const calculateDistanceKm = (
   firstLatitude,
@@ -104,6 +105,8 @@ const transformAlim = (
     bio: `Qualified ${alim.fiqh || 'Islamic'} scholar`,
     specialization: alim.fiqh || 'Islamic Studies',
     fiqh: alim.fiqh || null,
+    gender: normalizeGender(alim.gender) || null,
+    title: alim.title || alimTitle(alim.gender),
     isAvailable: alim.isAvailable,
     serviceRadius: alim.serviceRadius || 5,
     qualification: alim.qualification || 'Scholar',
@@ -131,6 +134,7 @@ const Step4_NearbyAalims = ({ navigation, route }) => {
   const [radiusFilter, setRadiusFilter] = useState(50); // km, null = All
   const [showRadiusPicker, setShowRadiusPicker] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [genderFilter, setGenderFilter] = useState('All'); // All | Male | Female (Aalima)
   const [profileAlim, setProfileAlim] = useState(null);
 
   const fetchNearbyAlims = useCallback(async () => {
@@ -279,10 +283,13 @@ const Step4_NearbyAalims = ({ navigation, route }) => {
             alim.fiqh.toLowerCase() === String(fiqh).toLowerCase(),
         )
       : source;
+    const genderFiltered = fiqhFiltered.filter(alim =>
+      matchesGenderFilter(alim.gender, genderFilter),
+    );
     let sorted =
       radiusFilter === null
-        ? [...fiqhFiltered]
-        : fiqhFiltered.filter(
+        ? [...genderFiltered]
+        : genderFiltered.filter(
             alim =>
               alim.distance !== null &&
               alim.distance !== undefined &&
@@ -376,6 +383,10 @@ const Step4_NearbyAalims = ({ navigation, route }) => {
 
         <View style={styles.cardDetails}>
           <Text style={styles.name}>{item.name}</Text>
+          <Text style={styles.meta}>
+            {item.title || alimTitle(item.gender)}
+            {item.gender ? ` · ${item.gender}` : ''}
+          </Text>
           <View style={styles.badgeRow}>
             <View style={styles.distanceBadge}>
               <Text style={styles.distanceBadgeText}>📍 {item.distanceText}</Text>
@@ -593,6 +604,41 @@ const Step4_NearbyAalims = ({ navigation, route }) => {
         </View>
       )}
 
+      {/* GENDER FILTER: bachche ke liye Aalima dhoondna */}
+      <View style={styles.sortRow}>
+        <Text style={styles.sortLabel}>Teacher:</Text>
+        <View style={styles.sortBtns}>
+          {[
+            { value: 'All', label: 'All' },
+            { value: 'Male', label: 'Alim (Male)' },
+            { value: 'Female', label: 'Aalima (Female)' },
+          ].map(option => (
+            <TouchableOpacity
+              key={option.value}
+              style={[styles.btn, genderFilter === option.value && styles.activeBtn]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: genderFilter === option.value }}
+              onPress={() => {
+                setGenderFilter(option.value);
+                setSelectedAlim(current =>
+                  current && matchesGenderFilter(current.gender, option.value)
+                    ? current
+                    : null,
+                );
+              }}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  genderFilter === option.value && styles.activeText,
+                ]}>
+                {option.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
       {/* LIST */}
       <FlatList
         data={sortedAlims}
@@ -718,6 +764,10 @@ const Step4_NearbyAalims = ({ navigation, route }) => {
                   </View>
 
                   <Text style={styles.profileName}>{profileAlim.name}</Text>
+                  <Text style={styles.profileArea}>
+                    {profileAlim.title || alimTitle(profileAlim.gender)}
+                    {profileAlim.gender ? ` · ${profileAlim.gender}` : ''}
+                  </Text>
                   <Text style={styles.profileArea}>{profileAlim.area}</Text>
                   <View style={styles.badgeRowCenter}>
                     <View style={styles.ratingBadge}>

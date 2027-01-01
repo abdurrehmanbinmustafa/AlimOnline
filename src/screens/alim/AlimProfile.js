@@ -61,6 +61,11 @@ const defaultSelectedServices = {
 };
 
 const fiqhOptions = ['Hanafi', 'Shafi', 'Maliki', 'Hanbali'];
+const genderOptions = ['Male', 'Female'];
+const normalizeGender = (value) =>
+  genderOptions.find(
+    (option) => option.toLowerCase() === String(value || '').trim().toLowerCase(),
+  ) || '';
 
 const normalizeFiqh = (value) =>
   fiqhOptions.find(
@@ -104,6 +109,7 @@ const ProfileScreen = ({ navigation }) => {
     qualification: '',
     serviceRadius: 5,
     selectedFiqh: 'Hanafi',
+    gender: '',
     latitude: null,
     longitude: null,
     selectedServices: defaultSelectedServices,
@@ -156,6 +162,7 @@ const ProfileScreen = ({ navigation }) => {
           qualification: user.qualification || '',
           serviceRadius: normalizeServiceRadius(user.serviceRadius),
           selectedFiqh: normalizeFiqh(user.fiqh),
+          gender: normalizeGender(user.gender),
           latitude: hasSavedLocation ? userLatitude : null,
           longitude: hasSavedLocation ? userLongitude : null,
           selectedServices: getSelectedServices(
@@ -448,6 +455,7 @@ const ProfileScreen = ({ navigation }) => {
           qualification: user.qualification || '',
           serviceRadius: normalizeServiceRadius(user.serviceRadius),
           selectedFiqh: normalizeFiqh(user.fiqh),
+          gender: normalizeGender(user.gender),
           latitude: hasSavedLocation ? savedLatitude : null,
           longitude: hasSavedLocation ? savedLongitude : null,
           selectedServices: getSelectedServices(
@@ -485,6 +493,10 @@ const ProfileScreen = ({ navigation }) => {
     }
     if (!fiqhOptions.includes(profile.selectedFiqh)) {
       Alert.alert('Fiqh required', 'Select your fiqh.');
+      return;
+    }
+    if (!genderOptions.includes(profile.gender)) {
+      Alert.alert('Gender required', 'Select Male or Female. Female profile Aalima ke naam se show hogi.');
       return;
     }
     if (!profile.city.trim()) {
@@ -538,6 +550,7 @@ const ProfileScreen = ({ navigation }) => {
         profilePicture: user?.profileImageUrl || '',
         qualification: profile.qualification.trim(),
         selectedFiqh: profile.selectedFiqh,
+        gender: profile.gender,
         serviceRadius,
         latitude: profile.latitude,
         longitude: profile.longitude,
@@ -608,7 +621,10 @@ const ProfileScreen = ({ navigation }) => {
             <Text style={styles.name}>{profile.fullName}</Text>
             <Text style={styles.email}>{profile.email}</Text>
             <View style={styles.alimBadge}>
-              <Text style={styles.alimBadgeText}>Alim</Text>
+              <Text style={styles.alimBadgeText}>
+                {profile.gender === 'Female' ? 'Aalima' : 'Alim'}
+                {profile.gender ? ` · ${profile.gender}` : ''}
+              </Text>
             </View>
           </View>
 
@@ -710,6 +726,40 @@ const ProfileScreen = ({ navigation }) => {
                   <Text style={styles.value}>{profile.qualification}</Text>
                 )}
               </View>
+            </View>
+          </View>
+
+          {/* Gender: Female = Aalima */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Gender</Text>
+            <Text style={styles.sectionNote}>
+              Female select karne par aapki profile Aalima ke naam se show hogi, taake bachche ke liye female teacher dhoondne wale parents aapko paa sakein.
+            </Text>
+            <View style={styles.optionsGrid}>
+              {genderOptions.map(option => (
+                <TouchableOpacity
+                  key={option}
+                  style={[
+                    styles.optionButton,
+                    profile.gender === option && styles.optionSelected,
+                  ]}
+                  onPress={() =>
+                    isEditing && setProfile(current => ({ ...current, gender: option }))
+                  }
+                  disabled={!isEditing}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: profile.gender === option }}
+                >
+                  <Text
+                    style={[
+                      styles.optionText,
+                      profile.gender === option && styles.optionTextSelected,
+                    ]}
+                  >
+                    {option} {profile.gender === option && '✓'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
             </View>
           </View>
 

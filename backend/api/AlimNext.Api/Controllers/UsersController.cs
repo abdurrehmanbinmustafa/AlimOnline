@@ -51,7 +51,7 @@ public class UsersController(AlimNextDbContext db) : ControllerBase
         return Ok(new
         {
             exportedAtUtc = DateTime.UtcNow,
-            profile = new { user.Id, user.Role, user.FullName, user.Email, user.Phone, user.Age, user.City, user.Fiqh, user.CreatedAt, user.UpdatedAt },
+            profile = new { user.Id, user.Role, user.FullName, user.Email, user.Phone, user.Age, user.Gender, user.City, user.Fiqh, user.CreatedAt, user.UpdatedAt },
             serviceRequests = requests,
             appointments,
             reviews,
@@ -93,6 +93,8 @@ public class UsersController(AlimNextDbContext db) : ControllerBase
             phoneNumber = user.Phone,
             avatarUrl = user.AvatarUrl,
             age = user.Age,
+            gender = user.Gender,
+            title = user.Role == "alim" ? (user.Gender == "Female" ? "Aalima" : "Alim") : null,
             city = user.City,
             fiqh = user.Fiqh,
             showPhoneToCustomers = user.ShowPhoneToCustomers,
@@ -122,6 +124,8 @@ public class UsersController(AlimNextDbContext db) : ControllerBase
         var requestedPhone = request.PhoneNumber ?? request.Phone;
         if (!IsValidPhone(requestedPhone))
             return BadRequest(new { error = "Enter a valid phone number with 7 to 15 digits." });
+        if (!GenderNormalizer.TryNormalize(request.Gender, out var gender))
+            return BadRequest(new { error = "Select Male or Female for gender." });
         if (request.AvatarUrl?.Length > 3_000_000)
         {
             return BadRequest(new { error = "Profile photo must be 2 MB or smaller." });
@@ -145,6 +149,7 @@ public class UsersController(AlimNextDbContext db) : ControllerBase
             user.AvatarUrl = string.IsNullOrWhiteSpace(request.AvatarUrl) ? null : request.AvatarUrl;
         }
         user.Age = request.Age ?? user.Age;
+        if (gender is not null) user.Gender = gender;
         user.City = request.City ?? user.City;
         user.Fiqh = request.Fiqh ?? user.Fiqh;
         if (request.ShowPhoneToCustomers.HasValue) user.ShowPhoneToCustomers = request.ShowPhoneToCustomers.Value;
@@ -172,7 +177,7 @@ public class UsersController(AlimNextDbContext db) : ControllerBase
         user.IsActive = false;
         user.FullName = "Deleted account";
         user.Email = $"deleted-{user.Id}-{Guid.NewGuid():N}@deleted.invalid";
-        user.Phone = null; user.AvatarUrl = null; user.Age = null; user.City = null; user.Fiqh = null; user.UpdatedAt = DateTime.UtcNow;
+        user.Phone = null; user.AvatarUrl = null; user.Age = null; user.Gender = null; user.City = null; user.Fiqh = null; user.UpdatedAt = DateTime.UtcNow;
         if (user.AlimProfile is { } profile)
         {
             profile.Bio = null; profile.Qualification = null; profile.Area = null; profile.Latitude = null; profile.Longitude = null; profile.UpdatedAt = DateTime.UtcNow;

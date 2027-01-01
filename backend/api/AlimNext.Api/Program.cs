@@ -130,6 +130,7 @@ static async Task EnsureCoreServicesAsync(WebApplication app)
         IF COL_LENGTH('dbo.users', 'reminder_24_hours_before') IS NULL ALTER TABLE dbo.users ADD reminder_24_hours_before BIT NOT NULL CONSTRAINT DF_users_reminder_24h DEFAULT (1);
         IF COL_LENGTH('dbo.users', 'reminder_1_hour_before') IS NULL ALTER TABLE dbo.users ADD reminder_1_hour_before BIT NOT NULL CONSTRAINT DF_users_reminder_1h DEFAULT (1);
         IF OBJECT_ID(N'dbo.quran_enrollments', N'U') IS NOT NULL AND COL_LENGTH('dbo.quran_enrollments', 'student_name') IS NULL ALTER TABLE dbo.quran_enrollments ADD student_name NVARCHAR(200) NULL;
+        IF COL_LENGTH('dbo.users', 'gender') IS NULL ALTER TABLE dbo.users ADD gender NVARCHAR(20) NULL;
         IF COL_LENGTH('dbo.users', 'referral_code') IS NULL ALTER TABLE dbo.users ADD referral_code NVARCHAR(32) NULL;
         IF COL_LENGTH('dbo.users', 'referred_by_user_id') IS NULL ALTER TABLE dbo.users ADD referred_by_user_id INT NULL;
         IF COL_LENGTH('dbo.quran_enrollments', 'guardian_name') IS NULL ALTER TABLE dbo.quran_enrollments ADD guardian_name NVARCHAR(200) NULL;

@@ -41,6 +41,8 @@ public class AuthController(AlimNextDbContext db, ILogger<AuthController> logger
             {
                 return BadRequest(new { error = "Unsupported account role." });
             }
+            if (!GenderNormalizer.TryNormalize(request.Gender, out var gender))
+                return BadRequest(new { error = "Select Male or Female for gender." });
             var exists = await db.Users.AnyAsync(x => x.Email.ToLower() == email);
             if (exists)
             {
@@ -58,6 +60,7 @@ public class AuthController(AlimNextDbContext db, ILogger<AuthController> logger
                 PasswordHash = PasswordHasherService.HashPassword(new User(), request.Password),
                 Phone = phone?.Trim(),
                 Age = request.Age,
+                Gender = gender,
                 City = request.City,
                 Fiqh = request.Fiqh,
                 ReferredByUserId = await ResolveReferrer(request.ReferralCode),
@@ -248,6 +251,7 @@ public class AuthController(AlimNextDbContext db, ILogger<AuthController> logger
         Email = user.Email,
         PhoneNumber = user.Phone,
         Age = user.Age,
+        Gender = user.Gender,
         City = user.City,
         Fiqh = user.Fiqh,
         ReferralCode = user.ReferralCode

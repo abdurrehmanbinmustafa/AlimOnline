@@ -31,6 +31,7 @@ const ProfileScreen = ({ navigation }) => {
   const { user, updateProfile, logout } = useContext(AuthContext);
   const [isEditing, setIsEditing] = useState(false);
   const [selectedFiqh, setSelectedFiqh] = useState('Hanafi');
+  const [selectedGender, setSelectedGender] = useState('');
   const [userData, setUserData] = useState({
     name: user?.fullName || '',
     email: user?.email || '',
@@ -54,6 +55,7 @@ const ProfileScreen = ({ navigation }) => {
         setUserData(nextData);
         setTempData(nextData);
         setSelectedFiqh(user.fiqh || 'Hanafi');
+        setSelectedGender(user.gender || '');
       }
       return () => {};
     }, [user]),
@@ -66,6 +68,7 @@ const ProfileScreen = ({ navigation }) => {
         phoneNumber: tempData.phone,
         city: tempData.city,
         fiqh: selectedFiqh,
+        gender: selectedGender || undefined,
         profileImageUrl: user?.profileImageUrl || '',
       });
       setUserData({
@@ -84,6 +87,8 @@ const ProfileScreen = ({ navigation }) => {
   const handleCancel = () => {
     setIsEditing(false);
     setTempData(userData);
+    setSelectedGender(user?.gender || '');
+    setSelectedFiqh(user?.fiqh || 'Hanafi');
   };
 
   const handleLogout = () => {
@@ -167,6 +172,11 @@ const ProfileScreen = ({ navigation }) => {
             <View style={styles.fiqhBadge}>
               <Text style={styles.fiqhBadgeText}>{selectedFiqh} fiqh</Text>
             </View>
+            {selectedGender ? (
+              <View style={styles.fiqhBadge}>
+                <Text style={styles.fiqhBadgeText}>{selectedGender}</Text>
+              </View>
+            ) : null}
           </View>
 
           {/* FORM */}
@@ -231,6 +241,45 @@ const ProfileScreen = ({ navigation }) => {
               <View style={styles.input}>
                 <Text style={styles.fieldValue}>{userData.city}</Text>
               </View>
+            )}
+          </View>
+
+          {/* GENDER */}
+          <View style={styles.formCard}>
+            <Text style={styles.label}>Gender</Text>
+            <View style={styles.fiqhGrid}>
+              {['Male', 'Female'].map(item => (
+                <TouchableOpacity
+                  key={item}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: selectedGender === item }}
+                  disabled={!isEditing}
+                  onPress={() => setSelectedGender(item)}
+                  style={[
+                    styles.fiqhBtn,
+                    selectedGender === item && styles.activeFiqh,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.fiqhText,
+                      selectedGender === item && styles.activeFiqhText,
+                    ]}
+                  >
+                    {item}
+                  </Text>
+                  <View
+                    style={[
+                      styles.checkCircle,
+                      selectedGender === item && styles.checkCircleSelected,
+                    ]}>
+                    {selectedGender === item && <Text style={styles.check}>✓</Text>}
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+            {!selectedGender && (
+              <Text style={styles.fieldValue}>Edit karke gender select karein</Text>
             )}
           </View>
 

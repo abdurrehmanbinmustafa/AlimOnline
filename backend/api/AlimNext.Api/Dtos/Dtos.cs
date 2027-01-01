@@ -10,6 +10,7 @@ public class RegisterRequest
     public string? PhoneNumber { get; set; }
     public string? Phone { get; set; }
     public int? Age { get; set; }
+    public string? Gender { get; set; }
     public string? City { get; set; }
     public string? Fiqh { get; set; }
     public string? ReferralCode { get; set; }
@@ -52,6 +53,7 @@ public class SessionUserDto
     public string Email { get; set; } = string.Empty;
     public string? PhoneNumber { get; set; }
     public int? Age { get; set; }
+    public string? Gender { get; set; }
     public string? City { get; set; }
     public string? Fiqh { get; set; }
     public string? ReferralCode { get; set; }
@@ -181,6 +183,7 @@ public class AlimProfileUpsertRequest
     public string? AvailableTime { get; set; }
     public string? Qualification { get; set; }
     public string? Fiqh { get; set; }
+    public string? Gender { get; set; }
     public List<string>? Services { get; set; }
     public Dictionary<string, decimal?>? ServicePrices { get; set; }
     public string? FajrTime { get; set; }
@@ -237,6 +240,7 @@ public class ProfileUpdateRequest
     public string? Phone { get; set; }
     public string? AvatarUrl { get; set; }
     public int? Age { get; set; }
+    public string? Gender { get; set; }
     public string? City { get; set; }
     public string? Fiqh { get; set; }
     public bool? ShowPhoneToCustomers { get; set; }
@@ -275,6 +279,9 @@ public class AlimCardDto
     public bool TrustedReviewer { get; set; }
     public string Time { get; set; } = string.Empty;
     public string Area { get; set; } = string.Empty;
+    public string? Gender { get; set; }
+    // Female Alim = Aalima, warna Alim.
+    public string Title { get; set; } = "Alim";
     public string Fiqh { get; set; } = string.Empty;
     public string Experience { get; set; } = string.Empty;
     public int? ExperienceYears { get; set; }

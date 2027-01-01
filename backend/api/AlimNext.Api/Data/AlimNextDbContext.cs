@@ -55,6 +55,7 @@ public class AlimNextDbContext(DbContextOptions<AlimNextDbContext> options) : Db
             entity.Property(x => x.Phone).HasColumnName("phone").HasMaxLength(30);
             entity.Property(x => x.AvatarUrl).HasColumnName("avatar_url");
             entity.Property(x => x.Age).HasColumnName("age");
+            entity.Property(x => x.Gender).HasColumnName("gender").HasMaxLength(20);
             entity.Property(x => x.City).HasColumnName("city").HasMaxLength(100);
             entity.Property(x => x.Fiqh).HasColumnName("fiqh").HasMaxLength(50);
             entity.Property(x => x.ReferredByUserId).HasColumnName("referred_by_user_id");

@@ -1,3 +1,5 @@
+IF COL_LENGTH(N'dbo.users', N'gender') IS NULL
+    ALTER TABLE dbo.users ADD gender NVARCHAR(20) NULL;
 USE [alimNext];
 GO
 

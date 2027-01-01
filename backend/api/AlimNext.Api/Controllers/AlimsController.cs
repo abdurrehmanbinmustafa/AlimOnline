@@ -2,6 +2,7 @@
 using AlimNext.Api.Data;
 using AlimNext.Api.Dtos;
 using AlimNext.Api.Models;
+using AlimNext.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,6 +18,7 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
         [FromQuery] string? city,
         [FromQuery] string? location,
         [FromQuery] string? fiqh,
+        [FromQuery] string? gender = null,
         [FromQuery] int? serviceId,
         [FromQuery] string? requestDate,
         [FromQuery] string? requestTime,
@@ -53,6 +55,12 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
         if (!string.IsNullOrWhiteSpace(fiqh))
         {
             all = all.Where(x => string.Equals(x.Fiqh, fiqh, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        // Parent bachche ke liye Aalima (Female) dhoond sake.
+        if (GenderNormalizer.TryNormalize(gender, out var wantedGender) && wantedGender is not null)
+        {
+            all = all.Where(x => string.Equals(x.Gender, wantedGender, StringComparison.OrdinalIgnoreCase)).ToList();
         }
 
         if (!string.IsNullOrWhiteSpace(name))
@@ -113,6 +121,8 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
             return BadRequest(new { error = "Travel fee must be between 0 and 100,000 PKR per kilometre." });
         if (request.ServicePrices?.Values.Any(price => price is < 0 or > 1_000_000) == true)
             return BadRequest(new { error = "Service prices must be between 0 and 1,000,000 PKR." });
+        if (!GenderNormalizer.TryNormalize(request.Gender, out var gender))
+            return BadRequest(new { error = "Select Male or Female for gender." });
         var prayerTimeInputs = new[] { request.FajrTime, request.FajrEndTime, request.DhuhrTime, request.DhuhrEndTime, request.AsrTime, request.AsrEndTime, request.MaghribTime, request.MaghribEndTime, request.IshaTime, request.IshaEndTime };
         if (prayerTimeInputs.Any(value => !string.IsNullOrWhiteSpace(value) && !TimeOnly.TryParse(value, out _)))
             return BadRequest(new { error = "Enter valid prayer times." });
@@ -136,6 +146,7 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
             return NotFound(new { error = "Alim not found." });
         }
 
+        if (gender is not null) user.Gender = gender;
         user.City = request.City ?? user.City;
         user.Fiqh = request.Fiqh is { Length: > 0 } ? request.Fiqh : user.Fiqh;
         user.UpdatedAt = DateTime.UtcNow;
@@ -357,6 +368,7 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
                 Email = x.Email,
                 Phone = x.Phone,
                 AvatarUrl = x.AvatarUrl,
+                Gender = x.Gender,
                 City = x.City,
                 Fiqh = x.Fiqh,
                 ShowPhoneToCustomers = x.ShowPhoneToCustomers,
@@ -528,6 +540,8 @@ public class AlimsController(AlimNextDbContext db, IConfiguration configuration,
                 CoverageCities = profile?.CoverageCities,
                 Latitude = u.ShowExactLocationToCustomers ? profile?.Latitude : null,
                 Longitude = u.ShowExactLocationToCustomers ? profile?.Longitude : null,
+                Gender = u.Gender,
+                Title = u.Gender == "Female" ? "Aalima" : "Alim",
                 Fiqh = NormalizeFiqh(u.Fiqh),
                 Experience = profile?.ExperienceYears is null ? "0 years" : $"{profile.ExperienceYears} years",
                 ExperienceYears = profile?.ExperienceYears,

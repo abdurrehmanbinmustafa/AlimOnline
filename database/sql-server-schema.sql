@@ -63,6 +63,8 @@ CREATE TABLE dbo.users
 
     age INT NULL,
 
+    gender NVARCHAR(20) NULL,
+
     city NVARCHAR(100) NULL,
 
     fiqh NVARCHAR(50) NULL,

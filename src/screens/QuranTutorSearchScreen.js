@@ -34,6 +34,7 @@ import {
   findBookingSlots,
   normalizeAvailability,
 } from '../utils/quranTutorAvailability';
+import { alimTitle, matchesGenderFilter } from '../utils/gender';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DEFAULT_COORDINATE = { latitude: 24.8607, longitude: 67.0011 };
@@ -73,6 +74,7 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
   });
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [searchArea, setSearchArea] = useState('in-range');
+  const [teacherGender, setTeacherGender] = useState('All'); // All | Male | Female (Aalima)
   const [includeOtherTimes, setIncludeOtherTimes] = useState(true);
   const [notes, setNotes] = useState('');
   const [searchingLocation, setSearchingLocation] = useState(false);
@@ -207,7 +209,8 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
         coordinate.longitude,
         2500,
         customerId,
-        searchArea === 'out-of-range'
+        searchArea === 'out-of-range',
+        { gender: teacherGender === 'All' ? undefined : teacherGender }
       );
       const [preferredHours, preferredMinutePart] = formatTime(selectedTime)
         .split(':')
@@ -229,7 +232,7 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
           matchingSlot,
           bookingSlot,
         };
-      }).filter((alim) => alim.bookingSlot);
+      }).filter((alim) => alim.bookingSlot && matchesGenderFilter(alim.gender, teacherGender));
 
       if (!candidates.length) {
         setTeachers([]);
@@ -302,7 +305,12 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
           </View>
           <View style={styles.teacherIdentity}>
             <Text style={styles.teacherName}>{alim.fullName || 'Quran teacher'}</Text>
-            <Text style={styles.teacherMeta}>{alim.fiqh || 'Quran tutor'}{alim.city ? ` · ${alim.city}` : ''}</Text>
+            <Text style={styles.teacherMeta}>
+              {alim.title || alimTitle(alim.gender)}
+              {alim.gender ? ` · ${alim.gender}` : ''}
+              {` · ${alim.fiqh || 'Quran tutor'}`}
+              {alim.city ? ` · ${alim.city}` : ''}
+            </Text>
           </View>
           <View style={[styles.rangeBadge, inRange ? styles.inRangeBadge : styles.outRangeBadge]}>
             <Text style={[styles.rangeBadgeText, inRange ? styles.inRangeText : styles.outRangeText]}>
@@ -473,6 +481,28 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
               }}
             />
           )}
+
+          <Text style={[styles.fieldLabel, styles.spacedLabel]}>Teacher gender</Text>
+          <View style={styles.rangeOptions}>
+            {[
+              { id: 'All', label: 'All teachers' },
+              { id: 'Male', label: 'Alim (Male)' },
+              { id: 'Female', label: 'Aalima (Female)' },
+            ].map((option) => {
+              const selected = teacherGender === option.id;
+              return (
+                <TouchableOpacity
+                  key={`teacher-gender-${option.id}`}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  style={[styles.rangeOption, selected && styles.selectedRangeOption]}
+                  onPress={() => { setTeacherGender(option.id); setTeachers([]); }}
+                >
+                  <Text style={[styles.rangeOptionText, selected && styles.selectedRangeOptionText]}>{option.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
 
           <Text style={[styles.fieldLabel, styles.spacedLabel]}>Search area</Text>
           <View style={styles.rangeOptions}>
