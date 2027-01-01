@@ -711,11 +711,6 @@ const QuranTeachingScreen = ({ navigation }) => {
               {childDropdown}
               {rukuCard}
 
-              <TouchableOpacity style={styles.bookButton} onPress={startBooking}>
-                <Text style={styles.bookButtonText}>Find a Quran teacher</Text>
-                <Text style={styles.bookButtonArrow}>›</Text>
-              </TouchableOpacity>
-
               <View style={styles.dashboardCard}>
                 <View style={styles.sessionTopline}>
                   <Text style={styles.progressEyebrowDark}>UPCOMING SESSION</Text>

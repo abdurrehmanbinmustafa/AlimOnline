@@ -169,4 +169,24 @@ describe('per-lesson description note', () => {
     expect(read('src/screens/QuranTutorSearchScreen.js'))
       .toContain('For example Qaida, Duas, Namaz');
   });
+
+  test('My Progress: no Find a Quran teacher button, Upcoming stays, My Children keeps its button', () => {
+    const screen = read('src/screens/QuranTeachingScreen.js');
+    const progress = screen.slice(screen.indexOf('UPCOMING SESSION') - 2000);
+    expect(progress).toContain('UPCOMING SESSION');
+    expect(progress).toContain('Attendance Summary');
+    // The green button that sat with Upcoming/Attendance is gone:
+    // only the Learn Quran tab keeps one Find button in this screen.
+    expect(screen.match(/Find a Quran teacher/g)).toHaveLength(1);
+    const between = screen.slice(
+      screen.lastIndexOf('{rukuCard}', screen.indexOf('UPCOMING SESSION')),
+      screen.indexOf('UPCOMING SESSION'),
+    );
+    expect(between).not.toContain('bookButton');
+    // My Children / child profile buttons are untouched.
+    expect(read('src/screens/QuranChildrenScreen.js'))
+      .toContain('Find Quran teacher for {child.name}');
+    expect(read('src/screens/QuranChildProfileScreen.js'))
+      .toContain('Find Quran teacher for {child.name}');
+  });
 });
