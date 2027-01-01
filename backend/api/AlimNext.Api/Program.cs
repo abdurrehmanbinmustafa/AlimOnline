@@ -400,10 +400,16 @@ static async Task EnsureCoreServicesAsync(WebApplication app)
                 progress_type NVARCHAR(20) NOT NULL,
                 status NVARCHAR(20) NOT NULL,
                 created_at DATETIME2 NOT NULL CONSTRAINT DF_quran_lesson_sessions_created_at DEFAULT (SYSUTCDATETIME()),
-                CONSTRAINT UX_quran_lesson_sessions_enrollment_date UNIQUE (enrollment_id, lesson_date),
                 CONSTRAINT FK_quran_lesson_sessions_enrollment FOREIGN KEY (enrollment_id) REFERENCES dbo.quran_enrollments(id) ON DELETE CASCADE
             );
         END
+        -- Mark Ruku anytime: drop the old one-lesson-per-day unique
+        -- constraint from existing databases so multiple ruku marks
+        -- (Complete/Repeat) can be saved on the same day.
+        IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'UX_quran_lesson_sessions_enrollment_date' AND parent_object_id = OBJECT_ID('dbo.quran_lesson_sessions'))
+            ALTER TABLE dbo.quran_lesson_sessions DROP CONSTRAINT UX_quran_lesson_sessions_enrollment_date;
+        IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_quran_lesson_sessions_enrollment_date' AND object_id = OBJECT_ID('dbo.quran_lesson_sessions') AND is_unique_constraint = 0)
+            DROP INDEX UX_quran_lesson_sessions_enrollment_date ON dbo.quran_lesson_sessions;
         """);
     await db.Database.ExecuteSqlRawAsync("""
         IF OBJECT_ID(N'dbo.quran_schedule_change_requests', N'U') IS NULL

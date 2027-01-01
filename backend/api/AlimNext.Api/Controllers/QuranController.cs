@@ -299,27 +299,12 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         if (!await IsTeacher(teacherId)) return StatusCode(403, new { error = "Only Quran teachers can save lesson progress." });
         var enrollment = await FindEnrollment(request.StudentId, teacherId, request.EnrollmentId);
         if (enrollment is null) return BadRequest(new { error = "Student is not assigned to this teacher." });
-        var pakistanNow = PakistanNow();
-        var today = DateOnly.FromDateTime(pakistanNow);
-        var windows = await GetRecentLessonWindowsAsync(enrollment, pakistanNow);
-        var activeWindow = windows
-            .Where(x => pakistanNow >= x.StartsAt && pakistanNow < x.Deadline)
-            .OrderByDescending(x => x.StartsAt)
-            .FirstOrDefault();
-        if (activeWindow is null)
-        {
-            var nextToday = windows.FirstOrDefault(x => x.LessonDate == today && pakistanNow < x.StartsAt);
-            if (nextToday is not null)
-                return BadRequest(new { error = "The scheduled class has not started yet." });
-            if (windows.Any(x => pakistanNow >= x.Deadline))
-                return BadRequest(new { error = "The lesson marking deadline passed at midnight. Attendance is marked Absent." });
-            return BadRequest(new { error = "Lesson submission is only available for a scheduled class." });
-        }
-        if (!DateOnly.TryParse(request.LessonDate, out var requestedDate) || requestedDate != activeWindow.LessonDate)
-            return BadRequest(new { error = "Lesson date does not match the active scheduled class." });
-        var lessonDate = activeWindow.LessonDate;
-        if (await db.QuranLessonSessions.AnyAsync(x => x.EnrollmentId == enrollment.Id && x.LessonDate == lessonDate))
-            return Conflict(new { error = "A lesson has already been submitted for this student today." });
+        // Mark Ruku (Complete/Repeat) is allowed anytime for an enrolled
+        // student: no scheduled-class window, class-start, deadline, or
+        // lesson-date-match guard. Teacher + enrollment checks above stay.
+        var lessonDate = DateOnly.TryParse(request.LessonDate, out var requestedDate)
+            ? requestedDate
+            : DateOnly.FromDateTime(PakistanNow());
         var progressType = "Ruku";
         var lessonMark = request.Status.Trim();
         var status = lessonMark.Equals("Complete", StringComparison.OrdinalIgnoreCase) ? "Completed"
@@ -374,7 +359,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         catch (DbUpdateException)
         {
             await transaction.RollbackAsync();
-            return Conflict(new { error = "A lesson has already been submitted for this student today." });
+            return Conflict(new { error = "This lesson mark could not be saved. Please try again." });
         }
         return Ok(new { status = lessonMark, progressStatus = status, progressType, surahNumber = request.SurahNumber, startAyah = request.StartAyah, endAyah = request.EndAyah });
     }
@@ -640,17 +625,13 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         var status = request.Status.Trim();
         if (isCourseLesson)
         {
-            if (lessonDate != today) return BadRequest(new { error = "Course lesson marks can only be saved for today's class." });
+            // Course lesson marks are allowed anytime for an enrolled
+            // student (no scheduled-class window guard), same as Mark Ruku.
             var lessonReference = request.LessonReference?.Trim();
             if (string.IsNullOrWhiteSpace(lessonReference)) return BadRequest(new { error = "A course lesson reference is required." });
-            var classWindow = (await GetRecentLessonWindowsAsync(enrollment, PakistanNow())).FirstOrDefault(x => x.LessonDate == today);
-            if (classWindow is null) return BadRequest(new { error = "There is no scheduled class for this student today." });
-            var now = PakistanNow();
-            if (now < classWindow.StartsAt) return BadRequest(new { error = "Lesson marking opens when the scheduled class starts." });
-            if (now >= classWindow.Deadline) return BadRequest(new { error = "The lesson marking window ended at midnight." });
             if (await db.QuranLessons.AnyAsync(x => x.EnrollmentId == enrollment.Id && x.LessonDate == lessonDate
                 && x.LessonType == lessonType && x.LessonReference == lessonReference))
-                return Conflict(new { error = "This Dua or Namaz lesson has already been marked for today's class." });
+                return Conflict(new { error = "This Dua or Namaz lesson has already been marked for this date." });
             if (!status.Equals("Completed", StringComparison.OrdinalIgnoreCase) && !status.Equals("Repeat", StringComparison.OrdinalIgnoreCase))
                 return BadRequest(new { error = "Choose Complete or Repeat for the lesson mark." });
             status = status.Equals("Completed", StringComparison.OrdinalIgnoreCase) ? "Completed" : "Repeat";

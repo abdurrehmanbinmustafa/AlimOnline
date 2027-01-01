@@ -550,8 +550,8 @@ export const teachingApi = {
   getQuranProgress: async (customerId) => rukuSummary(customerId),
   markQuranAyahRead: async () => { throw new Error('Use ruku lesson marking on the new backend.'); },
   getRukuSummary: async (customerId, teacherId) => rukuSummary(customerId, teacherId),
-  // Lesson marking on the new backend is teacher-submitted for the
-  // scheduled class window (ayah-progress POST). Screens call this with
+  // Lesson marking is teacher-submitted anytime (ayah-progress POST,
+  // no scheduled-class window guard). Screens call this with
   // the student id; teacher id is resolved from the enrollment.
   markRukuComplete: async (studentId, rukuNumber, teacherId) => {
     const summary = await rukuSummary(studentId, teacherId);

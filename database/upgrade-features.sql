@@ -443,7 +443,6 @@ BEGIN
         status NVARCHAR(20) NOT NULL,
         created_at DATETIME2 NOT NULL CONSTRAINT DF_quran_lesson_sessions_created_at DEFAULT (SYSUTCDATETIME()),
         CONSTRAINT PK_quran_lesson_sessions PRIMARY KEY (id),
-        CONSTRAINT UX_quran_lesson_sessions_enrollment_date UNIQUE (enrollment_id, lesson_date),
         CONSTRAINT FK_quran_lesson_sessions_enrollment FOREIGN KEY (enrollment_id) REFERENCES dbo.quran_enrollments(id) ON DELETE CASCADE
     );
 END;
