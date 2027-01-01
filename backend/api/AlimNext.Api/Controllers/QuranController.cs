@@ -496,37 +496,49 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
             : null;
         if (status is null)
             return BadRequest(new { error = "Choose Repeat or Complete for the lesson mark." });
-        var surah = await db.QuranSurahs.AsNoTracking()
-            .Where(x => x.Number == request.SurahNumber && x.Source!.IsVerified)
-            .Select(x => new { x.AyahCount })
-            .FirstOrDefaultAsync();
-        if (surah is null || request.StartAyah < 1 || request.EndAyah < request.StartAyah || request.EndAyah > surah.AyahCount)
+        // Validate against the canonical ruku structure embedded in
+        // QuranRukuData, NOT the optional verified-dataset tables
+        // (quran_surahs/quran_rukus are created empty until an import
+        // script runs, which made every Mark Ruku fail with "Ruku
+        // range is invalid for this Surah."). The request must start
+        // exactly at a ruku start; its end must be that ruku's end
+        // (endSurahNumber for a cross-surah ruku), or the legacy
+        // truncated end (endAyah == startAyah) older app builds sent
+        // for cross-surah rukus.
+        var ruku = QuranRukuData.RukuRangeStartingAt(request.SurahNumber, request.StartAyah);
+        if (ruku is null)
             return BadRequest(new { error = "Ruku range is invalid for this Surah." });
-        var surahRukus = await db.QuranRukus.AsNoTracking()
-            .Where(x => x.SurahNumber == request.SurahNumber && x.Source!.IsVerified)
-            .OrderBy(x => x.Number)
-            .Select(x => new { x.Number, x.StartAyah, x.EndAyah })
-            .ToListAsync();
-        var firstRuku = surahRukus.FirstOrDefault(x => x.StartAyah == request.StartAyah);
-        var lastRuku = surahRukus.FirstOrDefault(x => x.EndAyah == request.EndAyah);
-        if (firstRuku is null || lastRuku is null || lastRuku.Number < firstRuku.Number)
+        var endSurah = request.EndSurahNumber ?? request.SurahNumber;
+        var endMatches = endSurah == ruku.Value.EndSurah && request.EndAyah == ruku.Value.EndAyah;
+        var legacyTruncated = endSurah == request.SurahNumber && request.EndAyah == request.StartAyah;
+        if (!endMatches && !legacyTruncated)
             return BadRequest(new { error = "Choose a valid range from the Surah's Rukus." });
 
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var records = await db.QuranAyahProgress
-            .Where(x => x.EnrollmentId == enrollment.Id && x.SurahNumber == request.SurahNumber && x.AyahNumber >= request.StartAyah && x.AyahNumber <= request.EndAyah)
-            .ToDictionaryAsync(x => x.AyahNumber);
-        for (var ayahNumber = request.StartAyah; ayahNumber <= request.EndAyah; ayahNumber++)
+        // Save ayah progress for every ayah of the ruku, splitting
+        // across surahs if the ruku ever crosses one.
+        for (var surahNumber = ruku.Value.StartSurah; surahNumber <= ruku.Value.EndSurah; surahNumber++)
         {
-            if (!records.TryGetValue(ayahNumber, out var record))
+            var fromAyah = surahNumber == ruku.Value.StartSurah ? ruku.Value.StartAyah : 1;
+            var toAyah = surahNumber == ruku.Value.EndSurah ? ruku.Value.EndAyah : QuranRukuData.AyahCount(surahNumber);
+            var records = await db.QuranAyahProgress
+                .Where(x => x.EnrollmentId == enrollment.Id && x.SurahNumber == surahNumber && x.AyahNumber >= fromAyah && x.AyahNumber <= toAyah)
+                .ToDictionaryAsync(x => x.AyahNumber);
+            for (var ayahNumber = fromAyah; ayahNumber <= toAyah; ayahNumber++)
             {
-                record = new QuranAyahProgress { EnrollmentId = enrollment.Id, SurahNumber = request.SurahNumber, AyahNumber = ayahNumber };
-                db.QuranAyahProgress.Add(record);
+                if (!records.TryGetValue(ayahNumber, out var record))
+                {
+                    record = new QuranAyahProgress { EnrollmentId = enrollment.Id, SurahNumber = (byte)surahNumber, AyahNumber = (short)ayahNumber };
+                    db.QuranAyahProgress.Add(record);
+                }
+                record.Status = status;
+                record.UpdatedAt = DateTime.UtcNow;
             }
-            record.Status = status;
-            record.UpdatedAt = DateTime.UtcNow;
         }
-        db.QuranLessonSessions.Add(new QuranLessonSession { EnrollmentId = enrollment.Id, LessonDate = lessonDate, SurahNumber = request.SurahNumber, StartAyah = request.StartAyah, EndAyah = request.EndAyah, ProgressType = progressType, Status = status, CreatedAt = DateTime.UtcNow });
+        var sessionEndAyah = ruku.Value.EndSurah == ruku.Value.StartSurah
+            ? ruku.Value.EndAyah
+            : QuranRukuData.AyahCount(ruku.Value.StartSurah);
+        db.QuranLessonSessions.Add(new QuranLessonSession { EnrollmentId = enrollment.Id, LessonDate = lessonDate, SurahNumber = request.SurahNumber, StartAyah = request.StartAyah, EndAyah = (short)sessionEndAyah, ProgressType = progressType, Status = status, CreatedAt = DateTime.UtcNow });
         var attendance = await db.QuranAttendance.FirstOrDefaultAsync(x => x.EnrollmentId == enrollment.Id && x.AttendanceDate == lessonDate);
         if (attendance is null)
             db.QuranAttendance.Add(new QuranAttendance { EnrollmentId = enrollment.Id, StudentId = enrollment.StudentId, TeacherId = enrollment.TeacherId, AttendanceDate = lessonDate, Status = "Present", Notes = "Automatically marked Present after lesson submission.", CreatedAt = DateTime.UtcNow });

@@ -429,6 +429,8 @@ public class QuranAyahProgressRequest
     public int? EnrollmentId { get; set; }
     public byte SurahNumber { get; set; }
     public short StartAyah { get; set; }
+    // Set when the ruku ends in a different surah than it starts.
+    public byte? EndSurahNumber { get; set; }
     public short EndAyah { get; set; }
     public string ProgressType { get; set; } = "Ayat";
     public string Status { get; set; } = "In Progress";

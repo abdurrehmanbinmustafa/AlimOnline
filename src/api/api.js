@@ -617,7 +617,7 @@ export const teachingApi = {
     if (!range) throw new Error('Ruku not found.');
     await request(`/api/quran/ayah-progress${qs({ teacherId: summary.teacherId })}`, 'POST', {
       studentId, enrollmentId: summary.enrollmentId,
-      surahNumber: range.startSurah, startAyah: range.startAyah, endAyah: range.endSurah === range.startSurah ? range.endAyah : range.startAyah,
+      surahNumber: range.startSurah, startAyah: range.startAyah, endSurahNumber: range.endSurah, endAyah: range.endAyah,
       progressType: 'Ruku', status: 'Complete',
       lessonDate: new Date().toISOString().slice(0, 10),
     });
@@ -629,7 +629,7 @@ export const teachingApi = {
     if (!range) throw new Error('Ruku not found.');
     await request(`/api/quran/ayah-progress${qs({ teacherId: summary.teacherId })}`, 'POST', {
       studentId, enrollmentId: summary.enrollmentId,
-      surahNumber: range.startSurah, startAyah: range.startAyah, endAyah: range.endSurah === range.startSurah ? range.endAyah : range.startAyah,
+      surahNumber: range.startSurah, startAyah: range.startAyah, endSurahNumber: range.endSurah, endAyah: range.endAyah,
       progressType: 'Ruku', status: 'Repeat',
       lessonDate: new Date().toISOString().slice(0, 10),
     });
