@@ -35,7 +35,10 @@ import {
   normalizeAvailability,
 } from '../utils/quranTutorAvailability';
 import { alimTitle, matchesGenderFilter } from '../utils/gender';
-import { COURSE_TYPES, toggleCourseType } from '../utils/courseTypes';
+import {
+  COURSE_TYPES, CUSTOM_COURSE_MAX_LENGTH, hasCourseSelection,
+  normalizeCustomCourse, toggleCourseType,
+} from '../utils/courseTypes';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DEFAULT_COORDINATE = { latitude: 24.8607, longitude: 67.0011 };
@@ -77,6 +80,7 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
   const [searchArea, setSearchArea] = useState('in-range');
   const [teacherGender, setTeacherGender] = useState('All'); // All | Male | Female (Aalima)
   const [courseTypes, setCourseTypes] = useState([]); // Qirat | Memorization | Recitation
+  const [customCourse, setCustomCourse] = useState(''); // Custom / Other, maslan Qaida
   const [includeOtherTimes, setIncludeOtherTimes] = useState(true);
   const [notes, setNotes] = useState('');
   const [searchingLocation, setSearchingLocation] = useState(false);
@@ -189,8 +193,8 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
       Alert.alert('Location required', 'Search for your area or select a location on the map.');
       return;
     }
-    if (!courseTypes.length) {
-      Alert.alert('Select course type', 'Qirat, Memorization (Hifz) ya Recitation mein se kam az kam ek select karein — jo bache ko parhana hai.');
+    if (!hasCourseSelection(courseTypes, customCourse)) {
+      Alert.alert('Select course type', 'Qirat, Memorization (Hifz) ya Recitation mein se kam az kam ek select karein, ya Custom mein apni cheez likhein (maslan Qaida) — jo bache ko parhana hai.');
       return;
     }
     if (!selectedDays.length) {
@@ -259,8 +263,8 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
   };
 
   const sendRequest = async (alim) => {
-    if (!courseTypes.length) {
-      Alert.alert('Select course type', 'Qirat, Memorization (Hifz) ya Recitation mein se kam az kam ek select karein — jo bache ko parhana hai.');
+    if (!hasCourseSelection(courseTypes, customCourse)) {
+      Alert.alert('Select course type', 'Qirat, Memorization (Hifz) ya Recitation mein se kam az kam ek select karein, ya Custom mein apni cheez likhein (maslan Qaida) — jo bache ko parhana hai.');
       return;
     }
     const customerId = Number(user?.customerId || user?.userId);
@@ -288,6 +292,7 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
         studentPhone: studentPhone.trim(),
         preferredDays: selectedDays,
         courseTypes,
+        customCourse: normalizeCustomCourse(customCourse),
         includeOtherTimes,
         searchArea,
         notes: notes.trim(),
@@ -411,8 +416,17 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
               </TouchableOpacity>
             );
           })}
-          {!courseTypes.length ? (
-            <Text style={styles.courseRequired}>Kam az kam ek select karein — Qirat, Memorization (Hifz) ya Recitation.</Text>
+          <Text style={[styles.fieldLabel, styles.spacedLabel]}>Custom / Other (apni cheez likhein)</Text>
+          <TextInput
+            accessibilityLabel="Custom course"
+            style={styles.input}
+            value={customCourse}
+            onChangeText={(value) => setCustomCourse(value.slice(0, CUSTOM_COURSE_MAX_LENGTH))}
+            placeholder="Maslan Qaida, Duas, Namaz…" placeholderTextColor={colors.muted}
+            maxLength={CUSTOM_COURSE_MAX_LENGTH}
+          />
+          {!hasCourseSelection(courseTypes, customCourse) ? (
+            <Text style={styles.courseRequired}>Kam az kam ek select karein — Qirat, Memorization (Hifz), Recitation, ya Custom mein likhein.</Text>
           ) : null}
           <View style={styles.inputRow}>
             <View style={styles.ageField}>

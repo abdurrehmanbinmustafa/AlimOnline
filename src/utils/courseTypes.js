@@ -62,3 +62,23 @@ export const courseTypeLabel = (id) =>
 
 export const courseTypesLabel = (value) =>
   normalizeCourseTypes(value).map(courseTypeLabel).join(' · ');
+
+// Custom / Other: parent apni marzi ki cheez type kar sakta hai,
+// maslan Qaida, Duas, Namaz. Trim karke, max 100 characters.
+export const CUSTOM_COURSE_MAX_LENGTH = 100;
+
+export const normalizeCustomCourse = (value) =>
+  String(value || '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim()
+    .slice(0, CUSTOM_COURSE_MAX_LENGTH);
+
+// Kam az kam ek selection: checkbox ho YA custom text likha ho.
+export const hasCourseSelection = (courseTypes, customCourse) =>
+  normalizeCourseTypes(courseTypes).length > 0
+  || normalizeCustomCourse(customCourse).length > 0;
+
+export const courseSelectionLabel = (courseTypes, customCourse) => {
+  const parts = normalizeCourseTypes(courseTypes).map(courseTypeLabel);
+  const custom = normalizeCustomCourse(customCourse);
+  if (custom) parts.push(custom);
+  return parts.join(' · ');
+};

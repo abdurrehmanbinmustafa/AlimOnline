@@ -485,6 +485,8 @@ static async Task EnsureCoreServicesAsync(WebApplication app)
             ALTER TABLE dbo.quran_enrollments ADD student_gender NVARCHAR(20) NULL;
         IF COL_LENGTH('dbo.quran_enrollments', 'course_types') IS NULL
             ALTER TABLE dbo.quran_enrollments ADD course_types NVARCHAR(100) NULL;
+        IF COL_LENGTH('dbo.quran_enrollments', 'custom_course') IS NULL
+            ALTER TABLE dbo.quran_enrollments ADD custom_course NVARCHAR(100) NULL;
         """);
     await db.Database.ExecuteSqlRawAsync("""
         IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_quran_enrollments_child' AND parent_object_id = OBJECT_ID('dbo.quran_enrollments'))

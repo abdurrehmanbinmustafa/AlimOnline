@@ -114,7 +114,7 @@ const RequestCard = ({ request, onAccept, onReject, processing, navigation }) =>
       )}
 
       {isQuran ? (
-        <CourseTypeBadges courseTypes={request.courseTypes} label="Parent wants" />
+        <CourseTypeBadges courseTypes={request.courseTypes} customCourse={request.customCourse} label="Parent wants" />
       ) : null}
 
       {request.notes && (

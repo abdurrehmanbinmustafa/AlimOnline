@@ -158,7 +158,7 @@ const AlimParentProfile = ({ navigation, route }) => {
                         ? ` · ${enrollment.scheduleDays.map((d) => `${DAYS[d.dayOfWeek] || ''}${d.scheduleTime ? ` ${String(d.scheduleTime).slice(0, 5)}` : ''}`).join(', ')}`
                         : ''}
                     </Text>
-                    <CourseTypeBadges courseTypes={enrollment.courseTypes} label="Parent wants" />
+                    <CourseTypeBadges courseTypes={enrollment.courseTypes} customCourse={enrollment.customCourse} label="Parent wants" />
                     <Text style={styles.enrollmentMeta}>
                       Present {enrollment.presentCount ?? 0} · Absent {enrollment.absentCount ?? 0}
                       {' '}· Ruku lessons {enrollment.completedRukuSessions ?? 0}

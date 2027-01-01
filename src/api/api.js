@@ -1,7 +1,7 @@
 import { NativeModules, Platform } from 'react-native';
 import { TOTAL_RUKUS, juzForRuku, rukuAyahRange } from '../utils/quranRuku';
 import { alimTitle, normalizeGender } from '../utils/gender';
-import { normalizeCourseTypes } from '../utils/courseTypes';
+import { normalizeCourseTypes, normalizeCustomCourse } from '../utils/courseTypes';
 
 // AlimOnline common backend (AlimNext.Api, backend/api/AlimNext.Api).
 // Runs on port 5233. Auth is a cookie session
@@ -323,6 +323,7 @@ export const requestsApi = {
       serviceName: 'Quran Teaching', customerName: r.studentName,
       childId: r.childId, studentGender: r.studentGender, studentAge: r.age,
       courseTypes: normalizeCourseTypes(r.courseTypes),
+      customCourse: normalizeCustomCourse(r.customCourse),
       parentId: r.parentId ?? r.studentId, parentName: r.parentName,
       customer: { fullName: r.studentName, email: r.email, phone: r.phone, fiqh: r.fiqh },
       notes: r.notes, requestedDate: r.requestedAt ? String(r.requestedAt).slice(0, 10) : null,
@@ -351,6 +352,7 @@ export const requestsApi = {
         guardianName: data.guardianName,
         scheduleDays: days.length ? days : undefined,
         courseTypes: normalizeCourseTypes(data.courseTypes),
+        customCourse: normalizeCustomCourse(data.customCourse) || undefined,
         scheduleTime: data.requestedTime || data.requestTime,
         notes: data.notes,
         guardianPhone: data.studentPhone,
@@ -554,6 +556,7 @@ async function rukuSummary(studentId, teacherId, enrollmentId, childId) {
     studentName: enrollment?.studentName, studentAge: enrollment?.studentAge,
     studentGender: enrollment?.studentGender, teacherName: enrollment?.teacherName,
     courseTypes: normalizeCourseTypes(enrollment?.courseTypes),
+    customCourse: normalizeCustomCourse(enrollment?.customCourse),
   };
 }
 
@@ -563,6 +566,7 @@ async function rukuSummary(studentId, teacherId, enrollmentId, childId) {
 const normalizeChildEnrollment = (e) => (e ? {
   ...e,
   courseTypes: normalizeCourseTypes(e.courseTypes),
+  customCourse: normalizeCustomCourse(e.customCourse),
   id: e.id ?? e.enrollmentId,
   enrollmentId: e.enrollmentId ?? e.id,
   attendance: (e.attendance || []).map((a, i) => ({
@@ -619,6 +623,7 @@ export const teachingApi = {
       .map((e) => ({
         ...e, id: e.id ?? e.enrollmentId, enrollmentId: e.enrollmentId ?? e.id,
         courseTypes: normalizeCourseTypes(e.courseTypes),
+        customCourse: normalizeCustomCourse(e.customCourse),
       })),
   getAttendanceForCustomer: async (customerId, enrollmentId, childId) => {
     const enrollment = await quranEnrollmentFor(customerId, enrollmentId, childId);
@@ -654,6 +659,7 @@ export const teachingApi = {
       studentAge: s.studentAge,
       studentGender: s.studentGender,
       courseTypes: normalizeCourseTypes(s.courseTypes),
+      customCourse: normalizeCustomCourse(s.customCourse),
       customerName: s.studentName,
       scheduleDays: s.scheduleDays,
       status: 'accepted',
@@ -683,6 +689,7 @@ export const teachingApi = {
       childId: summary.childId, fullName: summary.studentName,
       studentAge: summary.studentAge, studentGender: summary.studentGender,
       courseTypes: summary.courseTypes || [],
+      customCourse: summary.customCourse || '',
       rukuSummary: summary, attendance: attendanceRows,
       recentLessons: attendanceRows,
     };

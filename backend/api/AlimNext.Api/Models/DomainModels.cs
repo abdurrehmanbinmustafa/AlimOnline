@@ -258,6 +258,8 @@ public class QuranEnrollment
     // Parent ke selected course types, comma-separated:
     // Qirat,Memorization,Recitation (purani enrollment mein null).
     public string? CourseTypes { get; set; }
+    // Parent ki custom cheez jo type ki, maslan Qaida (null = nahi likhi).
+    public string? CustomCourse { get; set; }
     public string? Location { get; set; }
     public decimal? Latitude { get; set; }
     public decimal? Longitude { get; set; }

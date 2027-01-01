@@ -279,6 +279,9 @@ GO
 IF COL_LENGTH('dbo.quran_enrollments', 'course_types') IS NULL
     ALTER TABLE dbo.quran_enrollments ADD course_types NVARCHAR(100) NULL;
 GO
+IF COL_LENGTH('dbo.quran_enrollments', 'custom_course') IS NULL
+    ALTER TABLE dbo.quran_enrollments ADD custom_course NVARCHAR(100) NULL;
+GO
 IF COL_LENGTH('dbo.quran_enrollments', 'student_age') IS NULL
     ALTER TABLE dbo.quran_enrollments ADD student_age INT NULL;
 GO

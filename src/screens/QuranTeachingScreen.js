@@ -475,7 +475,7 @@ const QuranTeachingScreen = ({ navigation }) => {
         </Text>
         <Text style={styles.childDropdownArrow}>⌄</Text>
       </TouchableOpacity>
-      <CourseTypeBadges courseTypes={selectedEnrollment?.courseTypes} label="Course" />
+      <CourseTypeBadges courseTypes={selectedEnrollment?.courseTypes} customCourse={selectedEnrollment?.customCourse} label="Course" />
       <View style={styles.childActions}>
         {selectedChild ? (
           <TouchableOpacity

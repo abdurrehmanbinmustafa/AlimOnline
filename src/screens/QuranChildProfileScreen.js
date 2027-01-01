@@ -111,7 +111,7 @@ const QuranChildProfileScreen = ({ navigation, route }) => {
                   <Text style={styles.statusBadgeText}>{enrollment.status}</Text>
                 </View>
               </View>
-              <CourseTypeBadges courseTypes={enrollment.courseTypes} label="Course" />
+              <CourseTypeBadges courseTypes={enrollment.courseTypes} customCourse={enrollment.customCourse} label="Course" />
               {(enrollment.scheduleDays || []).length ? (
                 <Text style={styles.hint}>
                   Class: {enrollment.scheduleDays

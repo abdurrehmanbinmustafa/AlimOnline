@@ -355,6 +355,7 @@ public class QuranEnrollmentRequest
     public string? StudentName { get; set; }
     public string? StudentGender { get; set; }
     public List<string>? CourseTypes { get; set; }
+    public string? CustomCourse { get; set; }
     public string? Location { get; set; }
     public decimal? Latitude { get; set; }
     public decimal? Longitude { get; set; }
