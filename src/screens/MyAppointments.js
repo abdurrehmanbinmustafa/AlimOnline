@@ -262,7 +262,7 @@ const MyAppointments = ({ navigation }) => {
         ) : (
           <View style={styles.appointmentsList}>
             {filteredAppointments.map((appointment, index) => (
-              <View key={appointment.appointmentId || index} style={styles.appointmentCard}>
+              <View key={String(appointment.appointmentId ?? appointment.id ?? `appointment-${index}`)} style={styles.appointmentCard}>
                 <View style={styles.appointmentHeader}>
                   <View style={styles.avatar}>
                     <Text style={styles.avatarText}>

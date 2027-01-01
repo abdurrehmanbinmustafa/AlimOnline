@@ -125,7 +125,7 @@ const RequestsScreen = ({ navigation }) => {
           </View>
         ) : (
           <View style={styles.requestsList}>
-            {requests.map((request) => {
+            {requests.map((request, index) => {
               const requestId = request.requestId ?? request.id;
               const statusValue = (request.status || 'pending').toString().toLowerCase();
               const customerName = request.customer?.user?.fullName || request.customerName || 'Customer';
@@ -134,7 +134,7 @@ const RequestsScreen = ({ navigation }) => {
               const requestedTime = request.requestedTime || '00:00';
 
               return (
-                <View key={requestId} style={styles.requestCard}>
+                <View key={String(requestId ?? `request-${request.customerId ?? index}-${index}`)} style={styles.requestCard}>
                   <View style={styles.requestHeader}>
                     <View style={styles.avatar}>
                       <Text style={styles.avatarText}>

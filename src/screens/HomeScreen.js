@@ -89,9 +89,9 @@ const HomeScreen = ({navigation}) => {
             subtitle="Choose a service to get started"
           />
           <View style={styles.servicesGrid}>
-            {services.map(service => (
+            {services.map((service, index) => (
               <TouchableOpacity
-                key={String(service.id)}
+                key={String(service.id ?? service.name ?? index)}
                 style={styles.serviceCard}
                 activeOpacity={0.85}
                 accessibilityRole="button"

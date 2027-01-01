@@ -159,8 +159,9 @@ function normalizeAlimCard(a) {
   if (!a) return a;
   return {
     ...a,
-    alimId: a.id,
-    userId: a.id,
+    id: a.id ?? a.alimId ?? a.userId,
+    alimId: a.alimId ?? a.id ?? a.userId,
+    userId: a.userId ?? a.id ?? a.alimId,
     fullName: a.name || a.fullName,
     name: a.name || a.fullName,
     rating: a.rating ?? 0,
@@ -176,7 +177,8 @@ function normalizeRequest(r) {
   const appt = r.appointment || null;
   return {
     ...r,
-    requestId: r.id,
+    id: r.id ?? r.requestId,
+    requestId: r.requestId ?? r.id,
     requestedDate: r.requestDate,
     requestedTime: r.requestTime,
     serviceName: r.service?.name || r.serviceName,
@@ -192,8 +194,9 @@ function normalizeAppointment(a) {
   const scheduled = a.scheduledAt ? String(a.scheduledAt) : '';
   return {
     ...a,
-    appointmentId: a.id,
-    requestId: a.serviceRequestId ?? sr.id,
+    id: a.id ?? a.appointmentId,
+    appointmentId: a.appointmentId ?? a.id,
+    requestId: a.serviceRequestId ?? sr.id ?? sr.requestId,
     customerId: sr.customerId,
     alimId: sr.alimId,
     appointmentDate: scheduled.slice(0, 10) || sr.requestDate,
@@ -423,7 +426,10 @@ export const favoritesApi = {
   getForCustomer: async (customerId) => {
     const data = await request(`/api/favorites${qs({ customerId })}`);
     return asArray(data, 'favorites').map((f) => ({
-      ...f, fullName: f.name || f.fullName, name: f.name || f.fullName,
+      ...f,
+      id: f.id ?? f.alimId,
+      alimId: f.alimId ?? f.id,
+      fullName: f.name || f.fullName, name: f.name || f.fullName,
     }));
   },
   add: async (customerId, alimId) => request(`/api/favorites/${alimId}`, 'POST', { customerId }),
@@ -535,49 +541,89 @@ async function rukuSummary(studentId, teacherId, enrollmentId, childId) {
 }
 
 // --- Quran children (ek parent, kai bache) ---------------------------
+// Ids hamesha dono naamon se rakho (id + childId / enrollmentId) taake
+// kisi screen ki list key kabhi undefined na ho.
+const normalizeChildEnrollment = (e) => (e ? {
+  ...e,
+  id: e.id ?? e.enrollmentId,
+  enrollmentId: e.enrollmentId ?? e.id,
+  attendance: (e.attendance || []).map((a, i) => ({
+    ...a,
+    id: a.id ?? `attendance-${e.enrollmentId ?? e.id}-${a.date || a.attendanceDate || i}`,
+  })),
+  recentSessions: (e.recentSessions || []).map((s, i) => ({
+    ...s,
+    id: s.id ?? `session-${e.enrollmentId ?? e.id}-${s.date || s.lessonDate || i}-${s.surahNumber ?? ''}-${s.startAyah ?? ''}`,
+  })),
+} : e);
+const normalizeChild = (c) => (c ? {
+  ...c,
+  id: c.id ?? c.childId,
+  childId: c.childId ?? c.id,
+  enrollments: (c.enrollments || []).map(normalizeChildEnrollment),
+} : c);
 export const childrenApi = {
   getChildren: async (parentId) =>
-    asArray(await request(`/api/quran/children${qs({ parentId })}`), 'children'),
+    asArray(await request(`/api/quran/children${qs({ parentId })}`), 'children').map(normalizeChild),
   addChild: async (parentId, child) =>
-    request('/api/quran/children', 'POST', {
+    normalizeChild(await request('/api/quran/children', 'POST', {
       parentId, name: child.name, age: Number(child.age), gender: child.gender,
-    }),
+    })),
   updateChild: async (parentId, childId, child) =>
-    request(`/api/quran/children/${childId}${qs({ parentId })}`, 'PUT', {
+    normalizeChild(await request(`/api/quran/children/${childId}${qs({ parentId })}`, 'PUT', {
       parentId, name: child.name, age: Number(child.age), gender: child.gender,
-    }),
-  getChildProfile: async (parentId, childId) =>
-    request(`/api/quran/children/${childId}${qs({ parentId })}`),
+    })),
+  getChildProfile: async (parentId, childId) => {
+    const data = await request(`/api/quran/children/${childId}${qs({ parentId })}`);
+    return {
+      ...data,
+      child: normalizeChild(data?.child),
+      enrollments: (data?.enrollments || []).map(normalizeChildEnrollment),
+    };
+  },
   // Alim parent ki ID khole: parent + saare bache + har bache ki
   // is Alim ke saath enrollment/attendance/ruku details.
-  getParentChildren: async (teacherId, parentId) =>
-    request(`/api/quran/parents/${parentId}/children${qs({ teacherId })}`),
+  getParentChildren: async (teacherId, parentId) => {
+    const data = await request(`/api/quran/parents/${parentId}/children${qs({ teacherId })}`);
+    return { ...data, children: (data?.children || []).map(normalizeChild) };
+  },
 };
 
 export const teachingApi = {
   getTeachers: async (params = {}) => {
     const data = await request(`/api/quran/teachers${qs(params)}`);
     return asArray(data, 'teachers').map((t) => ({
-      ...t, alimId: t.id, name: t.fullName, qualification: t.education,
+      ...t, id: t.id ?? t.alimId, alimId: t.alimId ?? t.id, name: t.fullName, qualification: t.education,
     }));
   },
   getEnrollments: async (customerId) =>
-    asArray(await request(`/api/quran/enrollments${qs({ studentId: customerId })}`).catch(() => []), 'enrollments'),
+    asArray(await request(`/api/quran/enrollments${qs({ studentId: customerId })}`).catch(() => []), 'enrollments')
+      .map((e) => ({ ...e, id: e.id ?? e.enrollmentId, enrollmentId: e.enrollmentId ?? e.id })),
   getAttendanceForCustomer: async (customerId, enrollmentId, childId) => {
     const enrollment = await quranEnrollmentFor(customerId, enrollmentId, childId);
     if (!enrollment) return [];
     const data = await request(`/api/quran/attendance${qs({ studentId: customerId, teacherId: enrollment.teacherId, enrollmentId: enrollment.id })}`).catch(() => []);
-    return asArray(data, 'attendance').map((a) => ({
+    return asArray(data, 'attendance').map((a, i) => ({
       ...a,
+      // Attendance row ki apni id; na ho to enrollment+date composite.
+      // Pehle appointmentId set hi nahi hota tha, is liye QuranTeaching
+      // FlatList ki har key "undefined" thi (duplicate-key warning).
+      id: a.id ?? `attendance-${enrollment.id}-${a.attendanceDate || i}`,
+      appointmentId: a.appointmentId ?? a.id
+        ?? `attendance-${enrollment.id}-${a.attendanceDate || i}`,
+      enrollmentId: a.enrollmentId ?? enrollment.id,
       attendanceStatus: a.status,
       alimName: enrollment.teacherName,
       date: a.attendanceDate,
+      appointmentDate: a.attendanceDate,
+      appointmentTime: enrollment.scheduleTime || a.scheduleTime || '',
     }));
   },
   getAttendanceForAlim: async (teacherId) => {
     const students = asArray(await request(`/api/quran/students${qs({ teacherId })}`).catch(() => []), 'students');
-    return students.map((s) => ({
-      appointmentId: s.enrollmentId,
+    return students.map((s, i) => ({
+      id: s.enrollmentId ?? `student-${s.childId ?? s.studentId ?? i}`,
+      appointmentId: s.enrollmentId ?? `student-${s.childId ?? s.studentId ?? i}`,
       enrollmentId: s.enrollmentId,
       customerId: s.studentId,
       parentId: s.parentId ?? s.studentId,
@@ -599,11 +645,23 @@ export const teachingApi = {
       rukuSummary(studentId, teacherId, enrollmentId),
       request(`/api/quran/attendance${qs({ studentId, teacherId, enrollmentId })}`).catch(() => []),
     ]);
+    const attendanceRows = asArray(attendance, 'attendance').map((a, i) => ({
+      ...a,
+      id: a.id ?? `attendance-${summary.enrollmentId}-${a.attendanceDate || i}`,
+      appointmentId: a.appointmentId ?? a.id
+        ?? `attendance-${summary.enrollmentId}-${a.attendanceDate || i}`,
+      enrollmentId: a.enrollmentId ?? summary.enrollmentId,
+      attendanceStatus: a.status,
+      date: a.attendanceDate,
+      appointmentDate: a.attendanceDate,
+      appointmentTime: a.scheduleTime || '',
+    }));
     return {
       studentId, teacherId, enrollmentId: summary.enrollmentId,
       childId: summary.childId, fullName: summary.studentName,
       studentAge: summary.studentAge, studentGender: summary.studentGender,
-      rukuSummary: summary, attendance: asArray(attendance, 'attendance'),
+      rukuSummary: summary, attendance: attendanceRows,
+      recentLessons: attendanceRows,
     };
   },
   updateAttendance: async (enrollmentId, teacherId, status, studentId) =>

@@ -99,9 +99,9 @@ const QuranChildrenScreen = ({ navigation }) => {
           </View>
         ) : (
           <>
-            {children.map((child) => (
+            {children.map((child, index) => (
               <ChildCard
-                key={child.id}
+                key={String(child.id ?? child.childId ?? `child-${child.name || index}-${index}`)}
                 child={child}
                 subtitle={enrollmentLabel(child)}
                 onPress={() => navigation.navigate('QuranChildProfile', { childId: child.id, child })}>

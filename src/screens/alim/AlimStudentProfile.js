@@ -116,7 +116,7 @@ const AlimStudentProfile = ({ navigation, route }) => {
 
   const recentLessons = Array.isArray(profile?.recentLessons) ? profile.recentLessons : [];
   const lastCompletedLesson = recentLessons.find(
-    (lesson) => lesson.status?.toLowerCase() === 'completed',
+    (lesson) => ['completed', 'present'].includes(lesson.status?.toLowerCase()),
   );
   const rukuSummary = normalizeRukuSummary(profile?.rukuSummary);
 
@@ -362,7 +362,7 @@ const AlimStudentProfile = ({ navigation, route }) => {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Recent lessons</Text>
             {recentLessons.length > 0 ? recentLessons.map((lesson, index) => (
-              <View key={lesson.appointmentId ?? index} style={styles.lessonRow}>
+              <View key={String(lesson.appointmentId ?? lesson.id ?? `lesson-${lesson.appointmentDate || lesson.date || index}-${index}`)} style={styles.lessonRow}>
                 <View style={styles.lessonCopy}>
                   <Text style={styles.detailValue}>{formatDate(lesson.appointmentDate)}</Text>
                   <Text style={styles.detailCaption}>

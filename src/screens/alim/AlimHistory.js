@@ -224,7 +224,7 @@ const CompletedAppointments = ({ navigation }) => {
               }}
             />
           )}
-          keyExtractor={(item, index) => String(item.appointmentId ?? index)}
+          keyExtractor={(item, index) => String(item.appointmentId ?? item.id ?? item.enrollmentId ?? `item-${index}`)}
           contentContainerStyle={styles.listContainer}
           showsVerticalScrollIndicator={false}
           onRefresh={fetchHistory}
@@ -275,9 +275,9 @@ const CompletedAppointments = ({ navigation }) => {
                 {appointments.filter((item) => item.customerRating || item.feedback || item.alimFeedbackRating || item.alimFeedback).length ? (
                   appointments
                     .filter((item) => item.customerRating || item.feedback || item.alimFeedbackRating || item.alimFeedback)
-                    .map((item) => (
+                    .map((item, index) => (
                       <TouchableOpacity
-                        key={item.appointmentId}
+                        key={String(item.appointmentId ?? item.id ?? `history-${item.appointmentDate || index}-${index}`)}
                         style={styles.feedbackListItem}
                         onPress={() => setSelectedFeedback(item)}
                       >

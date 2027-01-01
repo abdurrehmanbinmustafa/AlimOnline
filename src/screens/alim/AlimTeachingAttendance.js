@@ -260,7 +260,7 @@ const AlimTeachingAttendance = ({ navigation }) => {
       ) : (
         <FlatList
           data={lessons}
-          keyExtractor={(item, index) => String(item.appointmentId ?? index)}
+          keyExtractor={(item, index) => String(item.appointmentId ?? item.id ?? item.enrollmentId ?? `item-${index}`)}
           renderItem={renderLesson}
           contentContainerStyle={styles.list}
           onRefresh={loadLessons}

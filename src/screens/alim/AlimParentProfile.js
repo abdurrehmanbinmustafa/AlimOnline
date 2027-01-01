@@ -142,15 +142,15 @@ const AlimParentProfile = ({ navigation, route }) => {
 
           {!children.length ? (
             <Text style={styles.emptyText}>Is parent ne abhi koi bacha add nahi kiya.</Text>
-          ) : children.map((child) => (
-            <ChildCard key={child.id} child={child}>
-              {(child.enrollments || []).length ? child.enrollments.map((enrollment) => {
+          ) : children.map((child, index) => (
+            <ChildCard key={String(child.id ?? child.childId ?? `child-${child.name || index}-${index}`)} child={child}>
+              {(child.enrollments || []).length ? child.enrollments.map((enrollment, enrollmentIndex) => {
                 const today = String(enrollment.todayAttendance || '').toLowerCase();
                 const saving = savingId === enrollment.enrollmentId;
                 const marking = markingId === enrollment.enrollmentId;
                 const accepted = String(enrollment.status).toLowerCase() === 'accepted';
                 return (
-                  <View key={enrollment.enrollmentId} style={styles.enrollmentBlock}>
+                  <View key={String(enrollment.enrollmentId ?? enrollment.id ?? `enrollment-${enrollment.teacherId ?? enrollmentIndex}-${enrollmentIndex}`)} style={styles.enrollmentBlock}>
                     <Text style={styles.enrollmentMeta}>
                       Quran class · {enrollment.status}
                       {(enrollment.scheduleDays || []).length

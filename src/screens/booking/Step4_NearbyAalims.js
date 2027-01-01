@@ -596,7 +596,7 @@ const Step4_NearbyAalims = ({ navigation, route }) => {
       {/* LIST */}
       <FlatList
         data={sortedAlims}
-        keyExtractor={item => item.id}
+        keyExtractor={(item, index) => String(item.id ?? item.alimId ?? `alim-${item.name || index}-${index}`)}
         renderItem={renderItem}
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={

@@ -102,8 +102,8 @@ const QuranChildProfileScreen = ({ navigation, route }) => {
                 <Text style={styles.primaryButtonText}>Find Quran teacher for {child.name}</Text>
               </TouchableOpacity>
             </View>
-          ) : enrollments.map((enrollment) => (
-            <View key={enrollment.enrollmentId} style={styles.section}>
+          ) : enrollments.map((enrollment, index) => (
+            <View key={String(enrollment.enrollmentId ?? enrollment.id ?? `enrollment-${enrollment.teacherId ?? index}-${index}`)} style={styles.section}>
               <View style={styles.rowBetween}>
                 <Text style={styles.sectionTitle}>{enrollment.teacherName || 'Quran teacher'}</Text>
                 <View style={styles.statusBadge}>
@@ -138,7 +138,7 @@ const QuranChildProfileScreen = ({ navigation, route }) => {
               <Text style={styles.subTitle}>Attendance history</Text>
               {(enrollment.attendance || []).length
                 ? enrollment.attendance.map((item, index) => (
-                  <View key={`${item.date}-${index}`} style={styles.historyRow}>
+                  <View key={String(item.id ?? `${item.date}-${item.status || ''}-${index}`)} style={styles.historyRow}>
                     <Text style={styles.historyDate}>{formatDate(item.date)}</Text>
                     <View style={[
                       styles.attendanceBadge,
@@ -154,7 +154,7 @@ const QuranChildProfileScreen = ({ navigation, route }) => {
               <Text style={styles.subTitle}>Recent ruku lessons</Text>
               {(enrollment.recentSessions || []).length
                 ? enrollment.recentSessions.map((item, index) => (
-                  <View key={`${item.date}-${index}`} style={styles.historyRow}>
+                  <View key={String(item.id ?? `${item.date}-${item.status || ''}-${index}`)} style={styles.historyRow}>
                     <Text style={styles.historyDate}>
                       {formatDate(item.date)} · Surah {item.surahNumber} · Ayah {item.startAyah}–{item.endAyah}
                     </Text>

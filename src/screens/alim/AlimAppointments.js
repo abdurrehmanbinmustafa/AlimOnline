@@ -356,7 +356,7 @@ const AlimAppointmentsScreen = ({ navigation }) => {
         <FlatList
           data={appointments}
           renderItem={renderAppointment}
-          keyExtractor={(item, index) => String(item.appointmentId ?? index)}
+          keyExtractor={(item, index) => String(item.appointmentId ?? item.id ?? item.enrollmentId ?? `item-${index}`)}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           onRefresh={fetchAppointments}
@@ -437,7 +437,7 @@ const AlimAppointmentsScreen = ({ navigation }) => {
                   const transferring = transferringToId === candidate.alimId;
                   return (
                     <TouchableOpacity
-                      key={String(candidate.alimId)}
+                      key={String(candidate.alimId ?? candidate.id ?? candidate.fullName ?? candidate.name)}
                       style={styles.candidateCard}
                       onPress={() => confirmTransfer(candidate)}
                       disabled={Boolean(transferringToId)}

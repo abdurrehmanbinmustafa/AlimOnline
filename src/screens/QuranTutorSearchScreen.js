@@ -293,7 +293,7 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
     const inRange = alim.isInServiceRange !== false;
     const saving = requestingAlimId === alim.alimId;
     return (
-      <View key={alim.alimId} style={styles.teacherCard}>
+      <View key={String(alim.alimId ?? alim.id ?? alim.fullName ?? alim.name)} style={styles.teacherCard}>
         <View style={styles.teacherHeader}>
           <View style={styles.teacherAvatar}>
             <Text style={styles.teacherAvatarText}>
@@ -483,7 +483,7 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
               const selected = searchArea === option.id;
               return (
                 <TouchableOpacity
-                  key={option.id}
+                  key={String(option.id ?? option.label ?? option.name)}
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
                   style={[styles.rangeOption, selected && styles.selectedRangeOption]}
@@ -539,9 +539,9 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
         <View style={styles.modalBackdrop}>
           <View style={styles.pickerModal}>
             <Text style={styles.sectionTitle}>Select child</Text>
-            {children.length ? children.map((child) => (
+            {children.length ? children.map((child, index) => (
               <TouchableOpacity
-                key={child.id}
+                key={String(child.id ?? child.childId ?? `child-${child.name || index}-${index}`)}
                 style={[
                   styles.pickerOption,
                   Number(child.id) === Number(selectedChild?.id)

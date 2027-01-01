@@ -655,7 +655,7 @@ const QuranTeachingScreen = ({ navigation }) => {
         <FlatList
           style={styles.content}
           data={tutorAttendance.slice(0, 4)}
-          keyExtractor={(item) => String(item.appointmentId)}
+          keyExtractor={(item, index) => String(item.appointmentId ?? item.id ?? `attendance-${item.enrollmentId ?? 'x'}-${item.appointmentDate || item.date || index}`)}
           renderItem={renderAttendance}
           contentContainerStyle={styles.progressList}
           onRefresh={refreshAll}
@@ -764,9 +764,9 @@ const QuranTeachingScreen = ({ navigation }) => {
           <View style={styles.pickerModal}>
             <View style={styles.sheetHandle} />
             <Text style={styles.cardTitle}>Select child</Text>
-            {children.length ? children.map((child) => (
+            {children.length ? children.map((child, index) => (
               <TouchableOpacity
-                key={child.id}
+                key={String(child.id ?? child.childId ?? `child-${child.name || index}-${index}`)}
                 style={[
                   styles.pickerOption,
                   Number(child.id) === Number(selectedChild?.id)

@@ -275,9 +275,9 @@ const NewRequestsScreen = ({ navigation }) => {
             </Text>
           </View>
         ) : (
-          requests.map((request) => (
+          requests.map((request, index) => (
             <RequestCard
-              key={request.requestId}
+              key={`${request.isQuranEnrollment ? 'quran' : 'service'}-${request.requestId ?? request.id ?? index}`} 
               request={request}
               onAccept={handleAccept}
               onReject={handleReject}
