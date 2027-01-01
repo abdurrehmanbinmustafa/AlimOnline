@@ -315,6 +315,7 @@ public class AlimNextDbContext(DbContextOptions<AlimNextDbContext> options) : Db
             entity.Property(x => x.StudentAge).HasColumnName("student_age");
             entity.Property(x => x.StudentName).HasColumnName("student_name").HasMaxLength(200);
             entity.Property(x => x.StudentGender).HasColumnName("student_gender").HasMaxLength(20);
+            entity.Property(x => x.CourseTypes).HasColumnName("course_types").HasMaxLength(100);
             entity.Property(x => x.Location).HasColumnName("location").HasMaxLength(255);
             entity.Property(x => x.Latitude).HasColumnName("latitude").HasPrecision(10, 7);
             entity.Property(x => x.Longitude).HasColumnName("longitude").HasPrecision(10, 7);

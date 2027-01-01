@@ -276,6 +276,9 @@ GO
 IF COL_LENGTH('dbo.quran_enrollments', 'status') IS NULL
     ALTER TABLE dbo.quran_enrollments ADD status NVARCHAR(20) NOT NULL CONSTRAINT DF_quran_enrollments_status DEFAULT ('accepted');
 GO
+IF COL_LENGTH('dbo.quran_enrollments', 'course_types') IS NULL
+    ALTER TABLE dbo.quran_enrollments ADD course_types NVARCHAR(100) NULL;
+GO
 IF COL_LENGTH('dbo.quran_enrollments', 'student_age') IS NULL
     ALTER TABLE dbo.quran_enrollments ADD student_age INT NULL;
 GO

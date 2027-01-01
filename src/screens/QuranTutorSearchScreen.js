@@ -35,6 +35,7 @@ import {
   normalizeAvailability,
 } from '../utils/quranTutorAvailability';
 import { alimTitle, matchesGenderFilter } from '../utils/gender';
+import { COURSE_TYPES, toggleCourseType } from '../utils/courseTypes';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DEFAULT_COORDINATE = { latitude: 24.8607, longitude: 67.0011 };
@@ -75,6 +76,7 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [searchArea, setSearchArea] = useState('in-range');
   const [teacherGender, setTeacherGender] = useState('All'); // All | Male | Female (Aalima)
+  const [courseTypes, setCourseTypes] = useState([]); // Qirat | Memorization | Recitation
   const [includeOtherTimes, setIncludeOtherTimes] = useState(true);
   const [notes, setNotes] = useState('');
   const [searchingLocation, setSearchingLocation] = useState(false);
@@ -187,6 +189,10 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
       Alert.alert('Location required', 'Search for your area or select a location on the map.');
       return;
     }
+    if (!courseTypes.length) {
+      Alert.alert('Select course type', 'Qirat, Memorization (Hifz) ya Recitation mein se kam az kam ek select karein — jo bache ko parhana hai.');
+      return;
+    }
     if (!selectedDays.length) {
       Alert.alert('Choose a class day', 'Select at least one preferred day.');
       return;
@@ -253,6 +259,10 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
   };
 
   const sendRequest = async (alim) => {
+    if (!courseTypes.length) {
+      Alert.alert('Select course type', 'Qirat, Memorization (Hifz) ya Recitation mein se kam az kam ek select karein — jo bache ko parhana hai.');
+      return;
+    }
     const customerId = Number(user?.customerId || user?.userId);
     const alimId = Number(alim.alimId);
     const slot = alim.bookingSlot;
@@ -277,6 +287,7 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
         guardianName: user?.fullName,
         studentPhone: studentPhone.trim(),
         preferredDays: selectedDays,
+        courseTypes,
         includeOtherTimes,
         searchArea,
         notes: notes.trim(),
@@ -378,6 +389,31 @@ const QuranTutorSearchScreen = ({ navigation, route }) => {
             onPress={() => navigation.navigate('QuranChildren')}>
             <Text style={styles.addChildLinkText}>+ Add / manage children</Text>
           </TouchableOpacity>
+          <Text style={[styles.fieldLabel, styles.spacedLabel]}>What should the child learn? (select one or more)</Text>
+          {COURSE_TYPES.map((type) => {
+            const selected = courseTypes.includes(type.id);
+            return (
+              <TouchableOpacity
+                key={`course-type-${type.id}`}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: selected }}
+                accessibilityLabel={type.label}
+                style={[styles.courseOption, selected && styles.selectedCourseOption]}
+                onPress={() => setCourseTypes((current) => toggleCourseType(current, type.id))}
+              >
+                <View style={[styles.checkbox, selected && styles.checkedBox]}>
+                  {selected && <Text style={styles.checkmark}>✓</Text>}
+                </View>
+                <View style={styles.courseCopy}>
+                  <Text style={styles.courseTitle}>{type.label} · {type.urdu}</Text>
+                  <Text style={styles.courseHint}>{type.hint}</Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+          {!courseTypes.length ? (
+            <Text style={styles.courseRequired}>Kam az kam ek select karein — Qirat, Memorization (Hifz) ya Recitation.</Text>
+          ) : null}
           <View style={styles.inputRow}>
             <View style={styles.ageField}>
               <Text style={styles.fieldLabel}>Age</Text>
@@ -691,6 +727,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10, paddingVertical: 6, overflow: 'hidden',
   },
   notesInput: { minHeight: 92, paddingTop: 13, paddingBottom: 13 },
+  courseOption: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60,
+    padding: spacing.large, marginTop: 8, borderRadius: radius.surface,
+    borderWidth: 1, borderColor: BORDER_SOFT, backgroundColor: colors.surface,
+  },
+  selectedCourseOption: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
+  courseCopy: { flex: 1 },
+  courseTitle: { color: colors.text, fontSize: 14, fontWeight: '800' },
+  courseHint: { color: colors.muted, fontSize: 11, marginTop: 3, lineHeight: 16 },
+  courseRequired: { color: colors.warning, fontSize: 12, fontWeight: '700', marginTop: 8 },
   daysGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   dayOption: {
     width: '31.5%', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7,

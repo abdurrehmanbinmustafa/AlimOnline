@@ -14,6 +14,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { AuthContext } from '../context/AuthContext';
 import { childrenApi } from '../api/api';
 import { childInitials } from '../components/QuranChildCard';
+import CourseTypeBadges from '../components/CourseTypeBadges';
 import { colors, radius, spacing } from '../theme';
 
 const HERO = colors.hero || '#0B4D33';
@@ -110,6 +111,7 @@ const QuranChildProfileScreen = ({ navigation, route }) => {
                   <Text style={styles.statusBadgeText}>{enrollment.status}</Text>
                 </View>
               </View>
+              <CourseTypeBadges courseTypes={enrollment.courseTypes} label="Course" />
               {(enrollment.scheduleDays || []).length ? (
                 <Text style={styles.hint}>
                   Class: {enrollment.scheduleDays

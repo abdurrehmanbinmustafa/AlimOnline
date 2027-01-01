@@ -11,6 +11,33 @@ namespace AlimNext.Api.Controllers;
 [Route("api/quran")]
 public class QuranController(AlimNextDbContext db) : ControllerBase
 {
+    // Course types jo parent checkbox se select karta hai.
+    private static readonly string[] AllowedCourseTypes = ["Qirat", "Memorization", "Recitation"];
+
+    // Request ke course types validate + canonical order mein CSV.
+    // Ghalat value ho to error; khaali ho to null (purani enrollment
+    // bina types ke bhi chalti hai, frontend kam az kam ek lazmi rakhta hai).
+    private static (string? Csv, string? Error) NormalizeCourseTypes(List<string>? requested)
+    {
+        if (requested is null || requested.Count == 0) return (null, null);
+        var picked = new HashSet<string>();
+        foreach (var item in requested)
+        {
+            var match = AllowedCourseTypes.FirstOrDefault(
+                x => string.Equals(x, item?.Trim(), StringComparison.OrdinalIgnoreCase)
+                     || (x == "Memorization" && string.Equals("Hifz", item?.Trim(), StringComparison.OrdinalIgnoreCase)));
+            if (match is null)
+                return (null, "Course type must be Qirat, Memorization (Hifz) or Recitation.");
+            picked.Add(match);
+        }
+        return (string.Join(",", AllowedCourseTypes.Where(picked.Contains)), null);
+    }
+
+    private static List<string> CourseTypeList(string? csv) =>
+        string.IsNullOrWhiteSpace(csv)
+            ? []
+            : csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
     // Sirf verified local dataset ke Surah names aur ayah counts return karta hai.
     [HttpGet("catalog")]
     public async Task<IActionResult> GetVerifiedCatalog()
@@ -168,13 +195,13 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         var childIds = children.Select(x => x.id).ToList();
         var enrollments = await db.QuranEnrollments.AsNoTracking()
             .Where(x => x.ChildId.HasValue && childIds.Contains(x.ChildId.Value) && (x.IsActive || x.Status == "pending" || x.Status == "accepted"))
-            .Select(x => new { x.Id, childId = x.ChildId!.Value, x.TeacherId, teacherName = x.Teacher!.FullName, x.Status })
+            .Select(x => new { x.Id, childId = x.ChildId!.Value, x.TeacherId, teacherName = x.Teacher!.FullName, x.Status, courseTypes = x.CourseTypes })
             .ToListAsync();
         return Ok(children.Select(child => new
         {
             child.id, child.parentId, child.name, child.age, child.gender, child.createdAt,
             enrollments = enrollments.Where(e => e.childId == child.id)
-                .Select(e => new { enrollmentId = e.Id, e.TeacherId, e.teacherName, e.Status })
+                .Select(e => new { enrollmentId = e.Id, e.TeacherId, e.teacherName, e.Status, courseTypes = CourseTypeList(e.courseTypes) })
         }));
     }
 
@@ -290,7 +317,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
             {
                 x.Id, childId = x.ChildId!.Value, parentId = x.StudentId,
                 x.TeacherId, teacherName = x.Teacher!.FullName, x.Status, x.CreatedAt,
-                x.StudentName, x.StudentAge, x.StudentGender
+                x.StudentName, x.StudentAge, x.StudentGender, x.CourseTypes
             })
             .ToListAsync();
         var ids = enrollments.Select(x => x.Id).ToList();
@@ -314,7 +341,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
             var ownSessions = sessions.Where(s => s.EnrollmentId == e.Id).ToList();
             return new ChildEnrollmentView(
                 e.Id, e.childId, e.parentId, e.TeacherId, e.teacherName, e.Status, e.CreatedAt,
-                e.StudentName, e.StudentAge, e.StudentGender,
+                e.StudentName, e.StudentAge, e.StudentGender, CourseTypeList(e.CourseTypes),
                 schedules.Where(s => s.EnrollmentId == e.Id).Select(s => new { s.dayOfWeek, s.scheduleTime }).ToList<object>(),
                 ownAttendance.FirstOrDefault(a => a.attendanceDate == today)?.Status,
                 ownAttendance.Count(a => a.Status == "Present"),
@@ -328,6 +355,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
     private sealed record ChildEnrollmentView(
         int EnrollmentId, int ChildId, int ParentId, int TeacherId, string? TeacherName,
         string Status, DateTime CreatedAt, string? StudentName, int? StudentAge, string? StudentGender,
+        List<string> CourseTypes,
         List<object> ScheduleDays, string? TodayAttendance, int PresentCount, int AbsentCount,
         int CompletedRukuSessions, List<object> Attendance, List<object> RecentSessions);
 
@@ -340,14 +368,14 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         var today = DateOnly.FromDateTime(PakistanNow());
         var enrollments = await db.QuranEnrollments.AsNoTracking()
             .Where(x => x.StudentId == studentId && (x.IsActive || x.Status == "pending" || x.Status == "accepted"))
-            .Select(x => new { x.Id, childId = x.ChildId, studentName = x.StudentName ?? x.Student!.FullName, studentAge = x.StudentAge, studentGender = x.StudentGender, teacherId = db.QuranClassDelegations.Where(d => d.EnrollmentId == x.Id && d.Status == "approved" && !d.IsPermanent && d.StartsOn <= today && (d.EndsOn == null || d.EndsOn >= today)).Select(d => (int?)d.SubstituteAlimId).FirstOrDefault() ?? x.TeacherId, x.Status, x.CreatedAt })
+            .Select(x => new { x.Id, childId = x.ChildId, studentName = x.StudentName ?? x.Student!.FullName, studentAge = x.StudentAge, studentGender = x.StudentGender, courseTypes = x.CourseTypes, teacherId = db.QuranClassDelegations.Where(d => d.EnrollmentId == x.Id && d.Status == "approved" && !d.IsPermanent && d.StartsOn <= today && (d.EndsOn == null || d.EndsOn >= today)).Select(d => (int?)d.SubstituteAlimId).FirstOrDefault() ?? x.TeacherId, x.Status, x.CreatedAt })
             .ToListAsync();
         var ids = enrollments.Select(x => x.Id).ToList();
         var schedules = await db.QuranEnrollmentScheduleDays.AsNoTracking().Where(x => ids.Contains(x.EnrollmentId)).Select(x => new { x.EnrollmentId, dayOfWeek = x.DayOfWeek, scheduleTime = x.ScheduleTime }).ToListAsync();
         var pendingChanges = await db.QuranScheduleChangeRequests.AsNoTracking().Where(x => ids.Contains(x.EnrollmentId) && x.Status == "Pending").Select(x => x.EnrollmentId).ToListAsync();
         return Ok(enrollments.Select(item => new
         {
-            item.Id, item.childId, item.studentName, item.studentAge, item.studentGender, teacherId = item.teacherId, teacherName = db.Users.Where(u => u.Id == item.teacherId).Select(u => u.FullName).FirstOrDefault(), item.Status, item.CreatedAt,
+            item.Id, item.childId, item.studentName, item.studentAge, item.studentGender, courseTypes = CourseTypeList(item.courseTypes), teacherId = item.teacherId, teacherName = db.Users.Where(u => u.Id == item.teacherId).Select(u => u.FullName).FirstOrDefault(), item.Status, item.CreatedAt,
             scheduleDays = schedules.Where(x => x.EnrollmentId == item.Id).Select(x => new { x.dayOfWeek, x.scheduleTime }),
             hasPendingScheduleChange = pendingChanges.Contains(item.Id)
         }));
@@ -385,7 +413,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         if (!await IsTeacher(teacherId)) return StatusCode(403, new { error = "Only Quran teachers can access teacher records." });
         var students = await db.QuranEnrollments.AsNoTracking()
             .Where(x => ((x.TeacherId == teacherId && !db.QuranClassDelegations.Any(d => d.EnrollmentId == x.Id && d.Status == "approved" && !d.IsPermanent && d.StartsOn <= DateOnly.FromDateTime(PakistanNow()) && (d.EndsOn == null || d.EndsOn >= DateOnly.FromDateTime(PakistanNow())))) || db.QuranClassDelegations.Any(d => d.EnrollmentId == x.Id && d.SubstituteAlimId == teacherId && d.Status == "approved" && !d.IsPermanent && d.StartsOn <= DateOnly.FromDateTime(PakistanNow()) && (d.EndsOn == null || d.EndsOn >= DateOnly.FromDateTime(PakistanNow())))) && x.IsActive && x.Status == "accepted")
-            .Select(x => new { enrollmentId = x.Id, studentId = x.StudentId, parentId = x.StudentId, parentName = x.Student!.FullName, childId = x.ChildId, studentName = x.StudentName ?? x.Student.FullName, studentAge = x.StudentAge, studentGender = x.StudentGender, email = x.Student.Email, phone = x.Student.Phone, scheduleDay = x.ScheduleDay, scheduleTime = x.ScheduleTime })
+            .Select(x => new { enrollmentId = x.Id, studentId = x.StudentId, parentId = x.StudentId, parentName = x.Student!.FullName, childId = x.ChildId, studentName = x.StudentName ?? x.Student.FullName, studentAge = x.StudentAge, studentGender = x.StudentGender, courseTypes = x.CourseTypes, email = x.Student.Email, phone = x.Student.Phone, scheduleDay = x.ScheduleDay, scheduleTime = x.ScheduleTime })
             .ToListAsync();
         var enrollmentIds = students.Select(x => x.enrollmentId).ToList();
         var savedSchedule = await db.QuranEnrollmentScheduleDays.AsNoTracking().Where(x => enrollmentIds.Contains(x.EnrollmentId))
@@ -398,6 +426,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         {
             student.enrollmentId, student.studentId, student.parentId, student.parentName,
             student.childId, student.studentName, student.studentAge, student.studentGender,
+            courseTypes = CourseTypeList(student.courseTypes),
             student.email, student.phone,
             todayAttendance = todayAttendance.FirstOrDefault(x => x.EnrollmentId == student.enrollmentId)?.Status,
             scheduleDays = savedSchedule.Where(x => x.EnrollmentId == student.enrollmentId).Select(x => new { x.dayOfWeek, x.scheduleTime })
@@ -703,6 +732,8 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
             .Select(x => new { x.FullName, x.Phone, x.Email })
             .FirstOrDefaultAsync();
         if (parent is null) return BadRequest(new { error = "Student not found." });
+        var (courseTypesCsv, courseTypesError) = NormalizeCourseTypes(request.CourseTypes);
+        if (courseTypesError is not null) return BadRequest(new { error = courseTypesError });
 
         // Bacha select kiya ho to usi ki details enrollment par aati
         // hain; naam/umar/gender diye hon to bacha dhoond/bana kar link.
@@ -765,7 +796,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         if (request.ScheduleTime is not null && scheduleTime is null) return BadRequest(new { error = "Schedule time is invalid." });
         if (enrollment is null)
         {
-            enrollment = new QuranEnrollment { StudentId = request.StudentId, ChildId = childId, TeacherId = request.TeacherId, IsActive = false, Status = "pending", StudentAge = request.StudentAge, StudentName = childName, StudentGender = request.StudentGender, Location = request.Location, Latitude = request.Latitude, Longitude = request.Longitude, ScheduleDay = scheduleDays[0], ScheduleTime = scheduleTime, Notes = request.Notes, GuardianName = request.GuardianName?.Trim(), GuardianPhone = request.GuardianPhone?.Trim(), GuardianEmail = request.GuardianEmail?.Trim(), RequestedAt = DateTime.UtcNow, CreatedAt = DateTime.UtcNow };
+            enrollment = new QuranEnrollment { StudentId = request.StudentId, ChildId = childId, TeacherId = request.TeacherId, IsActive = false, Status = "pending", StudentAge = request.StudentAge, StudentName = childName, StudentGender = request.StudentGender, CourseTypes = courseTypesCsv, Location = request.Location, Latitude = request.Latitude, Longitude = request.Longitude, ScheduleDay = scheduleDays[0], ScheduleTime = scheduleTime, Notes = request.Notes, GuardianName = request.GuardianName?.Trim(), GuardianPhone = request.GuardianPhone?.Trim(), GuardianEmail = request.GuardianEmail?.Trim(), RequestedAt = DateTime.UtcNow, CreatedAt = DateTime.UtcNow };
             db.QuranEnrollments.Add(enrollment);
         }
         else
@@ -776,6 +807,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
             enrollment.StudentAge = request.StudentAge;
             enrollment.StudentName = childName;
             enrollment.StudentGender = request.StudentGender;
+            enrollment.CourseTypes = courseTypesCsv ?? enrollment.CourseTypes;
             enrollment.Location = request.Location;
             enrollment.Latitude = request.Latitude;
             enrollment.Longitude = request.Longitude;
@@ -793,7 +825,7 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
         db.QuranEnrollmentScheduleDays.RemoveRange(previousDays);
         db.QuranEnrollmentScheduleDays.AddRange(scheduleDays.Select(day => new QuranEnrollmentScheduleDay { EnrollmentId = enrollment.Id, DayOfWeek = day, ScheduleTime = scheduleTime }));
         await db.SaveChangesAsync();
-        return Ok(new { enrollmentId = enrollment.Id, studentId = enrollment.StudentId, childId = enrollment.ChildId, studentName = enrollment.StudentName, studentGender = enrollment.StudentGender, teacherId = enrollment.TeacherId, scheduleDays, status = enrollment.Status, enrollment.GuardianName, enrollment.GuardianPhone, enrollment.GuardianEmail });
+        return Ok(new { enrollmentId = enrollment.Id, studentId = enrollment.StudentId, childId = enrollment.ChildId, studentName = enrollment.StudentName, studentGender = enrollment.StudentGender, courseTypes = CourseTypeList(enrollment.CourseTypes), teacherId = enrollment.TeacherId, scheduleDays, status = enrollment.Status, enrollment.GuardianName, enrollment.GuardianPhone, enrollment.GuardianEmail });
     }
 
     // Teacher ke pending enrollment requests return karta hai.
@@ -801,10 +833,10 @@ public class QuranController(AlimNextDbContext db) : ControllerBase
     public async Task<IActionResult> GetRequests([FromQuery] int teacherId)
     {
         if (!await IsTeacher(teacherId)) return StatusCode(403, new { error = "Only Quran teachers can view requests." });
-        var requests = await db.QuranEnrollments.AsNoTracking().Where(x => x.TeacherId == teacherId && x.Status == "pending").OrderByDescending(x => x.RequestedAt).Select(x => new { enrollmentId = x.Id, studentId = x.StudentId, parentId = x.StudentId, parentName = x.Student!.FullName, childId = x.ChildId, studentGender = x.StudentGender, studentName = x.StudentName ?? x.Student.FullName, email = x.Student.Email, phone = x.Student.Phone, fiqh = x.Student.Fiqh, service = "Quran Tutor", rating = db.Reviews.Where(r => r.RevieweeId == x.StudentId && r.ReviewerId.HasValue).Select(r => (double?)r.Rating).Average(), reviewCount = db.Reviews.Count(r => r.RevieweeId == x.StudentId && r.ReviewerId.HasValue), age = x.StudentAge ?? x.Student.Age, location = x.Location, latitude = x.Latitude, longitude = x.Longitude, scheduleDay = x.ScheduleDay, scheduleTime = x.ScheduleTime, notes = x.Notes, guardianName = x.GuardianName, guardianPhone = x.GuardianPhone, guardianEmail = x.GuardianEmail, requestedAt = x.RequestedAt }).ToListAsync();
+        var requests = await db.QuranEnrollments.AsNoTracking().Where(x => x.TeacherId == teacherId && x.Status == "pending").OrderByDescending(x => x.RequestedAt).Select(x => new { enrollmentId = x.Id, studentId = x.StudentId, parentId = x.StudentId, parentName = x.Student!.FullName, childId = x.ChildId, studentGender = x.StudentGender, courseTypes = x.CourseTypes, studentName = x.StudentName ?? x.Student.FullName, email = x.Student.Email, phone = x.Student.Phone, fiqh = x.Student.Fiqh, service = "Quran Tutor", rating = db.Reviews.Where(r => r.RevieweeId == x.StudentId && r.ReviewerId.HasValue).Select(r => (double?)r.Rating).Average(), reviewCount = db.Reviews.Count(r => r.RevieweeId == x.StudentId && r.ReviewerId.HasValue), age = x.StudentAge ?? x.Student.Age, location = x.Location, latitude = x.Latitude, longitude = x.Longitude, scheduleDay = x.ScheduleDay, scheduleTime = x.ScheduleTime, notes = x.Notes, guardianName = x.GuardianName, guardianPhone = x.GuardianPhone, guardianEmail = x.GuardianEmail, requestedAt = x.RequestedAt }).ToListAsync();
         var requestIds = requests.Select(x => x.enrollmentId).ToList();
         var requestDays = await db.QuranEnrollmentScheduleDays.AsNoTracking().Where(x => requestIds.Contains(x.EnrollmentId)).Select(x => new { x.EnrollmentId, dayOfWeek = x.DayOfWeek, scheduleTime = x.ScheduleTime }).ToListAsync();
-        var result = requests.Select(request => new { request.enrollmentId, request.studentId, request.parentId, request.parentName, request.childId, request.studentGender, request.studentName, request.email, request.phone, request.fiqh, request.service, request.rating, request.reviewCount, request.age, request.location, request.latitude, request.longitude, request.scheduleDay, request.scheduleTime, request.notes, request.guardianName, request.guardianPhone, request.guardianEmail, request.requestedAt, scheduleDays = requestDays.Where(x => x.EnrollmentId == request.enrollmentId).Select(x => new { x.dayOfWeek, x.scheduleTime }) });
+        var result = requests.Select(request => new { request.enrollmentId, request.studentId, request.parentId, request.parentName, request.childId, request.studentGender, courseTypes = CourseTypeList(request.courseTypes), request.studentName, request.email, request.phone, request.fiqh, request.service, request.rating, request.reviewCount, request.age, request.location, request.latitude, request.longitude, request.scheduleDay, request.scheduleTime, request.notes, request.guardianName, request.guardianPhone, request.guardianEmail, request.requestedAt, scheduleDays = requestDays.Where(x => x.EnrollmentId == request.enrollmentId).Select(x => new { x.dayOfWeek, x.scheduleTime }) });
         return Ok(result);
     }
 

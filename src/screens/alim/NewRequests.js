@@ -19,6 +19,7 @@ import { requestsApi } from '../../api/api';
 import { AuthContext } from '../../context/AuthContext';
 import BottomNavigation from '../../components/BottomNavigation';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import CourseTypeBadges from '../../components/CourseTypeBadges';
 
 const formatDate = (value) => {
   const date = new Date(`${String(value || '').slice(0, 10)}T12:00:00`);
@@ -111,6 +112,10 @@ const RequestCard = ({ request, onAccept, onReject, processing, navigation }) =>
           <Text style={styles.detailText}>Open to other available times</Text>
         </View>
       )}
+
+      {isQuran ? (
+        <CourseTypeBadges courseTypes={request.courseTypes} label="Parent wants" />
+      ) : null}
 
       {request.notes && (
         <View style={styles.detailRow}>

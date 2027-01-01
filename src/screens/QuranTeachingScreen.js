@@ -40,6 +40,7 @@ import {
   rukuRangeForJuz,
 } from '../utils/quranRuku';
 import RukuArabicText from '../components/RukuArabicText';
+import CourseTypeBadges from '../components/CourseTypeBadges';
 
 const HERO = colors.hero || '#0B4D33';
 const GOLD = colors.gold || '#C9A227';
@@ -266,9 +267,10 @@ const QuranTeachingScreen = ({ navigation }) => {
   const selectedChild = children.find(
     (child) => Number(child.id) === Number(selectedChildId),
   ) || children[0] || null;
-  const selectedEnrollmentId = selectedChild?.enrollments?.find(
+  const selectedEnrollment = selectedChild?.enrollments?.find(
     (e) => String(e.status).toLowerCase() === 'accepted',
-  )?.enrollmentId || selectedChild?.enrollments?.[0]?.enrollmentId || null;
+  ) || selectedChild?.enrollments?.[0] || null;
+  const selectedEnrollmentId = selectedEnrollment?.enrollmentId || null;
   const tutorNames = useMemo(
     () => [...new Set(attendance.map((item) => item.alimName).filter(Boolean))],
     [attendance],
@@ -473,6 +475,7 @@ const QuranTeachingScreen = ({ navigation }) => {
         </Text>
         <Text style={styles.childDropdownArrow}>⌄</Text>
       </TouchableOpacity>
+      <CourseTypeBadges courseTypes={selectedEnrollment?.courseTypes} label="Course" />
       <View style={styles.childActions}>
         {selectedChild ? (
           <TouchableOpacity

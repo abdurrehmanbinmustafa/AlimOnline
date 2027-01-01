@@ -1,6 +1,7 @@
 import { NativeModules, Platform } from 'react-native';
 import { TOTAL_RUKUS, juzForRuku, rukuAyahRange } from '../utils/quranRuku';
 import { alimTitle, normalizeGender } from '../utils/gender';
+import { normalizeCourseTypes } from '../utils/courseTypes';
 
 // AlimOnline common backend (AlimNext.Api, backend/api/AlimNext.Api).
 // Runs on port 5233. Auth is a cookie session
@@ -321,6 +322,7 @@ export const requestsApi = {
       customerId: r.studentId, alimId, status: 'pending',
       serviceName: 'Quran Teaching', customerName: r.studentName,
       childId: r.childId, studentGender: r.studentGender, studentAge: r.age,
+      courseTypes: normalizeCourseTypes(r.courseTypes),
       parentId: r.parentId ?? r.studentId, parentName: r.parentName,
       customer: { fullName: r.studentName, email: r.email, phone: r.phone, fiqh: r.fiqh },
       notes: r.notes, requestedDate: r.requestedAt ? String(r.requestedAt).slice(0, 10) : null,
@@ -348,6 +350,7 @@ export const requestsApi = {
         studentAge: data.studentAge,
         guardianName: data.guardianName,
         scheduleDays: days.length ? days : undefined,
+        courseTypes: normalizeCourseTypes(data.courseTypes),
         scheduleTime: data.requestedTime || data.requestTime,
         notes: data.notes,
         guardianPhone: data.studentPhone,
@@ -550,6 +553,7 @@ async function rukuSummary(studentId, teacherId, enrollmentId, childId) {
     childId: enrollment?.childId ?? childId ?? null,
     studentName: enrollment?.studentName, studentAge: enrollment?.studentAge,
     studentGender: enrollment?.studentGender, teacherName: enrollment?.teacherName,
+    courseTypes: normalizeCourseTypes(enrollment?.courseTypes),
   };
 }
 
@@ -558,6 +562,7 @@ async function rukuSummary(studentId, teacherId, enrollmentId, childId) {
 // kisi screen ki list key kabhi undefined na ho.
 const normalizeChildEnrollment = (e) => (e ? {
   ...e,
+  courseTypes: normalizeCourseTypes(e.courseTypes),
   id: e.id ?? e.enrollmentId,
   enrollmentId: e.enrollmentId ?? e.id,
   attendance: (e.attendance || []).map((a, i) => ({
@@ -611,7 +616,10 @@ export const teachingApi = {
   },
   getEnrollments: async (customerId) =>
     asArray(await request(`/api/quran/enrollments${qs({ studentId: customerId })}`).catch(() => []), 'enrollments')
-      .map((e) => ({ ...e, id: e.id ?? e.enrollmentId, enrollmentId: e.enrollmentId ?? e.id })),
+      .map((e) => ({
+        ...e, id: e.id ?? e.enrollmentId, enrollmentId: e.enrollmentId ?? e.id,
+        courseTypes: normalizeCourseTypes(e.courseTypes),
+      })),
   getAttendanceForCustomer: async (customerId, enrollmentId, childId) => {
     const enrollment = await quranEnrollmentFor(customerId, enrollmentId, childId);
     if (!enrollment) return [];
@@ -645,6 +653,7 @@ export const teachingApi = {
       studentName: s.studentName,
       studentAge: s.studentAge,
       studentGender: s.studentGender,
+      courseTypes: normalizeCourseTypes(s.courseTypes),
       customerName: s.studentName,
       scheduleDays: s.scheduleDays,
       status: 'accepted',
@@ -673,6 +682,7 @@ export const teachingApi = {
       studentId, teacherId, enrollmentId: summary.enrollmentId,
       childId: summary.childId, fullName: summary.studentName,
       studentAge: summary.studentAge, studentGender: summary.studentGender,
+      courseTypes: summary.courseTypes || [],
       rukuSummary: summary, attendance: attendanceRows,
       recentLessons: attendanceRows,
     };

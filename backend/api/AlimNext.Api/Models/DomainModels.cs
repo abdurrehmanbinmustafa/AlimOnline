@@ -255,6 +255,9 @@ public class QuranEnrollment
     public int? StudentAge { get; set; }
     public string? StudentName { get; set; }
     public string? StudentGender { get; set; }
+    // Parent ke selected course types, comma-separated:
+    // Qirat,Memorization,Recitation (purani enrollment mein null).
+    public string? CourseTypes { get; set; }
     public string? Location { get; set; }
     public decimal? Latitude { get; set; }
     public decimal? Longitude { get; set; }

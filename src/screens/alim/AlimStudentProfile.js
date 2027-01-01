@@ -29,6 +29,7 @@ import {
   rukuRangeLabel,
 } from '../../utils/quranRuku';
 import RukuArabicText from '../../components/RukuArabicText';
+import CourseTypeBadges from '../../components/CourseTypeBadges';
 
 const formatDate = (value) => {
   const date = new Date(value);
@@ -207,6 +208,7 @@ const AlimStudentProfile = ({ navigation, route }) => {
             {profile?.parentName ? (
               <Text style={styles.contact}>Parent: {profile.parentName}</Text>
             ) : null}
+            <CourseTypeBadges courseTypes={profile?.courseTypes} label="Parent wants" />
             {profile?.phoneNumber ? <Text style={styles.contact}>{profile.phoneNumber}</Text> : null}
             {profile?.city ? <Text style={styles.contact}>{profile.city}</Text> : null}
             <View style={styles.attendanceActions}>
